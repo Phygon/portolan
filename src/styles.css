@@ -123,13 +123,18 @@ body {
   text-decoration-color: currentColor;
 }
 
-/* Capped so the whole card (image + three paragraphs) fits under the header
-   without scrolling on a laptop window; the aspect ratio is kept. */
+/* The height is the cap. With max-width and max-height together the browser clamps
+   each axis on its own and paints the chart stretched (444x208 css px for a 1280x935
+   image). 208px keeps the whole card under the header without scrolling on a laptop
+   window and gives 284x208, so a 600px-wide file is enough for a retina display. */
 .brandimg {
   display: block;
+  /* the card is a column flex container: without this, stretch makes width:auto
+     fill the card and the chart is painted wider than its aspect ratio allows */
+  align-self: center;
   width: auto;
+  height: 208px;
   max-width: 100%;
-  max-height: 208px;
   border: 1px solid var(--line);
   border-radius: 4px;
 }

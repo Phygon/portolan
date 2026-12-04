@@ -216,10 +216,15 @@ src/main.ts              DOM wiring: file input, drag&drop, legend, plane select
                          name editor, detail panel, loading indicator
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
-public/portolan-chart.jpg  header info card: 1280px version of the Commons file
-                         "Mediterranean chart fourteenth century2.jpg" (public
-                         domain, credit Library of Congress); the card text quotes
-                         the lead of de.wikipedia.org/wiki/Portolankarte (CC BY-SA 4.0)
+public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
+                         Commons file "Mediterranean chart fourteenth century2.jpg",
+                         which is 1280x935 (public domain, credit Library of Congress).
+                         The card paints it 284x208 css px — 568 device px at dpr 2 —
+                         so the smaller file loses nothing on screen and costs 68 KB
+                         instead of 432 KB: `Image.open(...).resize((600, 438), LANCZOS)`
+                         then `save(..., quality=82, optimize=True, progressive=True)`.
+                         The card text quotes the lead of de.wikipedia.org/wiki/Portolankarte
+                         (CC BY-SA 4.0)
 scripts/inspect.ts       CLI: parse summary for one CR
 scripts/render-window.ts CLI: SVG of a map window (--island x,y|--window …, --overlay n,
                          --mark x,y for the hover highlight), same hex.ts geometry and
