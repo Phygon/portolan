@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+.venv/
+__pycache__/
+
+# local real-report fixtures (do not commit other people's CR data)
+test/fixtures/real/
+
+# output of scripts/render-window.ts
+renders/
+
+# csmapfx terrain GIFs, local only (the generated PNGs in public/terrain/ are committed)
+assets-src/

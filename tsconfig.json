@@ -1,0 +1,18 @@
+{
+  "extends": "@tsconfig/strictest/tsconfig.json",
+  // strictest owns the strictness knobs; the block below is Vite/Node plumbing.
+  // Pinned exactly (2.0.9): a preset bump silently changes typechecking.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true, // scripts/*.ts run through Node type stripping
+    "moduleDetection": "force",
+    "noEmit": true,
+    "types": ["vite/client", "node"] // arrays replace: the preset would drop "node"
+  },
+  "include": ["src", "test", "scripts", "vite.config.ts"]
+}

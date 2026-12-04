@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+
+import { parseCr } from '../src/cr/parse.ts';
+import { cellId, islandLabels, landmassEdges, resolveIslands } from '../src/render/islands.ts';
+
+function regions(text: string) {
+  return parseCr(text, 'utf-8').regions;
+}
+
+function cr(rows: [number, number, string, string?][]): string {
+  return rows
+    .map(([x, y, terrain, island]) =>
+      [`REGION ${x} ${y}`, `"${terrain}";Terrain`, ...(island ? [`"${island}";Insel`] : [])].join('\n'),
+    )
+    .join('\n');
+}
+
+describe('island labels', () => {
+  it('floods an Insel tag over the landmass it sits on', () => {
+    const labels = islandLabels(
+      regions(
+        cr([
+          [0, 0, 'Hochland', 'Ritus'],
+          [1, 0, 'Ebene'],
+          [0, 1, 'Sumpf'],
+          [1, 1, 'Ozean'], // sea: part of the plane, but not land
+        ]),
+      ),
+    );
+
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.name).toBe('Ritus');
+    expect(labels[0]!.cells).toBe(3);
+
+    // every region of the landmass knows the name, not only the tagged one
+    const islands = resolveIslands(
+      regions(
+        cr([
+          [0, 0, 'Hochland', 'Ritus'],
+          [1, 0, 'Ebene'],
+          [0, 1, 'Sumpf'],
+          [1, 1, 'Ozean'],
+        ]),
+      ),
+    );
+    expect([islands.nameAt(0, 0), islands.nameAt(1, 0), islands.nameAt(0, 1)]).toEqual([
+      'Ritus',
+      'Ritus',
+      'Ritus',
+    ]);
+    expect(islands.nameAt(1, 1)).toBeUndefined();
+  });
+
+  it('stops at ocean, mahlstrom and firewall, but not at wall or ice', () => {
+    const labels = islandLabels(
+      regions(
+        cr([
+          [0, 0, 'Berge', 'Insel X'],
+          [1, 0, 'Wand'], // csmapfx floods through Wand and Gang
+          [2, 0, 'Gang'],
+          [2, 1, 'Eisberg'],
+          [-1, 0, 'Ozean'],
+          [0, 1, 'Mahlstrom'],
+          [1, -1, 'Feuerwand'],
+          [1, -2, 'Ebene'], // only reachable over the firewall, so it stays unnamed
+        ]),
+      ),
+    );
+
+    expect(labels[0]!.cells).toBe(4);
+  });
+
+  it('names every landmass, even when one name is used twice', () => {
+    const labels = islandLabels(
+      regions(
+        cr([
+          [0, 0, 'Ebene', 'Tamanium'],
+          [10, 10, 'Ebene', 'Tamanium'],
+        ]),
+      ),
+    );
+
+    expect(labels.map((l) => [l.name, l.cells])).toEqual([
+      ['Tamanium', 1],
+      ['Tamanium', 1],
+    ]);
+  });
+
+  it('ignores Magellan-style numeric Insel tags (they need ISLAND blocks)', () => {
+    expect(islandLabels(regions(cr([[0, 0, 'Ebene', '210']])))).toEqual([]);
+  });
+
+  it('names the landmasses touching a tag that sits on sea', () => {
+    // csmapfx lets you name an island from any region of a selection, and its
+    // flood starts there: the name reaches the land on both sides.
+    const islands = resolveIslands(
+      regions(
+        cr([
+          [0, 0, 'Ozean', 'Nebelinsel'],
+          [-1, 0, 'Ebene'],
+          [1, 0, 'Ebene'],
+        ]),
+      ),
+    );
+
+    expect(islands.labels).toHaveLength(2);
+    expect(islands.nameAt(-1, 0)).toBe('Nebelinsel');
+    expect(islands.nameAt(1, 0)).toBe('Nebelinsel');
+    expect(islands.nameAt(0, 0)).toBeUndefined(); // the sea cell itself stays sea
+  });
+
+  it('keeps the first name when two tags land on one landmass', () => {
+    const labels = islandLabels(
+      regions(
+        cr([
+          [0, 0, 'Ebene', 'Erster'],
+          [1, 0, 'Ebene', 'Zweiter'],
+        ]),
+      ),
+    );
+
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.name).toBe('Erster');
+  });
+});
+
+describe('landmasses (what hovering a region marks)', () => {
+  it('marks the whole landmass of an unnamed island', () => {
+    const islands = resolveIslands(
+      regions(
+        cr([
+          [0, 0, 'Ebene'],
+          [1, 0, 'Berge'],
+          [0, 1, 'Wald'],
+          [-1, 0, 'Ozean'],
+          [2, 0, 'Feuerwand'],
+          [3, 0, 'Ebene'], // behind the firewall: its own island
+        ]),
+      ),
+    );
+
+    const here = islands.islandAt(0, 0);
+    expect(here).toBeDefined();
+    expect(here!.cells.map((r) => `${r.x},${r.y}`).sort()).toEqual(['0,0', '0,1', '1,0']);
+    expect(here!.name).toBeUndefined();
+
+    const other = islands.islandAt(3, 0);
+    expect(other!.id).not.toBe(here!.id);
+    expect(other!.cells).toHaveLength(1);
+
+    expect(islands.islandAt(-1, 0)).toBeUndefined(); // sea is not an island
+    expect(islands.islandAt(2, 0)).toBeUndefined(); // neither is a firewall
+  });
+
+  it('groups a contiguous block into one landmass and splits at sea', () => {
+    const rows: [number, number, string][] = [];
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 6; y++) rows.push([x, y, x === 3 ? 'Ozean' : 'Ebene']);
+    }
+    const islands = resolveIslands(regions(cr(rows)));
+
+    // x = 3 is sea in every row, but the offset rows still touch at its corners?
+    // No: (2,0)-(2,1)…(5,0)… are separate columns here, so two islands.
+    expect(islands.landmasses).toHaveLength(2);
+    expect(islands.islandAt(0, 0)!.cells).toHaveLength(18);
+    expect(islands.islandAt(5, 0)!.cells).toHaveLength(12);
+    expect(islands.islandAt(3, 3)).toBeUndefined();
+  });
+
+  it('outlines a landmass once around, not along every hex seam', () => {
+    const one = resolveIslands(regions(cr([[0, 0, 'Ebene']])));
+    const same = (islands: ReturnType<typeof resolveIslands>, id: number) => (x: number, y: number) =>
+      islands.islandAt(x, y)?.id === id;
+
+    expect(landmassEdges(one.landmasses[0]!.cells, same(one, 0))).toHaveLength(6);
+
+    const two = resolveIslands(regions(cr([[0, 0, 'Ebene'], [1, 0, 'Ebene']])));
+    expect(two.landmasses[0]!.cells).toHaveLength(2);
+    // 12 hex edges minus the two halves of the seam they share
+    expect(landmassEdges(two.landmasses[0]!.cells, same(two, 0))).toHaveLength(10);
+  });
+
+  it('keys cells so that neighbours never collide', () => {
+    const keys = new Set<number>();
+    for (let x = -4; x <= 4; x++) {
+      for (let y = -4; y <= 4; y++) keys.add(cellId(x, y));
+    }
+    expect(keys.size).toBe(81);
+    expect(cellId(1, 0)).not.toBe(cellId(0, 1));
+  });
+});

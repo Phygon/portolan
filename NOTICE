@@ -1,0 +1,25 @@
+portolan — third-party material and provenance
+==============================================
+
+portolan's own code is ISC (see LICENSE). These parts come from elsewhere and
+carry their own terms:
+
+Lucide icons (lucide.dev)
+  The compass drawn in index.html and public/favicon.svg follows the Lucide
+  "compass" icon. Lucide is ISC-licensed; "compass" itself is derived from
+  Feather, MIT (c) 2013-present Cole Bemis.
+
+Wikipedia (de.wikipedia.org/wiki/Portolankarte)
+  The lead paragraph quoted verbatim in the header info card is CC BY-SA 4.0.
+  Attribution: the card links to the article.
+
+Wikimedia Commons
+  public/portolan-chart.jpg is the 1280px version of
+  File:Mediterranean_chart_fourteenth_century2.jpg — a portolan chart of the
+  Mediterranean and Black Sea, probably Genoa, 1320-1350. Public domain,
+  credit Library of Congress.
+
+Eressea
+  The CR file format and the terrain names are Eressea's. Eressea is not the
+  sponsor of this project, and portolan neither stores nor redistributes game
+  data: everything is parsed in the browser from a report the user drops in.

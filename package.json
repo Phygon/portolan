@@ -1,0 +1,30 @@
+{
+  "name": "portolan",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Browser-only Eressea Map Viewer: drop a computer report, render the hex map.",
+  "license": "ISC",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:real": "vitest run --reporter=verbose test/cr.test.ts",
+    "inspect": "node scripts/inspect.ts",
+    "render": "node scripts/render-window.ts",
+    "sprites": "python3 scripts/build-terrain-sprites.py",
+    "colors": "python3 scripts/terrain-colors.py",
+    "island": "node scripts/make-island.ts",
+    "ghost": "node scripts/build-ghost-map.ts"
+  },
+  "devDependencies": {
+    "@tsconfig/strictest": "^2.0.9",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.7",
+    "vitest": "^3.2.4"
+  }
+}

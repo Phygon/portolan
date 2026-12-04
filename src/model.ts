@@ -1,0 +1,128 @@
+/** Terrain kinds a CR region can have, plus colours for the first renderer. */
+export type Terrain =
+  | 'ocean'
+  | 'swamp'
+  | 'plains'
+  | 'desert'
+  | 'forest'
+  | 'highland'
+  | 'mountain'
+  | 'glacier'
+  | 'volcano'
+  | 'volcanoActive'
+  | 'hall'
+  | 'fog'
+  | 'fogDense'
+  | 'iceberg'
+  | 'packice'
+  | 'icefloe'
+  | 'wall'
+  | 'floor'
+  | 'firewall'
+  | 'mahlstrom'
+  | 'unknown';
+
+/**
+ * CR terrain names are German and written verbatim in the report.
+ * Ported from csmapfx `datablock::parseTerrain` (datafile.cpp).
+ */
+export const TERRAIN_NAMES: Record<string, Terrain> = {
+  Ozean: 'ocean',
+  Sumpf: 'swamp',
+  Ebene: 'plains',
+  Wueste: 'desert',
+  Wüste: 'desert',
+  Wald: 'forest',
+  Hochland: 'highland',
+  Berge: 'mountain',
+  Gletscher: 'glacier',
+  Vulkan: 'volcano',
+  'Aktiver Vulkan': 'volcanoActive',
+  'Rauchender Vulkan': 'volcanoActive', // E1/E2 spelling of an active volcano
+  Halle: 'hall',
+  Nebel: 'fog', // csmapfx exports unexplored regions as fog on their own plane
+  'Dichter Nebel': 'fogDense',
+  Unbekannt: 'unknown',
+  Eisberg: 'iceberg',
+  Packeis: 'packice',
+  Eisscholle: 'icefloe',
+  Wand: 'wall',
+  Gang: 'floor',
+  Feuerwand: 'firewall',
+  Mahlstrom: 'mahlstrom',
+};
+
+/**
+ * Flat fill colors: the average colour of the matching terrain tile, averaged in
+ * linear light (that is what the eye does with a textured hex) and converted back
+ * to sRGB. `npm run colors` prints this block from public/terrain/*.png, so the
+ * two render modes — Terrain-Bilder on and off — stay equally bright.
+ */
+export const TERRAIN_COLORS: Record<Terrain, string> = {
+  ocean: '#687cd9',
+  swamp: '#819d50',
+  plains: '#ace46f',
+  desert: '#dead4d',
+  forest: '#8ac46a',
+  highland: '#ddc393',
+  mountain: '#8f8881',
+  glacier: '#d2ceda',
+  volcano: '#a8917f',
+  volcanoActive: '#bd6e42',
+  hall: '#6f716d',
+  fog: '#5c5c5c',
+  fogDense: '#909090',
+  iceberg: '#a3a7d8',
+  packice: '#b0b6dd',
+  icefloe: '#848fd9',
+  wall: '#3f3110',
+  floor: '#767874',
+  firewall: '#fb811a',
+  mahlstrom: '#677bd8',
+  unknown: '#ece9d8',
+};
+
+export const TERRAIN_LABELS: Record<Terrain, string> = {
+  ocean: 'Ozean',
+  swamp: 'Sumpf',
+  plains: 'Ebene',
+  desert: 'Wüste',
+  forest: 'Wald',
+  highland: 'Hochland',
+  mountain: 'Berge',
+  glacier: 'Gletscher',
+  volcano: 'Vulkan',
+  volcanoActive: 'Aktiver Vulkan',
+  hall: 'Halle',
+  fog: 'Nebel',
+  fogDense: 'Dichter Nebel',
+  iceberg: 'Eisberg',
+  packice: 'Packeis',
+  icefloe: 'Eisscholle',
+  wall: 'Wand',
+  floor: 'Gang',
+  firewall: 'Feuerwand',
+  mahlstrom: 'Mahlstrom',
+  unknown: 'unknown',
+};
+
+/** A region as far as the terrain-only map cares about it. */
+export interface Region {
+  x: number;
+  y: number;
+  /** plane / layer; 0 is the standard surface plane */
+  plane: number;
+  terrain: Terrain;
+  /** raw CR string when the terrain was not in TERRAIN_NAMES */
+  terrainRaw?: string;
+  name?: string;
+  island?: string;
+  id?: string;
+}
+
+export function terrainOf(raw: string | undefined): { terrain: Terrain; raw?: string } {
+  if (!raw) return { terrain: 'unknown' };
+  const terrain = TERRAIN_NAMES[raw];
+  if (terrain) return { terrain };
+  return { terrain: 'unknown', raw };
+}

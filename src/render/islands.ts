@@ -1,0 +1,187 @@
+import { HEX_TILE_VERTICES, NEIGHBOUR_EDGES, NEIGHBOURS, cellToPixel } from './hex.ts';
+import type { Region, Terrain } from '../model.ts';
+
+/**
+ * csmapfx (`datafile.cpp`, `floodIslandNames`) treats a text `Insel` tag as the
+ * name of the whole landmass: the name floods over neighbouring regions, and
+ * only `Ozean`, `Mahlstrom` and `Feuerwand` stop it. Everything else — including
+ * `Wand`, `Gang`, `Eisberg` and `Packeis` — counts as land for that flood.
+ * The same rule is what makes a landmass here, so a highlighted island and a
+ * labelled one are always the same set of hexes.
+ *
+ * Numeric `Insel` tags are the older "Magellan-style" ids that need `ISLAND`
+ * blocks for their names. Those blocks are not read yet, so such tags are
+ * ignored.
+ */
+const FLOOD_STOP: ReadonlySet<Terrain> = new Set<Terrain>(['ocean', 'mahlstrom', 'firewall']);
+
+// Cell keys are numbers because the whole-map reports have ~150k regions and
+// building `x,y` strings for every neighbour check shows up in the timings.
+// Unique for |x|, |y| < 2^20, far outside anything Eressea ships.
+const OFFSET = 1 << 20;
+const SPAN = 1 << 21;
+
+export function cellId(x: number, y: number): number {
+  return (x + OFFSET) * SPAN + (y + OFFSET);
+}
+
+/**
+ * Coastline of a landmass: the hex edges with no cell of the same island behind
+ * them, so the outline is one line around it instead of every hex seam.
+ * Returns world-coordinate segments `[x1, y1, x2, y2]`.
+ */
+export function landmassEdges(
+  cells: Region[],
+  sameIsland: (x: number, y: number) => boolean,
+): [number, number, number, number][] {
+  const edges: [number, number, number, number][] = [];
+  for (const r of cells) {
+    const { px, py } = cellToPixel(r.x, r.y);
+    for (let k = 0; k < NEIGHBOURS.length; k++) {
+      if (sameIsland(r.x + NEIGHBOURS[k]![0], r.y + NEIGHBOURS[k]![1])) continue;
+      const [a, b] = NEIGHBOUR_EDGES[k]!;
+      // The exact-tiling hexagon, so neighbouring cells end their coastline at
+      // the same corner and the outline sits on the grid flat fills draw.
+      const [ax, ay] = HEX_TILE_VERTICES[a]!;
+      const [bx, by] = HEX_TILE_VERTICES[b]!;
+      edges.push([px + ax, py + ay, px + bx, py + by]);
+    }
+  }
+  return edges;
+}
+
+/** One connected landmass on a plane. */
+export interface Landmass {
+  id: number;
+  cells: Region[];
+  /** set when a text `Insel` tag (or a tag adjacent to this landmass) names it */
+  name?: string;
+}
+
+/** One named landmass, with its label anchor and bounding box in world pixels. */
+export interface IslandLabel {
+  name: string;
+  landmass: number;
+  /** label position: centre of the bounding box */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  cells: number;
+}
+
+export interface IslandMap {
+  /** named landmasses, biggest first */
+  labels: IslandLabel[];
+  /** every landmass on the plane, including the unnamed ones */
+  landmasses: Landmass[];
+  /** `cellId(x, y)` -> landmass id, for every land cell */
+  landmassOf: Map<number, number>;
+  /** landmass a cell belongs to (`undefined` for sea and firewall) */
+  islandAt(x: number, y: number): Landmass | undefined;
+  /** name of that landmass after the `Insel` tag flood */
+  nameAt(x: number, y: number): string | undefined;
+}
+
+/** `Insel` tags on this plane, resolved to one label per named landmass. */
+export function islandLabels(regions: Region[]): IslandLabel[] {
+  return resolveIslands(regions).labels;
+}
+
+/**
+ * Split a plane into landmasses and resolve `Insel` tags onto them. One flood
+ * pass over the land, then one pass over the tags, so the cost is linear in the
+ * number of regions (~40 ms for a 148k-region world map).
+ */
+export function resolveIslands(regions: Region[]): IslandMap {
+  const byCell = new Map<number, Region>();
+  for (const r of regions) byCell.set(cellId(r.x, r.y), r);
+
+  const landmassOf = new Map<number, number>();
+  const landmasses: Landmass[] = [];
+
+  for (const start of regions) {
+    const startId = cellId(start.x, start.y);
+    if (FLOOD_STOP.has(start.terrain) || landmassOf.has(startId)) continue;
+
+    const id = landmasses.length;
+    const cells: Region[] = [];
+    const queue: Region[] = [start];
+    landmassOf.set(startId, id);
+
+    for (let i = 0; i < queue.length; i++) {
+      const r = queue[i]!;
+      cells.push(r);
+      for (const [dx, dy] of NEIGHBOURS) {
+        const key = cellId(r.x + dx, r.y + dy);
+        const next = byCell.get(key);
+        if (!next || FLOOD_STOP.has(next.terrain) || landmassOf.has(key)) continue;
+        landmassOf.set(key, id);
+        queue.push(next);
+      }
+    }
+
+    landmasses.push({ id, cells });
+  }
+
+  // A tag names its whole landmass; the first tag to reach it wins. A tag on a
+  // sea or firewall cell (csmapfx lets you put one there) names the landmasses
+  // touching it, which is what its flood would have reached.
+  const labels: IslandLabel[] = [];
+  const claim = (id: number, name: string): void => {
+    const landmass = landmasses[id]!;
+    if (landmass.name) return;
+    landmass.name = name;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const r of landmass.cells) {
+      const { px, py } = cellToPixel(r.x, r.y);
+      if (px < minX) minX = px;
+      if (px + 64 > maxX) maxX = px + 64;
+      if (py < minY) minY = py;
+      if (py + 64 > maxY) maxY = py + 64;
+    }
+    labels.push({
+      name,
+      landmass: id,
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
+      width: maxX - minX,
+      height: maxY - minY,
+      cells: landmass.cells.length,
+    });
+  };
+
+  for (const r of regions) {
+    const tag = r.island;
+    if (!tag || /^\d+$/.test(tag)) continue;
+    const id = landmassOf.get(cellId(r.x, r.y));
+    if (id !== undefined) {
+      claim(id, tag);
+      continue;
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const neighbour = landmassOf.get(cellId(r.x + dx, r.y + dy));
+      if (neighbour !== undefined) claim(neighbour, tag);
+    }
+  }
+
+  // Big landmasses claim their space first when labels crowd together.
+  labels.sort((a, b) => b.cells - a.cells);
+
+  const islandAt = (x: number, y: number): Landmass | undefined => {
+    const id = landmassOf.get(cellId(x, y));
+    return id === undefined ? undefined : landmasses[id];
+  };
+
+  return {
+    labels,
+    landmasses,
+    landmassOf,
+    islandAt,
+    nameAt: (x, y) => islandAt(x, y)?.name,
+  };
+}

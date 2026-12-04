@@ -1,0 +1,326 @@
+:root {
+  --bg: #12161c;
+  --panel: #1b2129;
+  --line: #2b333e;
+  --text: #dfe5ec;
+  --muted: #93a1b0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+/* The app owns the whole viewport: header row + map row, and nothing scrolls
+   except the sidebar. dvh so a browser toolbar does not create a scrollbar. */
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* Long status text must not push the bar wider than the window. */
+#status {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#topbar strong {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.02em;
+}
+
+#topbar .logo {
+  color: #22d3ee;
+  flex: none;
+}
+
+.brand:focus-visible {
+  outline: 1px solid #22d3ee;
+  outline-offset: 3px;
+}
+
+/* hover card for the project name; the top padding bridges the gap to the
+   header so the pointer never leaves the card on the way down */
+.brandcard {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  width: min(470px, calc(100vw - 24px));
+  max-height: calc(100dvh - 58px);
+  overflow: auto;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.45);
+  color: var(--text);
+  font-weight: 400;
+  font-size: 14px; /* Wikipedia body: 14px / 1.6 system sans */
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-align: left;
+  z-index: 30;
+}
+
+.brand:hover .brandcard,
+.brand:focus .brandcard,
+.brand:focus-within .brandcard {
+  display: flex;
+}
+
+.brandcard b {
+  color: #22d3ee;
+  font-size: 13px;
+}
+
+.brandcard p {
+  margin: 0;
+}
+
+.brandcard strong {
+  font-weight: 700;
+}
+
+.brandcard a {
+  color: #84b0ff;
+  text-decoration: underline;
+  text-decoration-color: rgb(132 176 255 / 0.45);
+  text-underline-offset: 2px;
+}
+
+.brandcard a:hover {
+  color: #b6cdff;
+  text-decoration-color: currentColor;
+}
+
+/* Capped so the whole card (image + three paragraphs) fits under the header
+   without scrolling on a laptop window; the aspect ratio is kept. */
+.brandimg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 208px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.brandcard small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+
+
+#status {
+  color: var(--muted);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.filebtn input {
+  display: none;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: #222a34;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.filebtn span,
+#plane,
+#fit {
+  border: 1px solid var(--line);
+  background: #222a34;
+  color: var(--text);
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  min-height: 0;
+}
+
+#canvaswrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+#canvaswrap.dragging {
+  outline: 2px dashed var(--muted);
+  outline-offset: -10px;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* `hidden` must win over display:grid, or the hint stays on top of a loaded map. */
+/* Loading indicator (read → parse → draw). `[hidden]` needs the explicit rule:
+   our own display beats the UA rule, same trap as #drop. */
+#loading[hidden] {
+  display: none;
+}
+#loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(11, 14, 19, 0.72);
+  pointer-events: none;
+}
+#loading .spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--line);
+  border-top-color: #f6e0a6;
+  border-radius: 50%;
+  animation: portolan-spin 0.8s linear infinite;
+}
+#loadingtext {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes portolan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading .spinner {
+    animation: none;
+  }
+}
+#drop[hidden] {
+  display: none;
+}
+
+#drop {
+  position: absolute;
+  inset: 16px;
+  display: grid;
+  place-items: center;
+  align-content: center; /* otherwise the two auto rows stretch to the box and the lines sit far apart */
+  row-gap: 6px;
+  text-align: center;
+  border: 2px dashed var(--muted);
+  border-radius: 8px;
+  background: rgba(11, 14, 19, 0.42); /* thin enough that the ghost map behind the text reads */
+  font-size: 20px;
+  pointer-events: none;
+}
+
+/* The placeholder: a generated map fragment (scripts/build-ghost-map.ts), faded out
+   towards the frame so it looks like a chart seen through fog rather than a picture. */
+#drop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("./assets/ghost-map.svg") center / contain no-repeat;
+  opacity: 0.32;
+  mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 30%, transparent 85%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 30%, transparent 85%);
+}
+
+#drop span {
+  white-space: nowrap; /* one line, whatever the window size */
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9); /* keeps the hint readable over the hexes */
+}
+
+#drop small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#side {
+  border-left: 1px solid var(--line);
+  padding: 12px;
+  overflow: auto;
+  background: var(--panel);
+}
+
+#side h2 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+#legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+#legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+#detail {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+#detail dt {
+  color: var(--muted);
+}
+
+#detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

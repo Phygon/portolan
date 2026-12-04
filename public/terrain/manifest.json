@@ -1,0 +1,161 @@
+{
+  "width": 64,
+  "height": 64,
+  "tiles": [
+    {
+      "terrain": "unknown",
+      "file": "unknown.png",
+      "source": "undefined.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "ocean",
+      "file": "ocean.png",
+      "source": "ocean.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "swamp",
+      "file": "swamp.png",
+      "source": "swamp.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "plains",
+      "file": "plains.png",
+      "source": "plains.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "desert",
+      "file": "desert.png",
+      "source": "desert.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "forest",
+      "file": "forest.png",
+      "source": "forest.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "highland",
+      "file": "highland.png",
+      "source": "highland.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "mountain",
+      "file": "mountain.png",
+      "source": "mountain.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "glacier",
+      "file": "glacier.png",
+      "source": "glacier.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "volcano",
+      "file": "volcano.png",
+      "source": "volcano.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "volcanoActive",
+      "file": "volcanoActive.png",
+      "source": "activevolcano.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "packice",
+      "file": "packice.png",
+      "source": "packice.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "iceberg",
+      "file": "iceberg.png",
+      "source": "iceberg.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "icefloe",
+      "file": "icefloe.png",
+      "source": "eisscholle.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "floor",
+      "file": "floor.png",
+      "source": "corridor.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "wall",
+      "file": "wall.png",
+      "source": "wall.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "hall",
+      "file": "hall.png",
+      "source": "hall.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "fog",
+      "file": "fog.png",
+      "source": "fog.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "fogDense",
+      "file": "fogDense.png",
+      "source": "thickfog.gif",
+      "provenance": "csmapfx-post-2018",
+      "license": "ISC",
+      "clarification": "pending"
+    },
+    {
+      "terrain": "firewall",
+      "file": "firewall.png",
+      "source": "firewall.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    },
+    {
+      "terrain": "mahlstrom",
+      "file": "mahlstrom.png",
+      "source": "mahlstrom.gif",
+      "provenance": "phygon-2018",
+      "license": "ISC"
+    }
+  ]
+}
