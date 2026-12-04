@@ -146,7 +146,7 @@ because it changes on every pan and zoom, and a 2 MB string does not belong in a
 pointer-up speed — the view write is debounced 400 ms behind `MapView.onView`. The first
 write of an opened map happens inside the paint that fits it, not from the packing that
 runs beside that paint: packed bytes land before a 148 000-region bake finishes, and a
-view saved from there is the one from before `fit`.
+view saved from there is the one from before that fit.
 
 `Karte verwerfen` (header) clears the map keys and the typed island names, and empties
 the viewer. The names travel with one map rather than outliving it: the report id is

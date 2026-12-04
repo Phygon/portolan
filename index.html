@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>portolan | Eressea Map Viewer</title>
+    <title>portolan · Eressea-Kartenansicht</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -74,11 +74,49 @@
       </strong>
       <label class="filebtn" title="CR-Datei auswählen">
         <input id="file" type="file" accept=".cr,.txt" />
-        <span>open .cr</span>
+        <span>
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+          </svg>
+          Öffnen
+        </span>
       </label>
-      <select id="plane" title="Ebene" hidden></select>
-      <button id="fit" type="button" title="Karte einpassen">fit</button>
-      <button id="forget" type="button" title="auch aus dem Browser-Speicher" disabled>
+      <select id="plane" title="Kartenebene wechseln" hidden></select>
+      <button
+        id="fit"
+        type="button"
+        aria-label="ganze Karte"
+        title="Ausschnitt auf ganze Karte setzen"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="15"
+          height="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+          <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+          <rect width="10" height="8" x="7" y="8" rx="1" />
+        </svg>
+      </button>
+      <button id="forget" type="button" title="Karte schließen und aus dem Browser löschen" disabled>
         <svg
           viewBox="0 0 24 24"
           width="15"
@@ -109,7 +147,7 @@
         <input id="highlight" type="checkbox" checked />
         <span>Insel-Markierung</span>
       </label>
-      <span id="status">no report loaded</span>
+      <span id="status">keine Karte geladen</span>
     </header>
     <main>
       <div id="canvaswrap">
@@ -119,13 +157,13 @@
           <span id="loadingtext"></span>
         </div>
         <div id="drop">
-          <span>drop a <code>.cr</code> file here</span>
-          <small>the data stays in the browser</small>
+          <span><code>.cr</code>-Datei hier ablegen</span>
+          <small>Die Daten bleiben im Browser.</small>
         </div>
       </div>
       <aside id="side">
         <details id="legendbox" open>
-          <summary title="Legende ein- und ausklappen">terrain</summary>
+          <summary title="Legende ein- und ausklappen">Terrain</summary>
           <ul id="legend"></ul>
         </details>
         <h2>Insel</h2>
@@ -158,8 +196,8 @@
           </div>
           <span id="islandhint"></span>
         </div>
-        <h2>region</h2>
-        <dl id="detail"><dt>—</dt><dd>click a hex</dd></dl>
+        <h2>Region</h2>
+        <dl id="detail"><dt>—</dt><dd>Hex anklicken</dd></dl>
       </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>

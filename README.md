@@ -25,12 +25,12 @@ npm run dev        # http://localhost:5001
 Open the page, pick a `.cr` file or drag one onto the map. Until one is loaded, a
 faint generated island sits behind the drop hint as a placeholder
 (`src/assets/ghost-map.svg`, built by `npm run ghost`).
-Drag to pan, wheel to zoom, click a hex to inspect it, `fit` to recenter.
+Drag to pan, wheel to zoom, click a hex to inspect it, the *ganze Karte* icon to recenter.
 Hovering any region outlines the island it belongs to (a click keeps that mark
 while the pointer is elsewhere). `Insel-Markierung` switches that outline off,
 `Inseln` switches island names off, `Terrain-Bilder` switches the region graphics
 off (flat terrain colours instead). The three checkboxes are remembered across
-reloads (`localStorage`, key `portolan.view.v1`). In the sidebar, the **terrain** heading
+reloads (`localStorage`, key `portolan.view.v1`). In the sidebar, the **Terrain** heading
 folds the legend away, and so does the app remember (`terrainOpen` in the same key). The
 **Insel** field between the terrain legend and the selected region shows the name of that
 region's island and can be edited: the disk button at the end of the field (or Enter)

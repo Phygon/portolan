@@ -85,7 +85,7 @@ function getWorker(): Worker {
       if (!message.ok) {
         loading.hidden = true;
         if (!summary) drop.hidden = false; // empty viewer: hint again
-        statusEl.textContent = `parse failed: ${message.error}`;
+        statusEl.textContent = `Parsen fehlgeschlagen: ${message.error}`;
         return;
       }
       show(message.summary, message.name, message.ms);
@@ -180,10 +180,11 @@ view.onHover = (region, cell) => {
       : island
         ? ` · unbenannte Insel (${island.cells.length} Hex)`
         : '';
-    statusEl.textContent = `${region.name ?? '(unnamed)'} (${region.x},${region.y})${where}`;
+    statusEl.textContent = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
   }
-  else if (summary) statusEl.textContent = `${summary.regions.length} regions · cursor (${cell.x},${cell.y})`;
-  else statusEl.textContent = 'no report loaded';
+  else if (summary)
+    statusEl.textContent = `${summary.regions.length} Regionen · Zeiger (${cell.x},${cell.y})`;
+  else statusEl.textContent = 'keine Karte geladen';
 };
 view.onSelect = (region) => {
   selected = region;
@@ -238,7 +239,7 @@ function renderPlanes(s: CrSummary): void {
   for (const plane of s.planes) {
     const option = document.createElement('option');
     option.value = String(plane);
-    option.textContent = plane === 0 ? 'plane 0 (surface)' : `plane ${plane}`;
+    option.textContent = plane === 0 ? 'Ebene 0 (Oberfläche)' : `Ebene ${plane}`;
     planeSelect.append(option);
   }
 }
@@ -248,13 +249,13 @@ function renderDetail(region: Region | null): void {
   detail.innerHTML = '';
   const rows: [string, string][] = region
     ? [
-        ['name', region.name ?? '—'],
-        ['coords', `(${region.x}, ${region.y}) · plane ${region.plane}`],
-        ['terrain', region.terrainRaw ?? TERRAIN_LABELS[region.terrain]],
-        ['id', region.id ?? '—'],
+        ['Name', region.name ?? '—'],
+        ['Koordinaten', `(${region.x}, ${region.y}) · Ebene ${region.plane}`],
+        ['Terrain', region.terrainRaw ?? TERRAIN_LABELS[region.terrain]],
+        ['ID', region.id ?? '—'],
       ]
     : [
-        ['—', 'click a hex'],
+        ['—', 'Hex anklicken'],
       ];
 
   for (const [term, value] of rows) {
@@ -303,7 +304,7 @@ function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
   let other = 0;
   for (const [type, count] of Object.entries(s.blockCounts)) if (type !== 'REGION') other += count;
   return (
-    `${currentName ?? 'report'} · turn ${s.turn ?? '?'} · ${s.regions.length} regions · ${other} other blocks · ` +
+    `${currentName ?? 'Karte'} · Runde ${s.turn ?? '?'} · ${s.regions.length} Regionen · ${other} andere Blöcke · ` +
     `${s.charset}${ms === undefined ? '' : ` · ${Math.round(ms)} ms`}` +
     (spritesFailed ? ' · ohne Terrain-Bilder' : '') +
     (restored ? ' · wiederhergestellt' : '') +
@@ -446,7 +447,7 @@ function forgetMap(): void {
   planeSelect.hidden = true;
   renderDetail(null);
   loading.hidden = true;
-  statusEl.textContent = 'no report loaded';
+  statusEl.textContent = 'keine Karte geladen';
   drop.hidden = false; // the hint is for an empty viewer
   updateForget();
 }

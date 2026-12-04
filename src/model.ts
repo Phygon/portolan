@@ -103,7 +103,7 @@ export const TERRAIN_LABELS: Record<Terrain, string> = {
   floor: 'Gang',
   firewall: 'Feuerwand',
   mahlstrom: 'Mahlstrom',
-  unknown: 'unknown',
+  unknown: 'Unbekannt',
 };
 
 /** A region as far as the terrain-only map cares about it. */
