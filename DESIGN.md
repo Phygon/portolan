@@ -106,10 +106,52 @@ firewall cells belong to no island. The `Insel-Markierung` checkbox
 status line alone. Cost: ~170 ms for a 148k-region plane, once per plane switch;
 highlight paths are built on first use and cached.
 
+Renaming an island happens in the sidebar: the **Insel** block under *terrain* holds the
+name of the landmass the **selected** region belongs to (not the hovered one, which
+would keep resetting the field) in a plain text input, and `speichern` or Enter applies
+it. A typed-in name is keyed by `islandKey()` — the anchor hex of that landmass (leftmost
+column, lowest row) plus its plane, as `<x>,<y>,<plane>` — so it survives a plane switch
+and finds the same landmass however the report orders its regions; `resolveIslands()` claims those names
+before the tags, so a rename outranks the report for that island and every hex of it
+reports the new name. Emptying the field drops the override and the report's own name
+comes back. Renames live in `localStorage` under `portolan.island-names.v2`, tagged with
+the report id (`<file name>#<turn>`) because the same anchor hex is a different island in
+a different map. Nothing is written back to the `.cr`: the parsed report keeps its tags and
+the rename stays in the browser.
+
 Example: `<redacted>.cr` names the 21-hex landmass around (0,0)
 **Ritus** — the tag sits on region Ritus (2,-1), nothing else on that island has
 one, and `<redacted>.cr` has no `Insel` tags at all (hovering still
 marks it, the status bar then says "unbenannte Insel (21 Hex)").
+
+### What the browser keeps (`src/settings.ts`, `src/cr/persist.ts`)
+
+Four keys, all in `localStorage`, all optional: `portolan.view.v1` (the three header
+checkboxes plus whether the terrain legend is folded), `portolan.island-names.v2`
+(`{report, names}`: the typed-in island names of the opened report),
+`portolan.session.v1` (report id + plane + scale + offsetX/offsetY) and
+`portolan.report.v1` (the report's own bytes). On startup `main.ts` unpacks the stored
+report and runs it through the same worker a drop uses, then re-applies the stored view;
+`MapView.setView` clamps the scale to the same `MIN_SCALE`/`MAX_SCALE` the wheel is under,
+so stale or hand-edited numbers cannot break the paint.
+
+The report is stored as its original bytes, deflated and base64'd (`CompressionStream`):
+7 MB of CR text is 1.7 MB deflated, 2.3 M characters base64'd, and Chrome's storage holds
+about 5 M of them (measured: 4 980 736 characters fit, the next 256 KB block throws).
+Keeping the bytes rather than the parsed regions means `decodeCr` and `parseCr` see
+exactly what a drop hands them, so encoding detection and every tag behave the same way.
+Ceilings: `MAX_REPORT_BYTES` before packing, `MAX_REPORT_CHARS` after; over either, the
+map is used but not remembered and the status line says why. The view is a separate key
+because it changes on every pan and zoom, and a 2 MB string does not belong in a write at
+pointer-up speed — the view write is debounced 400 ms behind `MapView.onView`. The first
+write of an opened map happens inside the paint that fits it, not from the packing that
+runs beside that paint: packed bytes land before a 148 000-region bake finishes, and a
+view saved from there is the one from before `fit`.
+
+`Karte verwerfen` (header) clears the map keys and the typed island names, and empties
+the viewer. The names travel with one map rather than outliving it: the report id is
+stored beside them, `readIslandNames` drops them when it is asked for another report, and
+the same anchor hex is a different island in a different map.
 
 ## 2. Hex geometry (`src/render/hex.ts`)
 
@@ -161,15 +203,17 @@ regression here fails loudly.
 src/model.ts             Terrain union, German name table, colours, Region
 src/cr/decode.ts         byte → text, encoding detection
 src/cr/parse.ts          text → CrSummary { regions, planes, turn, game, blockCounts }
+src/cr/persist.ts        report bytes ⇄ deflate + base64, for storage
 src/render/hex.ts        pure geometry (no canvas, unit-testable)
 src/render/islands.ts    landmasses + Insel names (csmapfx flood rule): islandAt, nameAt,
-                         labels, landmassEdges (coastline)
+                         labels, landmassEdges (coastline), islandKey (rename anchor)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
-src/settings.ts          the three header checkboxes, read from / written to localStorage
+src/settings.ts          header checkboxes + typed-in island names, read from / written to
+                         localStorage
 src/worker/parse-worker.ts  decode + parse off the main thread
-src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, detail
-                         panel, loading indicator
+src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, island
+                         name editor, detail panel, loading indicator
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 1280px version of the Commons file

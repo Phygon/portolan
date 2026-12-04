@@ -1,8 +1,26 @@
 import { MapView } from './render/map-view.ts';
 import { TerrainSprites } from './render/sprites.ts';
+import { islandKey } from './render/islands.ts';
 import { TERRAIN_COLORS, TERRAIN_LABELS, type Region, type Terrain } from './model.ts';
 import type { CrSummary } from './cr/parse.ts';
-import { readView, writeView, type FlagStore } from './settings.ts';
+import { canPack, packReport, unpackReport } from './cr/persist.ts';
+import {
+  clearIslandNames,
+  clearReport,
+  MAX_REPORT_BYTES,
+  readIslandNames,
+  readReport,
+  readSession,
+  readView,
+  reportId,
+  saveIslandName,
+  writeReport,
+  writeSession,
+  writeView,
+  type FlagStore,
+  type MapSession,
+  type ReportSave,
+} from './settings.ts';
 
 type WorkerRequest = { buffer: ArrayBuffer; name: string };
 type WorkerResponse =
@@ -20,11 +38,16 @@ const statusEl = $<HTMLSpanElement>('status');
 const fileInput = $<HTMLInputElement>('file');
 const planeSelect = $<HTMLSelectElement>('plane');
 const fitButton = $<HTMLButtonElement>('fit');
+const forgetButton = $<HTMLButtonElement>('forget');
+const legendBox = $<HTMLDetailsElement>('legendbox');
 const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
 const tilesToggle = $<HTMLInputElement>('tiles');
 const legend = $<HTMLUListElement>('legend');
 const detail = $<HTMLDListElement>('detail');
+const islandInput = $<HTMLInputElement>('islandname');
+const islandSave = $<HTMLButtonElement>('islandsave');
+const islandHint = $<HTMLSpanElement>('islandhint');
 const drop = $<HTMLDivElement>('drop');
 const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loadingtext');
@@ -32,8 +55,27 @@ const wrap = $<HTMLDivElement>('canvaswrap');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
+/**
+ * Island names typed into the sidebar, for the report that is open now, plus the
+ * id of that report. They live in `localStorage` under that id, so the same file
+ * comes back with the names it was given; the report's own `Insel` tags stay
+ * untouched in the parsed data.
+ */
+let renames = new Map<string, string>();
+let report: string | null = null;
+let selected: Region | null = null;
+/** the landmass the sidebar editor currently shows */
+let editing: { key: string; name: string } | undefined;
 let sprites: TerrainSprites | null = null;
 let spritesFailed = false;
+/** name of the file the parsed report came from, and the plane the map shows now */
+let currentName: string | null = null;
+/** bytes of the file that was just read, for storage: the copy handed to the worker is detached */
+let pendingBytes: Uint8Array<ArrayBuffer> | null = null;
+/** the stored view to go back to, while its report is being re-parsed */
+let pendingRestore: MapSession | null = null;
+/** why this map is not remembered, said once in the status line */
+let storageNote = '';
 
 function getWorker(): Worker {
   if (!worker) {
@@ -63,15 +105,71 @@ const savedView = readView(store);
 tilesToggle.checked = savedView.tiles;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
+legendBox.open = savedView.terrainOpen;
 view.showSprites = savedView.tiles;
 view.showIslands = savedView.islands;
 view.showHighlight = savedView.highlight;
 
 const persistView = (): void =>
   writeView(
-    { tiles: tilesToggle.checked, islands: islandsToggle.checked, highlight: highlightToggle.checked },
+    {
+      tiles: tilesToggle.checked,
+      islands: islandsToggle.checked,
+      highlight: highlightToggle.checked,
+      terrainOpen: legendBox.open,
+    },
     store,
   );
+
+/** The editor belongs to the selected region's landmass, not to the hover. */
+function renderIslandEdit(region: Region | null): void {
+  const landmass = view.islandAt(region);
+  if (!landmass) {
+    editing = undefined;
+    islandInput.disabled = true;
+    islandInput.value = '';
+    islandInput.placeholder = region ? 'keine Insel: hier ist Meer oder Feuerwand' : 'keine Region gewählt';
+    islandSave.disabled = true;
+    islandHint.textContent = '';
+    return;
+  }
+
+  const key = islandKey(landmass.cells);
+  editing = { key, name: landmass.name ?? '' };
+  islandInput.disabled = false;
+  islandInput.value = landmass.name ?? '';
+  islandInput.placeholder = `unbenannte Insel (${landmass.cells.length} Hex)`;
+  islandHint.textContent = `${landmass.cells.length} Hex${renames.has(key) ? ' · im Browser umbenannt' : ''}`;
+  syncIslandSave();
+}
+
+function syncIslandSave(): void {
+  islandSave.disabled = !editing || islandInput.value.trim() === editing.name;
+}
+
+/**
+ * Apply the typed name to the map and keep it: the label, the hover status line
+ * and the detail rows all read the landmass name, so re-resolving the islands is
+ * enough to make the change visible everywhere.
+ */
+function commitIslandName(): void {
+  if (!editing) return;
+  const { key, name: before } = editing;
+  const name = islandInput.value.trim();
+  if (name === before) return;
+
+  if (name) renames.set(key, name);
+  else renames.delete(key);
+  if (report) saveIslandName(report, key, name, store);
+  view.setIslandNames(renames);
+
+  renderDetail(selected);
+  if (!loading.hidden) return;
+  const where = key.replace('|', ' · ');
+  statusEl.textContent = name
+    ? `Insel umbenannt: ${before || 'unbenannt'} → ${name} (${where})`
+    : `Umbenennung zurückgenommen: ${before || 'unbenannt'} (${where})`;
+}
 
 view.onHover = (region, cell) => {
   if (!loading.hidden) return; // the loading line owns the status bar meanwhile
@@ -87,7 +185,10 @@ view.onHover = (region, cell) => {
   else if (summary) statusEl.textContent = `${summary.regions.length} regions · cursor (${cell.x},${cell.y})`;
   else statusEl.textContent = 'no report loaded';
 };
-view.onSelect = renderDetail;
+view.onSelect = (region) => {
+  selected = region;
+  renderDetail(region);
+};
 
 function stage(text: string): void {
   loading.hidden = false;
@@ -143,13 +244,13 @@ function renderPlanes(s: CrSummary): void {
 }
 
 function renderDetail(region: Region | null): void {
+  renderIslandEdit(region);
   detail.innerHTML = '';
   const rows: [string, string][] = region
     ? [
         ['name', region.name ?? '—'],
         ['coords', `(${region.x}, ${region.y}) · plane ${region.plane}`],
         ['terrain', region.terrainRaw ?? TERRAIN_LABELS[region.terrain]],
-        ['island', view.islandNameAt(region) ?? '—'],
         ['id', region.id ?? '—'],
       ]
     : [
@@ -166,25 +267,136 @@ function renderDetail(region: Region | null): void {
 }
 
 function show(s: CrSummary, name: string, ms: number): void {
+  // only a stored view of *this* report is restored; a freshly dropped file starts fitted
+  const restore = pendingRestore && pendingRestore.report === reportId(name, s.turn) ? pendingRestore : null;
+  pendingRestore = null;
   summary = s;
+  currentName = name;
   drop.hidden = true; // the hint is for an empty viewer only
+  report = reportId(name, s.turn);
+  renames = readIslandNames(report, store);
   afterPaint(`zeichne ${s.regions.length} Regionen …`, () => {
     renderLegend(s);
     renderPlanes(s);
-    view.setData(s.regions, s.planes[0] ?? 0);
+    view.renames = renames;
+    const plane = restore && s.planes.includes(restore.plane) ? restore.plane : (s.planes[0] ?? 0);
+    view.setData(s.regions, plane);
+    planeSelect.value = String(plane);
+    if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
+    persistSession(); // the view as it now stands: here, not from the packing that runs beside it
+    selected = null;
+    renderDetail(null);
     loading.hidden = true;
-    let other = 0;
-    for (const [type, count] of Object.entries(s.blockCounts)) if (type !== 'REGION') other += count;
-    statusEl.textContent =
-      `${name} · turn ${s.turn ?? '?'} · ${s.regions.length} regions · ${other} other blocks · ${s.charset} · ${Math.round(ms)} ms` +
-      (spritesFailed ? ' · ohne Terrain-Bilder' : '');
+    statusEl.textContent = reportLine(s, Boolean(restore), ms);
   });
+  updateForget();
+  if (!restore) void rememberReport(name, s);
+}
+
+/** There is something to throw away only if a map is open or one was remembered. */
+function updateForget(): void {
+  forgetButton.disabled = !summary && storageNote === '';
+}
+
+/** The report line the status bar shows once a plane is on screen. */
+function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
+  let other = 0;
+  for (const [type, count] of Object.entries(s.blockCounts)) if (type !== 'REGION') other += count;
+  return (
+    `${currentName ?? 'report'} · turn ${s.turn ?? '?'} · ${s.regions.length} regions · ${other} other blocks · ` +
+    `${s.charset}${ms === undefined ? '' : ` · ${Math.round(ms)} ms`}` +
+    (spritesFailed ? ' · ohne Terrain-Bilder' : '') +
+    (restored ? ' · wiederhergestellt' : '') +
+    storageNote
+  );
+}
+
+/**
+ * Keep the report that was just read, so the next visit opens with the same map.
+ * Deflating 7 MB takes a moment, which is why it runs after the map is on screen.
+ */
+async function rememberReport(name: string, s: CrSummary): Promise<void> {
+  const bytes = pendingBytes;
+  pendingBytes = null;
+  if (!bytes || !report || !store) return;
+
+  let note = '';
+  if (!canPack) {
+    note = ' · Karte nicht gemerkt: kein Deflate in diesem Browser';
+  } else if (bytes.length > MAX_REPORT_BYTES) {
+    note = ` · Karte nicht gemerkt: ${(bytes.length / 1024 / 1024).toFixed(1)} MB sind zu groß`;
+  } else {
+    let outcome: ReportSave;
+    try {
+      outcome = writeReport(
+        { report, name, turn: s.turn ?? null, savedAt: Date.now(), data: await packReport(bytes) },
+        store,
+      );
+    } catch {
+      outcome = 'failed';
+    }
+    if (outcome === 'too-large') note = ' · Karte nicht gemerkt: zu groß für den Speicher';
+    else if (outcome !== 'stored') note = ' · Karte nicht gemerkt: Speicher voll oder blockiert';
+  }
+
+  if (note) {
+    storageNote = note;
+    // packing runs after the first paint, so the line that is already up needs the
+    // note added to it, and only while it is still the line for this report
+    if (summary === s) statusEl.textContent = reportLine(s, false);
+  }
+  updateForget();
+}
+
+/** Save where the map is looking: plane, zoom and pan. */
+function persistSession(): void {
+  if (!report || !currentName) return;
+  writeSession({ report, name: currentName, ...view.viewport }, store);
+}
+
+let sessionTimer: number | undefined;
+function scheduleSession(): void {
+  window.clearTimeout(sessionTimer);
+  sessionTimer = window.setTimeout(persistSession, 400);
+}
+
+view.onView = scheduleSession;
+
+/**
+ * Re-open the map this browser was last shown: unpack its bytes, run them through
+ * the same worker a drop uses, then put the plane, the zoom and the pan back.
+ */
+async function restoreReport(): Promise<void> {
+  const stored = readReport(store);
+  if (!stored) return;
+  const session = readSession(store);
+  if (session && session.report !== stored.report) {
+    report = null;
+    currentName = null;
+    return; // a leftover view of a different map: nothing to restore
+  }
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = await unpackReport(stored.data);
+  } catch {
+    statusEl.textContent = `zuletzt: ${stored.name} — die Karte ließ sich nicht lesen`;
+    drop.hidden = false;
+    return;
+  }
+  pendingRestore = session;
+  stage(`stelle ${stored.name} wieder her …`);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  getWorker().postMessage({ buffer, name: stored.name } satisfies WorkerRequest, [buffer]);
 }
 
 async function loadFile(file: File): Promise<void> {
   const size = `${(file.size / 1024 / 1024).toFixed(1)} MB`;
   stage(`lese ${file.name} (${size}) …`);
   const buffer = await file.arrayBuffer();
+  pendingBytes = new Uint8Array(buffer.slice(0)); // keep a copy: the buffer itself is moved to the worker
+  pendingRestore = null; // a file the user just picked is not the stored view's map
+  currentName = file.name;
+  storageNote = '';
   stage(`parsen ${file.name} (${size}) …`);
   getWorker().postMessage({ buffer, name: file.name } satisfies WorkerRequest, [buffer]);
 }
@@ -197,10 +409,61 @@ fileInput.addEventListener('change', () => {
 planeSelect.addEventListener('change', () => {
   const s = summary;
   if (!s) return;
-  afterPaint(`Ebene ${planeSelect.value} …`, () => view.setData(s.regions, Number(planeSelect.value)));
+  afterPaint(`Ebene ${planeSelect.value} …`, () => {
+    view.setData(s.regions, Number(planeSelect.value));
+    loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
+    statusEl.textContent = reportLine(s, false);
+    scheduleSession();
+  });
 });
 
-fitButton.addEventListener('click', () => view.fit());
+fitButton.addEventListener('click', () => {
+  view.fit();
+  scheduleSession();
+});
+
+legendBox.addEventListener('toggle', persistView);
+
+/**
+ * Throw the map away: off the screen and out of storage, so the next visit opens empty
+ * instead of restoring it. The typed island names go with it — they belong to this map.
+ */
+function forgetMap(): void {
+  clearReport(store);
+  clearIslandNames(store);
+  summary = null;
+  currentName = null;
+  report = null;
+  renames = new Map();
+  selected = null;
+  pendingBytes = null;
+  pendingRestore = null;
+  storageNote = '';
+  view.renames = renames;
+  view.setData([], 0); // empty plane: the paint is just the cleared canvas
+  legend.innerHTML = '';
+  planeSelect.innerHTML = '';
+  planeSelect.hidden = true;
+  renderDetail(null);
+  loading.hidden = true;
+  statusEl.textContent = 'no report loaded';
+  drop.hidden = false; // the hint is for an empty viewer
+  updateForget();
+}
+
+forgetButton.addEventListener('click', forgetMap);
+
+islandInput.addEventListener('input', syncIslandSave);
+islandInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    commitIslandName();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    renderIslandEdit(selected); // throw away what was typed
+  }
+});
+islandSave.addEventListener('click', commitIslandName);
 
 islandsToggle.addEventListener('change', () => {
   view.showIslands = islandsToggle.checked;
@@ -266,3 +529,4 @@ window.addEventListener('drop', (event) => {
 });
 
 getWorker();
+void restoreReport();

@@ -72,12 +72,31 @@
           </small>
         </span>
       </strong>
-      <label class="filebtn">
+      <label class="filebtn" title="CR-Datei auswählen">
         <input id="file" type="file" accept=".cr,.txt" />
         <span>open .cr</span>
       </label>
-      <select id="plane" title="plane / layer" hidden></select>
-      <button id="fit" type="button">fit</button>
+      <select id="plane" title="Ebene" hidden></select>
+      <button id="fit" type="button" title="Karte einpassen">fit</button>
+      <button id="forget" type="button" title="auch aus dem Browser-Speicher" disabled>
+        <svg
+          viewBox="0 0 24 24"
+          width="15"
+          height="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 6h18" />
+          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+          <path d="M19 6l-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6M14 11v6" />
+        </svg>
+        <span>Karte verwerfen</span>
+      </button>
       <label class="toggle" title="Regionsgrafiken statt Flächenfarben">
         <input id="tiles" type="checkbox" checked />
         <span>Terrain-Bilder</span>
@@ -105,8 +124,40 @@
         </div>
       </div>
       <aside id="side">
-        <h2>terrain</h2>
-        <ul id="legend"></ul>
+        <details id="legendbox" open>
+          <summary title="Legende ein- und ausklappen">terrain</summary>
+          <ul id="legend"></ul>
+        </details>
+        <h2>Insel</h2>
+        <div id="islandedit">
+          <div id="islandrow">
+            <input
+              id="islandname"
+              type="text"
+              spellcheck="false"
+              title="Inselname der gewählten Region"
+              placeholder="keine Insel ausgewählt"
+            />
+            <button id="islandsave" type="button" title="Inselnamen speichern" aria-label="Inselnamen speichern" disabled>
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
+                <path d="M7 3v4a1 1 0 0 0 1 1h7" />
+              </svg>
+            </button>
+          </div>
+          <span id="islandhint"></span>
+        </div>
         <h2>region</h2>
         <dl id="detail"><dt>—</dt><dd>click a hex</dd></dl>
       </aside>

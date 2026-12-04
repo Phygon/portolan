@@ -13,16 +13,24 @@ export interface ViewSettings {
   islands: boolean;
   /** mark the whole landmass on hover */
   highlight: boolean;
+  /** the terrain legend in the sidebar, unfolded or folded */
+  terrainOpen: boolean;
 }
 
 export interface FlagStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 const KEY = 'portolan.view.v1';
 
-export const DEFAULT_VIEW: ViewSettings = { tiles: true, islands: true, highlight: true };
+export const DEFAULT_VIEW: ViewSettings = {
+  tiles: true,
+  islands: true,
+  highlight: true,
+  terrainOpen: true,
+};
 
 function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
@@ -43,6 +51,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       tiles: bool(stored.tiles, DEFAULT_VIEW.tiles),
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),
+      terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
     };
   } catch {
     return { ...DEFAULT_VIEW };
@@ -54,5 +63,238 @@ export function writeView(settings: ViewSettings, store: FlagStore | undefined):
     store?.setItem(KEY, JSON.stringify(settings));
   } catch {
     // storage full or refused: the map still works, it just starts fresh next time
+  }
+}
+
+/**
+ * Which map was on screen: the report, its plane, and where the view was looking.
+ *
+ * The view is its own key because it changes on every pan and zoom while the
+ * report bytes behind it are written once, and a 2 MB string does not belong in a
+ * write that happens at pointer-up speed.
+ */
+const SESSION_KEY = 'portolan.session.v1';
+const REPORT_KEY = 'portolan.report.v1';
+
+/**
+ * Ceiling for the packed map, in stored characters. Storage holds ~5 M of them and
+ * the island names and the toggles share it, so a report that packs bigger than
+ * this is not kept.
+ */
+export const MAX_REPORT_CHARS = 3_500_000;
+
+/** Ceiling before packing: a report this big is not worth deflating for storage. */
+export const MAX_REPORT_BYTES = 20_000_000;
+
+export interface MapSession {
+  /** which report this view belongs to (`reportId`) */
+  report: string;
+  /** file name, for the status line */
+  name: string;
+  plane: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface StoredReport {
+  report: string;
+  name: string;
+  turn: number | null;
+  savedAt: number;
+  /** deflated report bytes, base64 (`cr/persist.ts`) */
+  data: string;
+}
+
+export type ReportSave = 'stored' | 'too-large' | 'failed';
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function number(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function readSession(store: FlagStore | undefined): MapSession | null {
+  let raw: string | null = null;
+  try {
+    raw = store ? store.getItem(SESSION_KEY) : null;
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const stored = JSON.parse(raw) as Partial<MapSession>;
+    const report = text(stored.report);
+    const name = text(stored.name);
+    const scale = number(stored.scale);
+    if (!report || !name || !scale || scale <= 0) return null;
+    return {
+      report,
+      name,
+      plane: number(stored.plane) ?? 0,
+      scale,
+      offsetX: number(stored.offsetX) ?? 0,
+      offsetY: number(stored.offsetY) ?? 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeSession(session: MapSession, store: FlagStore | undefined): void {
+  try {
+    store?.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // storage full or refused: the map still works, it just starts fresh next time
+  }
+}
+
+export function readReport(store: FlagStore | undefined): StoredReport | null {
+  let raw: string | null = null;
+  try {
+    raw = store ? store.getItem(REPORT_KEY) : null;
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const stored = JSON.parse(raw) as Partial<StoredReport>;
+    const report = text(stored.report);
+    const name = text(stored.name);
+    const data = text(stored.data);
+    if (!report || !name || !data) return null;
+    return {
+      report,
+      name,
+      turn: number(stored.turn),
+      savedAt: number(stored.savedAt) ?? 0,
+      data,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Keep the opened report, unless it is too big for storage to hold. */
+export function writeReport(stored: StoredReport, store: FlagStore | undefined): ReportSave {
+  if (stored.data.length > MAX_REPORT_CHARS) return 'too-large';
+  try {
+    store?.setItem(REPORT_KEY, JSON.stringify(stored));
+    return store ? 'stored' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+export function clearReport(store: FlagStore | undefined): void {
+  try {
+    if (store?.removeItem) store.removeItem(REPORT_KEY);
+    else store?.setItem(REPORT_KEY, '');
+    store?.removeItem?.(SESSION_KEY);
+  } catch {
+    // nothing to forget
+  }
+}
+
+/**
+ * Island names the user typed into the sidebar, for the opened map only.
+ *
+ * The same anchor hex is a different island in a different map, so the names belong to
+ * one report and its id is stored with them: a reload and a plane change keep them,
+ * another report and `Karte verwerfen` clear them.
+ *
+ * v2: the landmass keys are `<x>,<y>,<plane>` now (v1 wrote `<plane>|<x>,<y>`), so what
+ * v1 stored can no longer be matched and is not read any more.
+ */
+const NAME_KEY = 'portolan.island-names.v2';
+
+/** Which report a set of renames belongs to. */
+export function reportId(name: string, turn: number | undefined): string {
+  return `${name}#${turn ?? 0}`;
+}
+
+interface StoredNames {
+  report: string;
+  names: Record<string, string>;
+}
+
+function readStoredNames(store: FlagStore | undefined): StoredNames | null {
+  let raw: string | null = null;
+  try {
+    raw = store ? store.getItem(NAME_KEY) : null;
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredNames>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.report !== 'string' ||
+      !parsed.names ||
+      typeof parsed.names !== 'object'
+    )
+      return null;
+    return { report: parsed.report, names: parsed.names as Record<string, string> };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The names typed for this report. Names kept for another one are dropped here, so
+ * they cannot surface again when that report is opened later.
+ */
+export function readIslandNames(
+  report: string,
+  store: FlagStore | undefined,
+): Map<string, string> {
+  const stored = readStoredNames(store);
+  if (!stored) return new Map();
+  if (stored.report !== report) {
+    clearIslandNames(store);
+    return new Map();
+  }
+  return new Map(
+    Object.entries(stored.names).filter(([, name]) => typeof name === 'string' && name.trim() !== ''),
+  );
+}
+
+/**
+ * Store one island name for the opened map. An empty name drops that entry, which
+ * hands the island back to the name its report carries; with no names left the key is
+ * dropped altogether.
+ */
+export function saveIslandName(
+  report: string,
+  key: string,
+  name: string,
+  store: FlagStore | undefined,
+): void {
+  const kept = readStoredNames(store);
+  const names: Record<string, string> = kept && kept.report === report ? { ...kept.names } : {};
+  if (name.trim()) names[key] = name.trim();
+  else delete names[key];
+  if (Object.keys(names).length === 0) {
+    clearIslandNames(store);
+    return;
+  }
+  try {
+    store?.setItem(NAME_KEY, JSON.stringify({ report, names }));
+  } catch {
+    // storage full or refused: the rename still holds for this session
+  }
+}
+
+/** Forget every typed island name. */
+export function clearIslandNames(store: FlagStore | undefined): void {
+  try {
+    if (store?.removeItem) store.removeItem(NAME_KEY);
+    else store?.setItem(NAME_KEY, '');
+  } catch {
+    // nothing to forget
   }
 }

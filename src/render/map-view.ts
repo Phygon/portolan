@@ -1,5 +1,12 @@
 import { TERRAIN_COLORS, type Region } from '../model.ts';
-import { cellId, landmassEdges, resolveIslands, type IslandMap, type Landmass } from './islands.ts';
+import {
+  cellId,
+  landmassEdges,
+  resolveIslands,
+  type IslandMap,
+  type IslandRenames,
+  type Landmass,
+} from './islands.ts';
 import {
   boundsOf,
   cellToPixel,
@@ -112,6 +119,8 @@ function createCanvas(width: number, height: number): OffscreenCanvas | HTMLCanv
 
 export type HoverListener = (region: Region | null, cell: { x: number; y: number }) => void;
 export type SelectListener = (region: Region | null) => void;
+/** where the map is looking: which plane, how far in, and what part of it is on screen */
+export type Viewport = { plane: number; scale: number; offsetX: number; offsetY: number };
 
 /** Canvas renderer for the terrain-only hex map, with pan/zoom and hit testing. */
 export class MapView {
@@ -134,6 +143,8 @@ export class MapView {
 
   onHover: HoverListener | null = null;
   onSelect: SelectListener | null = null;
+  /** fired when the user pans, zooms or fits, so the app can remember the view */
+  onView: ((viewport: Viewport) => void) | null = null;
 
   /** csmapfx shows island names at any zoom (Shift-F5 there); this is its switch. */
   showIslands = true;
@@ -144,6 +155,9 @@ export class MapView {
   /** csmapfx region graphics per terrain; null keeps the flat terrain colours. */
   sprites: TerrainSprites | null = null;
   showSprites = true;
+
+  /** names typed in the sidebar, keyed by `islandKey()`; they outrank the report's tags */
+  renames: IslandRenames = new Map();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -170,7 +184,7 @@ export class MapView {
     this.bounds = boundsOf(this.regions);
     this.rows = buildRows(this.regions);
     this.rowIndex = new Map(this.rows.map((row) => [row.y, row.cells]));
-    this.islands = resolveIslands(this.regions);
+    this.islands = resolveIslands(this.regions, this.renames);
     // Baked paint belongs to a plane: drop it when the plane changes.
     this.chunks.clear();
     this.base = null;
@@ -200,8 +214,35 @@ export class MapView {
     return this.islandAt(region)?.name;
   }
 
-  get viewport(): { scale: number; offsetX: number; offsetY: number } {
-    return { scale: this.scale, offsetX: this.offsetX, offsetY: this.offsetY };
+  /**
+   * Swap in typed-in island names without re-indexing the plane. Landmass ids and
+   * their outlines do not depend on names, so the highlight cache stays valid.
+   */
+  setIslandNames(renames: IslandRenames): void {
+    this.renames = renames;
+    this.islands = resolveIslands(this.regions, renames);
+    this.draw();
+  }
+
+  get viewport(): Viewport {
+    return { plane: this.plane, scale: this.scale, offsetX: this.offsetX, offsetY: this.offsetY };
+  }
+
+  /**
+   * Put the view back where it was: the same zoom, the same part of the plane.
+   * Values come from storage, so the scale goes through the same clamp the wheel
+   * is under and anything unusable is ignored.
+   */
+  setView(view: { scale: number; offsetX: number; offsetY: number }): void {
+    if (!Number.isFinite(view.scale) || view.scale <= 0) return;
+    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
+    if (Number.isFinite(view.offsetX)) this.offsetX = view.offsetX;
+    if (Number.isFinite(view.offsetY)) this.offsetY = view.offsetY;
+    this.draw();
+  }
+
+  private notifyView(): void {
+    if (this.onView) this.onView(this.viewport);
   }
 
   fit(): void {
@@ -771,6 +812,7 @@ export class MapView {
     this.offsetX = cx - wx * next;
     this.offsetY = cy - wy * next;
     this.draw();
+    this.notifyView();
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -804,7 +846,10 @@ export class MapView {
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
-    if (this.dragged) return;
+    if (this.dragged) {
+      this.notifyView();
+      return;
+    }
     this.selectedRegion = this.pick(e.clientX, e.clientY);
     if (this.onSelect) this.onSelect(this.selectedRegion);
     this.draw();

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseCr } from '../src/cr/parse.ts';
-import { cellId, islandLabels, landmassEdges, resolveIslands } from '../src/render/islands.ts';
+import type { Region } from '../src/model.ts';
+import {
+  cellId,
+  islandKey,
+  islandLabels,
+  landmassEdges,
+  resolveIslands,
+} from '../src/render/islands.ts';
 
 function regions(text: string) {
   return parseCr(text, 'utf-8').regions;
@@ -107,6 +114,43 @@ describe('island labels', () => {
     expect(islands.nameAt(-1, 0)).toBe('Nebelinsel');
     expect(islands.nameAt(1, 0)).toBe('Nebelinsel');
     expect(islands.nameAt(0, 0)).toBeUndefined(); // the sea cell itself stays sea
+  });
+
+  it('replaces the report name with one typed in, keyed by the landmass anchor', () => {
+    const parsed = regions(
+      cr([
+        [0, 0, 'Ebene', 'Alt'],
+        [1, 0, 'Ebene'],
+        [2, 2, 'Ebene', 'Andere'],
+      ]),
+    );
+    const key = islandKey(parsed.filter((r) => r.x === 0 && r.y === 0));
+    const named = resolveIslands(parsed, new Map([[key, 'Neu']]));
+
+    expect(named.labels.map((l) => l.name).sort()).toEqual(['Andere', 'Neu']);
+    expect(named.nameAt(1, 0)).toBe('Neu'); // the whole landmass, not only the hex that was clicked
+    // the anchor follows from the hexes alone, so it is found again from any of them
+    expect(islandKey(parsed.filter((r) => r.x <= 1 && r.y === 0))).toBe(key);
+  });
+
+  it('keeps a typed-in name to the plane it was made on', () => {
+    const plane0 = regions(cr([[0, 0, 'Ebene', 'Ebene0']]));
+    expect(plane0[0]!.plane).toBe(0);
+
+    const fog = resolveIslands(
+      [{ x: 0, y: 0, plane: 1, terrain: 'fog' } as Region],
+      new Map([['0,0,0', 'Ebene 0']]),
+    );
+    expect(fog.nameAt(0, 0)).toBeUndefined();
+  });
+
+  it('keys a landmass as <x>,<y>,<plane>', () => {
+    const cells = [
+      { x: -46, y: 7, plane: 1, terrain: 'plains' } as Region,
+      { x: -50, y: 3, plane: 1, terrain: 'forest' } as Region,
+    ];
+    expect(islandKey(cells)).toBe('-50,3,1');
+    expect(islandKey([])).toBe(''); // no anchor, so no key to match a landmass with
   });
 
   it('keeps the first name when two tags land on one landmass', () => {

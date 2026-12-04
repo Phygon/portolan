@@ -4,6 +4,7 @@
   --line: #2b333e;
   --text: #dfe5ec;
   --muted: #93a1b0;
+  --accent: #22d3ee;
 }
 
 * {
@@ -163,13 +164,25 @@ body {
 
 .filebtn span,
 #plane,
-#fit {
+#fit,
+#forget {
   border: 1px solid var(--line);
   background: #222a34;
   color: var(--text);
   padding: 5px 10px;
   border-radius: 4px;
   cursor: pointer;
+}
+
+#forget {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#forget:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 main {
@@ -284,12 +297,39 @@ main {
   background: var(--panel);
 }
 
-#side h2 {
+#side h2,
+#legendbox > summary {
   margin: 12px 0 6px;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted);
+}
+
+/* The legend is the long block in the sidebar, so it folds. */
+#legendbox > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+#legendbox > summary::-webkit-details-marker {
+  display: none;
+}
+
+#legendbox > summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-left-color: currentColor;
+  transition: transform 120ms ease;
+}
+
+#legendbox[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 #legend {
@@ -307,6 +347,70 @@ main {
   margin-right: 6px;
   border-radius: 3px;
   border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+/* Island name of the selected region, editable in place. */
+#islandedit {
+  display: grid;
+  gap: 6px;
+}
+
+#islandname {
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--panel-deep, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+#islandname:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+/* Input and save button as one control: the button sits at the end of the field. */
+#islandrow {
+  display: flex;
+  min-width: 0;
+}
+
+#islandrow #islandname {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+#islandsave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  padding: 0;
+  color: var(--text);
+  background: #222a34;
+  border: 1px solid var(--line);
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+  cursor: pointer;
+}
+
+#islandsave:hover:not(:disabled) {
+  background: var(--accent);
+  color: #080a0e;
+}
+
+#islandsave:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#islandhint {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 #detail {

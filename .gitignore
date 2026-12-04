@@ -18,3 +18,6 @@ renders/
 
 # csmapfx terrain GIFs, local only (the generated PNGs in public/terrain/ are committed)
 assets-src/
+
+# vite dependency cache
+.vite/

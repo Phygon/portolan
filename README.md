@@ -30,7 +30,23 @@ Hovering any region outlines the island it belongs to (a click keeps that mark
 while the pointer is elsewhere). `Insel-Markierung` switches that outline off,
 `Inseln` switches island names off, `Terrain-Bilder` switches the region graphics
 off (flat terrain colours instead). The three checkboxes are remembered across
-reloads (`localStorage`, key `portolan.view.v1`). Below 12 px per hex the region
+reloads (`localStorage`, key `portolan.view.v1`). In the sidebar, the **terrain** heading
+folds the legend away, and so does the app remember (`terrainOpen` in the same key). The
+**Insel** field between the terrain legend and the selected region shows the name of that
+region's island and can be edited: the disk button at the end of the field (or Enter)
+renames the whole landmass on the map
+and remembers it for this map (`localStorage`, key `portolan.island-names.v2`, keyed by
+the island's anchor hex plus its plane, `<x>,<y>,<plane>`); an empty field hands the island
+back to the name the report
+carries. The names belong to the opened map: another `.cr` clears them, and so does
+`Karte verwerfen`. The `.cr` file itself is never changed.
+
+The opened map is remembered: reopening the page re-parses the last report and puts
+the plane, the zoom and the pan back where they were (`localStorage`, keys
+`portolan.report.v1` for the deflated report and `portolan.session.v1` for the view).
+A whole-map report is ~7 MB and packs to ~2 MB, so a map that does not fit in storage is
+simply not remembered — the status line says so. `Karte verwerfen` in the header throws
+the opened map out of the viewer *and* out of storage, so the next visit starts empty. Below 12 px per hex the region
 graphics fall back to the pre-baked overview: tiles would only be a few pixels
 wide there. While a report is read, parsed and drawn a
 spinner with the current stage covers the map. Hovering the name in the header (or
@@ -53,6 +69,17 @@ npm run colors   # print TERRAIN_COLORS, measured from the terrain tiles
 
 Format grammar, terrain names, coordinate math and the open decisions are in
 [DESIGN.md](DESIGN.md).
+
+## deploy
+
+`.github/workflows/pages.yml` builds on every push to `master` and hands `dist/`
+to GitHub Pages; once under **Settings → Pages → Source: GitHub Actions** nothing
+else has to be pushed. No `gh-pages` branch, no `.nojekyll` (Pages does not run
+Jekyll for an Actions deployment), and each run appears under Settings → Pages →
+Deployments, where an earlier version can be rolled back. `base: './'` in
+`vite.config.ts` is what makes the built site work under `/portolan/`. The real
+reports stay out of CI: `test/fixtures/real/` is gitignored and the tests that
+read it skip when the folder is empty.
 
 ## Lizenz
 

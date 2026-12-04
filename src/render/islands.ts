@@ -26,6 +26,27 @@ export function cellId(x: number, y: number): number {
 }
 
 /**
+ * Key a landmass can be found again by: its anchor cell — the leftmost cell of the
+ * leftmost column, then the lowest such cell — and its plane, as `<x>,<y>,<plane>`.
+ * Both follow only from the hexes of the landmass, so the key is the same however the
+ * report lists its regions, and the same anchor cell on another plane is another key.
+ * Empty input has no anchor and gives the empty string, which no landmass can match.
+ */
+export function islandKey(cells: Region[]): string {
+  let x = Infinity;
+  let y = Infinity;
+  let plane = 0;
+  for (const r of cells) {
+    if (r.x < x || (r.x === x && r.y < y)) {
+      x = r.x;
+      y = r.y;
+      plane = r.plane;
+    }
+  }
+  return Number.isFinite(x) ? `${x},${y},${plane}` : '';
+}
+
+/**
  * Coastline of a landmass: the hex edges with no cell of the same island behind
  * them, so the outline is one line around it instead of every hex seam.
  * Returns world-coordinate segments `[x1, y1, x2, y2]`.
@@ -89,11 +110,17 @@ export function islandLabels(regions: Region[]): IslandLabel[] {
 }
 
 /**
+ * A name typed in the viewer, keyed by `islandKey()` of the landmass it belongs
+ * to. It wins over the report's own `Insel` tag for that landmass.
+ */
+export type IslandRenames = ReadonlyMap<string, string>;
+
+/**
  * Split a plane into landmasses and resolve `Insel` tags onto them. One flood
  * pass over the land, then one pass over the tags, so the cost is linear in the
  * number of regions (~40 ms for a 148k-region world map).
  */
-export function resolveIslands(regions: Region[]): IslandMap {
+export function resolveIslands(regions: Region[], renames?: IslandRenames): IslandMap {
   const byCell = new Map<number, Region>();
   for (const r of regions) byCell.set(cellId(r.x, r.y), r);
 
@@ -154,6 +181,19 @@ export function resolveIslands(regions: Region[]): IslandMap {
       cells: landmass.cells.length,
     });
   };
+
+  // Typed-in names first: a landmass the viewer renamed keeps that name even if
+  // the report still carries the old tag.
+  if (renames) {
+    const plane = regions[0]?.plane;
+    for (const [key, name] of renames) {
+      const m = /^(-?\d+),(-?\d+),(-?\d+)$/.exec(key); // <x>,<y>,<plane>, as islandKey writes it
+      if (!m) continue;
+      if (plane !== undefined && Number(m[3]) !== plane) continue;
+      const id = landmassOf.get(cellId(Number(m[1]), Number(m[2])));
+      if (id !== undefined) claim(id, name);
+    }
+  }
 
   for (const r of regions) {
     const tag = r.island;
