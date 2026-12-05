@@ -1,7 +1,7 @@
 import type { Region, Terrain } from '../model.ts';
 import {
   cellToPixel,
-  HEX_TILE_VERTICES,
+  HEX_VERTICES,
   NEIGHBOUR_EDGES,
   NEIGHBOURS,
 } from './hex.ts';
@@ -87,10 +87,14 @@ export function landmassEdges(
       if (sameIsland(r.x + NEIGHBOURS[k]![0], r.y + NEIGHBOURS[k]![1]))
         continue;
       const [a, b] = NEIGHBOUR_EDGES[k]!;
-      // The exact-tiling hexagon, so neighbouring cells end their coastline at
-      // the same corner and the outline sits on the grid flat fills draw.
-      const [ax, ay] = HEX_TILE_VERTICES[a]!;
-      const [bx, by] = HEX_TILE_VERTICES[b]!;
+      // The art hexagon (HEX_VERTICES), the shape the terrain tiles actually
+      // show: the coastline is one overlay over all tiles, so it must sit on
+      // their visible edges — the Voronoi tile hexagon (HEX_TILE_VERTICES)
+      // would stand up to 8/3 px off the tile corners. Neighbouring cells
+      // still end their coastline at the same corner: the art hexagons share
+      // edges exactly with all six neighbours.
+      const [ax, ay] = HEX_VERTICES[a]!;
+      const [bx, by] = HEX_VERTICES[b]!;
       edges.push([px + ax, py + ay, px + bx, py + by]);
     }
   }

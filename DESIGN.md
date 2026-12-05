@@ -166,16 +166,18 @@ neighbours:              (+1,0) (0,+1) (-1,+1) (-1,0) (0,-1) (+1,-1)
 ```
 
 Row step is 48 px while the drawn hexagon is 64 px tall — that overlap is what
-makes the hexes interlock; the boxes are not a rectangle grid. The overlap is
-right for the **tiles** (their corners are transparent) but wrong for flat
-fills: stroking 64×64 hexagons that overlap 16 px draws their outlines across
-each other, which reads as cubes with dark wedges. Flat fills and coastlines
-therefore use `HEX_TILE_VERTICES`, the Voronoi cell of the cell centres
-(`(32,-8/3) (64,56/3) (64,136/3) (32,200/3) (0,136/3) (0,56/3)`): 64 wide,
-69⅓ tall, shares both endpoints with every neighbour (`test/hex.test.ts` checks
-that), so its strokes form one grid with neither gap nor overlap. Sprites and
-the selection outline stay on the 64×64 art hexagon. CR `y` grows
-north, canvas `y` grows down, hence the sign flip.
+makes the hexes interlock; the boxes are not a rectangle grid. Everything that
+draws uses the 64×64 art hexagon: sprites, the selection outline, the flat
+fallback fills and the island coastline alike. The art hexagon tiles the 64x48
+grid exactly — each neighbour shares a full edge with it, so flat-fill strokes
+form one grid with neither gap nor overlap — and it is the shape the tile art
+actually shows (verified against the PNG alphas), so the coastline sits on the
+visible tile edges. `HEX_TILE_VERTICES` is the Voronoi cell of the cell centres
+(`(32,-8/3) (64,56/3) (64,136/3) (32,200/3) (0,136/3) (0,56/3)`, 64 wide,
+69⅓ tall, `test/hex.test.ts` checks its tiling): it is the region
+`pixelToCell` maps to a cell, kept as a named shape, but no longer used for
+any drawing — on it the coastline stood up to 8/3 px off the tile corners.
+CR `y` grows north, canvas `y` grows down, hence the sign flip.
 
 Pixel → cell uses csmapfx's inverse directly:
 

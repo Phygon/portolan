@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseCr } from '../src/cr/parse.ts';
 import type { Region } from '../src/model.ts';
+import { cellToPixel, HEX_VERTICES } from '../src/render/hex.ts';
 import {
   cellId,
   islandKey,
@@ -244,6 +245,25 @@ describe('landmasses (what hovering a region marks)', () => {
     expect(landmassEdges(two.landmasses[0]!.cells, same(two, 0))).toHaveLength(
       10,
     );
+  });
+
+  it('puts coastline corners on the art hexagon, where the tiles show', () => {
+    const one = resolveIslands(regions(cr([[0, 0, 'Ebene']])));
+    const same =
+      (islands: ReturnType<typeof resolveIslands>, id: number) =>
+      (x: number, y: number) =>
+        islands.islandAt(x, y)?.id === id;
+
+    const { px, py } = cellToPixel(0, 0);
+    const expected = new Set(
+      HEX_VERTICES.map(([dx, dy]) => `${px + dx},${py + dy}`),
+    );
+    const edges = landmassEdges(one.landmasses[0]!.cells, same(one, 0));
+    expect(edges).toHaveLength(6);
+    for (const [x1, y1, x2, y2] of edges) {
+      expect(expected.has(`${x1},${y1}`)).toBe(true);
+      expect(expected.has(`${x2},${y2}`)).toBe(true);
+    }
   });
 
   it('keys cells so that neighbours never collide', () => {

@@ -27,12 +27,14 @@ export const HEX_VERTICES: readonly [number, number][] = [
 ];
 
 /**
- * The hexagon that tiles the 64x48 grid exactly: the Voronoi cell of a cell
- * centre, so it reaches 8/3 px above and 8/3 px below the 64x64 art box and its
- * corners are the shared corners of three cells. Flat fills use this — the art
- * hexagon (HEX_VERTICES) is 64x64, which is right for the tiles but overlaps its
- * neighbours by 16 px, and stroking those outlines draws them across each other.
- * Same vertex order as HEX_VERTICES, so NEIGHBOUR_EDGES indexes both.
+ * The Voronoi cell of a cell centre: the hexagon that tiles the 64x48 grid
+ * exactly with corners on three-cell junctions, reaching 8/3 px above and 8/3 px
+ * below the 64x64 art box. It is the region `pixelToCell` maps to a cell, kept
+ * as a named shape and tested here. Drawing (tiles, flat fills, coastlines) uses
+ * the 64x64 art hexagon (HEX_VERTICES) everywhere instead: it tiles exactly too
+ * — the "overlap" is only between the 64x48 boxes, not the hexagons — and it is
+ * what the tile art and the island outline show. Same vertex order as
+ * HEX_VERTICES, so NEIGHBOUR_EDGES indexes both.
  */
 export const HEX_TILE_VERTICES: readonly [number, number][] = [
   [32, -8 / 3],

@@ -6,7 +6,6 @@ import {
   CELL_W,
   cellCenter,
   cellToPixel,
-  HEX_TILE_VERTICES,
   HEX_VERTICES,
   pixelToCell,
   ROW_STEP_Y,
@@ -743,7 +742,7 @@ export class MapView {
       const ox = (px - minWx) * k;
       const oy = (py - minWy) * k;
       bctx.beginPath();
-      const [first, ...rest] = HEX_TILE_VERTICES;
+      const [first, ...rest] = HEX_VERTICES;
       bctx.moveTo(ox + first![0] * k, oy + first![1] * k);
       for (const [dx, dy] of rest) bctx.lineTo(ox + dx * k, oy + dy * k);
       bctx.closePath();
@@ -1005,13 +1004,14 @@ export class MapView {
   }
 
   /**
-   * One exact-tiling hexagon in the cell box at (sx, sy), scaled by k. Flat fills
-   * use this instead of the 64x64 art hexagon: the strokes then form one grid of
-   * shared edges instead of hexagons whose outlines cut into their neighbours.
+   * One hexagon in the cell box at (sx, sy), scaled by k. Flat fills use the
+   * art hexagon (HEX_VERTICES) like everything else: it tiles the 64x48 grid
+   * exactly — neighbours share each edge — so its strokes form one grid, and
+   * the coastline (also on the art hexagon) sits on those same edges.
    */
   private tilePath(sx: number, sy: number, k: number): void {
     const { ctx } = this;
-    const [first, ...rest] = HEX_TILE_VERTICES;
+    const [first, ...rest] = HEX_VERTICES;
     ctx.beginPath();
     ctx.moveTo(sx + first![0] * k, sy + first![1] * k);
     for (const [dx, dy] of rest) ctx.lineTo(sx + dx * k, sy + dy * k);
@@ -1190,7 +1190,7 @@ export class MapView {
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
         bctx.fillStyle = TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
-        const [first, ...rest] = HEX_TILE_VERTICES;
+        const [first, ...rest] = HEX_VERTICES;
         bctx.moveTo(px + first![0] * k, py + first![1] * k);
         for (const [dx, dy] of rest) bctx.lineTo(px + dx * k, py + dy * k);
         bctx.closePath();

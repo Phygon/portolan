@@ -92,31 +92,32 @@ describe('hex geometry', () => {
       x * CELL_W + y * (CELL_W / 2),
       -y * ROW_STEP_Y,
     ];
-    for (let k = 0; k < NEIGHBOURS.length; k++) {
-      const [nx, ny] = NEIGHBOURS[k]!;
-      const [a, b] = NEIGHBOUR_EDGES[k]!;
-      const [oa, ob] = NEIGHBOUR_EDGES[(k + 3) % NEIGHBOURS.length]!;
-      const [hx, hy] = box(0, 0);
-      const [tx, ty] = box(nx, ny);
-      const pa = [hx + HEX_TILE_VERTICES[a]![0], hy + HEX_TILE_VERTICES[a]![1]];
-      const pb = [hx + HEX_TILE_VERTICES[b]![0], hy + HEX_TILE_VERTICES[b]![1]];
-      const qa = [
-        tx + HEX_TILE_VERTICES[oa]![0],
-        ty + HEX_TILE_VERTICES[oa]![1],
-      ];
-      const qb = [
-        tx + HEX_TILE_VERTICES[ob]![0],
-        ty + HEX_TILE_VERTICES[ob]![1],
-      ];
-      // same edge from both sides, so flat fills leave neither gap nor overlap
-      expect(
-        Math.hypot(pa[0]! - qb[0]!, pa[1]! - qb[1]!),
-        `neighbour ${k} first endpoint`,
-      ).toBeLessThan(1e-9);
-      expect(
-        Math.hypot(pb[0]! - qa[0]!, pb[1]! - qa[1]!),
-        `neighbour ${k} second endpoint`,
-      ).toBeLessThan(1e-9);
+    // Both hexagons tile: the art one (what tiles, flat fills and the
+    // coastline draw) and the Voronoi one (the hit-test region).
+    for (const [name, verts] of [
+      ['art', HEX_VERTICES],
+      ['tile', HEX_TILE_VERTICES],
+    ] as const) {
+      for (let k = 0; k < NEIGHBOURS.length; k++) {
+        const [nx, ny] = NEIGHBOURS[k]!;
+        const [a, b] = NEIGHBOUR_EDGES[k]!;
+        const [oa, ob] = NEIGHBOUR_EDGES[(k + 3) % NEIGHBOURS.length]!;
+        const [hx, hy] = box(0, 0);
+        const [tx, ty] = box(nx, ny);
+        const pa = [hx + verts[a]![0], hy + verts[a]![1]];
+        const pb = [hx + verts[b]![0], hy + verts[b]![1]];
+        const qa = [tx + verts[oa]![0], ty + verts[oa]![1]];
+        const qb = [tx + verts[ob]![0], ty + verts[ob]![1]];
+        // same edge from both sides, so flat fills leave neither gap nor overlap
+        expect(
+          Math.hypot(pa[0]! - qb[0]!, pa[1]! - qb[1]!),
+          `${name} neighbour ${k} first endpoint`,
+        ).toBeLessThan(1e-9);
+        expect(
+          Math.hypot(pb[0]! - qa[0]!, pb[1]! - qa[1]!),
+          `${name} neighbour ${k} second endpoint`,
+        ).toBeLessThan(1e-9);
+      }
     }
   });
 

@@ -1,5 +1,5 @@
 import { type Region, TERRAIN_COLORS } from '../model.ts';
-import { type Bounds, CELL_W, cellCenter, HEX_TILE_VERTICES } from './hex.ts';
+import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
 import type { IslandMap } from './islands.ts';
 import { buildRows, createCanvas } from './map-view.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
@@ -215,11 +215,11 @@ function paintWindow(
         }
       }
 
-      // Flat: the exact-tiling hexagon, so the file shows hexes and not the
-      // 64x48 boxes the tiles are drawn into.
+      // Flat: the art hexagon, the same shape the tiles and the coastline
+      // use, so the file shows the same hexes in either mode.
       ctx.fillStyle = TERRAIN_COLORS[region.terrain];
       ctx.beginPath();
-      const [first, ...rest] = HEX_TILE_VERTICES;
+      const [first, ...rest] = HEX_VERTICES;
       ctx.moveTo(px + first![0] * k, py + first![1] * k);
       for (const [dx, dy] of rest) ctx.lineTo(px + dx * k, py + dy * k);
       ctx.closePath();
