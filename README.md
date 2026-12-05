@@ -52,10 +52,21 @@ wide there. While a report is read, parsed and drawn a
 spinner with the current stage covers the map. Hovering the name in the header (or
 focusing it with Tab) opens a short note on what portolan charts are.
 
+**Export** sits under the island field. **Als .cr** gives the report back with the typed
+island names written into it: `"Gresberg";Insel` in every REGION block of that island, in
+the encoding the file came in (same `charset` tag, same line endings, other blocks
+untouched); without any renamed island the file is byte-for-byte the one that was opened.
+**Als PNG** paints a picture of the window chosen next to it — *ganze Karte* (the whole
+plane on screen, up to 25 megapixels: the 148,518-region map comes out 4975 × 5024 px),
+*Ansicht* (the map exactly as it looks, device pixels included), or *gewählte Insel* (that
+island alone at 64 px per hex, with its coastline marked). The size is shown before making
+the file, and both are downloads: nothing in the browser or in the opened file is
+overwritten.
+
 ## develop
 
 ```
-npm run test        # parser + hex geometry tests (vitest)
+npm run test        # parser, hex geometry, island and export tests (vitest)
 npm run test:real   # parse the real reports in test/fixtures/real/ (gitignored, not public data)
 npm run typecheck   # tsc --noEmit
 npm run build       # static bundle in dist/

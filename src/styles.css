@@ -170,7 +170,10 @@ body {
 .filebtn span,
 #plane,
 #fit,
-#forget {
+#forget,
+#exportcr,
+#exportpng,
+#exportscope {
   border: 1px solid var(--line);
   background: #222a34;
   color: var(--text);
@@ -187,7 +190,10 @@ body {
   gap: 6px;
 }
 
-#forget:disabled {
+#forget:disabled,
+#exportcr:disabled,
+#exportpng:disabled,
+#exportscope option:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -290,6 +296,93 @@ main {
 #drop span {
   white-space: nowrap; /* one line, whatever the window size */
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9); /* keeps the hint readable over the hexes */
+}
+
+/* Taschenrechner: the prompt-input box floating at the bottom centre of the map. */
+#promptbox[hidden] {
+  display: none;
+}
+#promptbox {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(640px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 7px 8px 7px 16px;
+  /* transparent until hovered or focused: at rest only a faint dashed outline
+     and the muted route icon mark the slot, so the pill never covers the map.
+     (#drop keeps its always-visible frame — only this box fades.) */
+  border: 1px dashed rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  background: transparent;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+#promptbox:hover,
+#promptbox:focus-within {
+  border-style: solid;
+  border-color: var(--line);
+  background: rgba(18, 22, 28, 0.82);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+#promptbox:focus-within {
+  border-color: var(--accent);
+}
+#routeinput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
+}
+#routeinput::placeholder {
+  color: var(--muted);
+  /* the placeholder belongs to the pill: transparent while the pill is, and
+     fades in with it on hover or focus */
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+#promptbox:hover #routeinput::placeholder,
+#promptbox:focus-within #routeinput::placeholder {
+  opacity: 1;
+}
+#routelab {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#routelab:not(:empty) {
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+/* the chip's background follows the promptbox: solid only while the pill is */
+#promptbox:hover #routelab:not(:empty),
+#promptbox:focus-within #routelab:not(:empty) {
+  border-color: var(--line);
+  background: var(--panel);
+  text-shadow: none;
 }
 
 #drop small {
@@ -414,10 +507,29 @@ main {
   cursor: default;
 }
 
-#islandhint {
+#islandhint,
+#exhint {
+  display: block;
+  margin-top: 6px;
   font-size: 11px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+/* Save buttons and the PNG scope as one block: the two files side by side, the
+   scope under them because its three labels do not fit beside two buttons. */
+#exportrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#exportrow button {
+  flex: 1 1 0;
+}
+
+#exportscope {
+  flex: 1 1 100%;
 }
 
 #detail {

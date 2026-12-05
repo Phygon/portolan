@@ -204,16 +204,23 @@ src/model.ts             Terrain union, German name table, colours, Region
 src/cr/decode.ts         byte → text, encoding detection
 src/cr/parse.ts          text → CrSummary { regions, planes, turn, game, blockCounts }
 src/cr/persist.ts        report bytes ⇄ deflate + base64, for storage
+src/cr/export-cr.ts      text → text: write `Insel` tags into REGION blocks (pure, no DOM)
 src/render/hex.ts        pure geometry (no canvas, unit-testable)
+src/route/route.ts       Taschenrechner route grammar (csmapfx sendRouteCmds): parseRoute,
+                         ROUTE_DIRS; pure, no DOM, unit-tested
+src/route/expr.ts        the calculator half: a small arithmetic parser instead of TinyJS
 src/render/islands.ts    landmasses + Insel names (csmapfx flood rule): islandAt, nameAt,
                          labels, landmassEdges (coastline), islandKey (rename anchor)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
 src/settings.ts          header checkboxes + typed-in island names, read from / written to
                          localStorage
+src/export/export.ts     the way out: renames → patches → patched .cr, window → PNG,
+                         plus the download helper and the file name rule
+src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resolution
 src/worker/parse-worker.ts  decode + parse off the main thread
 src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, island
-                         name editor, detail panel, loading indicator
+                         name editor, detail panel, loading indicator, export buttons
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
@@ -361,7 +368,66 @@ NOTICE.
 
 Parsing all five takes ~0.7 s on this machine (Node, single pass).
 
-## 5. Known gaps / next decisions
+## 5. Export (`src/export/export.ts`)
+
+Two ways to get something out; both start from what is on screen — the selected plane,
+the landmasses as `resolveIslands` resolved them, the typed names as stored — so the
+file matches the map that was looked at. What follows is one pure function each.
+
+**`.cr`** (`src/cr/export-cr.ts` + `buildReportExport`). Only two things are known
+about a typed name: the name and its anchor cell (`islandKey`, `<x>,<y>,<plane>`).
+`patchesForRenames` re-resolves the islands of each plane that has renames and turns
+each anchor into the whole landmass, so the tag reaches every hex of the island; an
+anchor that is not land in this report is counted as skipped. `patchInselNames` then
+walks the report text line by line and writes `"<name>";Insel` into the REGION block
+the hex belongs to, replacing an existing `Insel` tag in place and inserting a new tag
+after `Terrain` (or after the header when a region has none). Everything else — other
+block types, comments, trailing comments on the header line — is copied through, and
+the walk tracks CR LF vs LF per file. `apply` and the REGION header parse are the same
+decisions `parse.ts` makes; the two are tested against each other, because a report
+this function writes must be readable by the parser that reads it back.
+
+The bytes are then re-encoded with `encodeCr` in the *report's own* charset: same
+`charset` tag, same BOM, same bytes for `Wüste`. A name with a character that charset
+cannot hold goes out as `?` and is counted in the status line. With no renames the
+output is byte-identical to the input (`Andune.cr`: 33,895 bytes both ways).
+
+**PNG** (`src/render/export-image.ts` + `buildImageExport`). Three windows: the canvas
+as it is (`Ansicht`, `captureView`, device pixels included), the whole plane on screen
+(`ganze Karte`), or the selected island at `NATIVE_HEX_PX` = 64 px per hex plus
+`ISLAND_RINGS` = 3 rings of ocean. No coastline is stroked on the island PNG: the
+selection mark is a screen affordance, not part of the picture.
+`exportWindow` fits a window into `EXPORT_MAX_PIXELS` (25 M px) and `EXPORT_MAX_SIDE`
+(12,000 px) and never magnifies past the size the terrain art is drawn at; the whole
+148,518-region map lands at 4975 × 5024 px. The re-paint does not touch the visible
+canvas or its pan/zoom: it builds its own row index (y descending, then x ascending —
+the order tiles overlap in), reuses the already-resolved island map for labels, and
+paints at `k = min(1, hexPx/64, budget)` so labels use the same 32 px rule as the
+screen and the same `MAX_LABELS` cap. The pixel budget is checked after rounding, so
+the canvas that is painted is the one the sidebar promised.
+
+Measured in the browser (`Andune.cr`, then `Karte_1474.cr`): plane PNG 544 × 832 px /
+514 KB, island PNG 800 × 1120 px, view PNG 2040 × 1444 px /
+2.1 MB, whole world map 4975 × 5024 px / 12.1 MB in ~15 s (paint plus encode — the
+spinner and `zeichne PNG …` cover it, and the export buttons stay disabled until the
+download is handed over). The `.cr` of the same map with one renamed island adds 45
+lines, 45 `"Gresberg";Insel` tags, and changes no other byte.
+
+## 6. Taschenrechner (route input)
+
+csmapfx's "Taschenrechner" (`calc.cpp`): one input box that either evaluates an equation or, when the line starts with `NACH`/`ROUTE`, walks directions from the selected region and draws the walk as arrows on the map. portolan has the same idea as a prompt-input box floating at the bottom centre of the map (`#promptbox` over `#canvaswrap`).
+
+**Grammar** (`src/route/route.ts`, a port of `FXCSMap::sendRouteCmds`, `map.cpp`): the first token, case-insensitive, must be `NACH` or `ROUTE`; then direction tokens `NW NO O SO SW W` (any case), with csmapfx's prefix cases — `O` also accepts any prefix of `OSTEN`, `W` of `WESTEN`. portolan additionally accepts the English aliases `E`/`NE`/`SE` for `O`/`NO`/`SO` (csmapfx is German-only; NW/SW/W are already identical in English, so the two sets carry no collision and may be mixed in one route). `PAUSE` — or any prefix of it, down to a lone `P`, as in csmapfx's `strncmp` — greys the arrows that follow without moving; an embedded `NACH`/`ROUTE` restarts from the start region and un-greys; **any unknown token ends the route**, the rest of the line is not read. Offsets are csmapfx's: NW(−1,+1) NO(0,+1) O(+1,0) SO(+1,−1) SW(0,−1) W(−1,0) — the same six axial neighbours as `hex.ts`. A bare `NACH` is a valid route with 0 steps ("Regionen: 0", as csmapfx says).
+
+**Equations** (`src/route/expr.ts`): csmapfx embeds TinyJS; portolan uses a small recursive-descent arithmetic parser instead — numbers, `+ - * / % ^` (right-associative), parentheses, unary minus, `sqrt()`. No `eval`/`new Function`, so a strict CSP stays fine. Errors come back as values and show in the result chip.
+
+**Drawing** (`MapView.setRoute` + `drawRoute`): one arrow per step — a round-capped line plus a filled triangle pointing at the next hex — each inset from both hex centres by a tiny margin (`ROUTE_PAD`, ~5 screen px, capped so arrows survive zoom-out) so consecutive arrows do not touch — and a map-pin teardrop at the route's end (red, dark outline and hole, tip on the hex centre, constant on-screen size). Each `PAUSE` additionally records the hex it ended a turn on, and `drawRoute` marks those with a numbered white badge (1, 2, …) — the destination hex keeps only the pin, so a pause landing there is skipped, and two pauses on one hex mark it once. Sizes are world units divided by the scale, so strokes stay constant on screen at any zoom; red `#ff6257` like csmapfx's calculator route (cyan would vanish on the ocean blue), grey after `PAUSE`. Drawn last in `draw()`, on top of labels. Vector strokes instead of csmapfx's arrow GIFs: crisp at any zoom, no new assets.
+
+**Wiring** (`main.ts`): the box is hidden until a map is loaded. Input is debounced 400 ms (the same pattern as the session save) — the map repaints once typing pauses, Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A new click **re-anchors** a drawn route to the new selection — the arrows move with the selection, the typed text staying put — while a plane switch or `Karte verwerfen` clears the overlay. Nothing is persisted: the route is ephemeral like the selection. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
+
+Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes *ganze Karte* and *gewählte Insel* do not paint the route (the *Ansicht* scope goes through the live canvas and includes it).
+
+## 7. Known gaps / next decisions
 
 - **`*.cr.bz2`**: many players get bz2-compressed reports. Browsers cannot
   decompress bzip2 natively; needs a WASM decoder (or ask users to unpack).
@@ -373,8 +439,12 @@ Parsing all five takes ~0.7 s on this machine (Node, single pass).
   wins for hit testing. Real scale: the 1474 full-map report has 111 such cells.
 - Later milestones: region names at zoom (done), island labels (done, from `Insel`
   tags — unnamed islands have no name to show) and hover marking of a whole
-  island (done), streets and travel arrows, unexplored shading, unit/faction
+  island (done), travel arrows from the Rechnerleiste (done, §6 — streets still open), unexplored shading, unit/faction
   overlays, minimap, region detail panel reading raw tags, order export (out of
   scope for a viewer).
+- Export: no SVG (a whole map is 148k polygons), no clip of an arbitrary rectangle,
+  and island names go back into the report only on the `.cr` export — the opened map
+  in storage keeps the report as it was read. PNG export of a whole map takes ~15 s in
+  a software-rendered browser.
 - Deploy: static build (`npm run build`) is pages-friendly; `base: './'` already
   set.

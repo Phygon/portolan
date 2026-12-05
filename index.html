@@ -160,6 +160,18 @@
           <span><code>.cr</code>-Datei hier ablegen</span>
           <small>Die Daten bleiben im Browser.</small>
         </div>
+        <form id="promptbox" hidden>
+          <input
+            id="routeinput"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="ROUTE oder 12*(3+4)"
+            title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE) oder Rechenaufgabe"
+            aria-label="Rechner: Route oder Rechenaufgabe"
+          />
+          <output id="routelab" for="routeinput" aria-live="polite"></output>
+        </form>
       </div>
       <aside id="side">
         <details id="legendbox" open>
@@ -196,6 +208,17 @@
           </div>
           <span id="islandhint"></span>
         </div>
+        <h2>Export</h2>
+        <div id="exportrow">
+          <button id="exportcr" type="button" title="Karte als .cr speichern" disabled>Als .cr</button>
+          <button id="exportpng" type="button" title="Karte als PNG speichern" disabled>Als PNG</button>
+          <select id="exportscope" title="Was als PNG gespeichert wird">
+            <option value="plane">ganze Karte</option>
+            <option value="view">Ansicht</option>
+            <option value="island" name="island">gewählte Insel</option>
+          </select>
+        </div>
+        <span id="exhint"></span>
         <h2>Region</h2>
         <dl id="detail"><dt>—</dt><dd>Hex anklicken</dd></dl>
       </aside>

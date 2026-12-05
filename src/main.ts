@@ -1,4 +1,15 @@
+import {
+  buildImageExport,
+  buildReportExport,
+  exportFilename,
+  patchesForRenames,
+  planImage,
+  saveBlob,
+  type ImageScope,
+} from './export/export.ts';
 import { MapView } from './render/map-view.ts';
+import { parseRoute } from './route/route.ts';
+import { evaluateExpression } from './route/expr.ts';
 import { TerrainSprites } from './render/sprites.ts';
 import { islandKey } from './render/islands.ts';
 import { TERRAIN_COLORS, TERRAIN_LABELS, type Region, type Terrain } from './model.ts';
@@ -39,6 +50,10 @@ const fileInput = $<HTMLInputElement>('file');
 const planeSelect = $<HTMLSelectElement>('plane');
 const fitButton = $<HTMLButtonElement>('fit');
 const forgetButton = $<HTMLButtonElement>('forget');
+const exportCrButton = $<HTMLButtonElement>('exportcr');
+const exportPngButton = $<HTMLButtonElement>('exportpng');
+const exportScope = $<HTMLSelectElement>('exportscope');
+const exportHint = $<HTMLSpanElement>('exhint');
 const legendBox = $<HTMLDetailsElement>('legendbox');
 const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
@@ -52,6 +67,9 @@ const drop = $<HTMLDivElement>('drop');
 const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loadingtext');
 const wrap = $<HTMLDivElement>('canvaswrap');
+const promptBox = $<HTMLFormElement>('promptbox');
+const routeInput = $<HTMLInputElement>('routeinput');
+const routeLab = $<HTMLOutputElement>('routelab');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
@@ -72,6 +90,10 @@ let spritesFailed = false;
 let currentName: string | null = null;
 /** bytes of the file that was just read, for storage: the copy handed to the worker is detached */
 let pendingBytes: Uint8Array<ArrayBuffer> | null = null;
+/** bytes this map was read from, for writing them back out as `.cr` */
+let currentBytes: Uint8Array<ArrayBuffer> | null = null;
+/** one export at a time: a whole world map is a second of painting, not a click's worth */
+let exporting = false;
 /** the stored view to go back to, while its report is being re-parsed */
 let pendingRestore: MapSession | null = null;
 /** why this map is not remembered, said once in the status line */
@@ -131,6 +153,7 @@ function renderIslandEdit(region: Region | null): void {
     islandInput.placeholder = region ? 'keine Insel: hier ist Meer oder Feuerwand' : 'keine Region gewählt';
     islandSave.disabled = true;
     islandHint.textContent = '';
+    updateExport(); // the "gewählte Insel" export only exists while an island is selected
     return;
   }
 
@@ -141,6 +164,7 @@ function renderIslandEdit(region: Region | null): void {
   islandInput.placeholder = `unbenannte Insel (${landmass.cells.length} Hex)`;
   islandHint.textContent = `${landmass.cells.length} Hex${renames.has(key) ? ' · im Browser umbenannt' : ''}`;
   syncIslandSave();
+  updateExport();
 }
 
 function syncIslandSave(): void {
@@ -165,7 +189,7 @@ function commitIslandName(): void {
 
   renderDetail(selected);
   if (!loading.hidden) return;
-  const where = key.replace('|', ' · ');
+  const where = `Ebene ${key.slice(key.lastIndexOf(',') + 1)}, Hex ${key.slice(0, key.lastIndexOf(','))}`;
   statusEl.textContent = name
     ? `Insel umbenannt: ${before || 'unbenannt'} → ${name} (${where})`
     : `Umbenennung zurückgenommen: ${before || 'unbenannt'} (${where})`;
@@ -189,7 +213,68 @@ view.onHover = (region, cell) => {
 view.onSelect = (region) => {
   selected = region;
   renderDetail(region);
+  // a drawn route follows the selection: re-anchor it to the new region
+  // instead of dropping it, so the arrows move with what you select
+  applyRouteInput();
 };
+
+/**
+ * The Taschenrechner box: routes start at the selected region, equations need
+ * no selection. Like the session save, the map is only repainted once the
+ * typing pauses (400 ms), not on every keystroke; Enter flushes at once.
+ */
+let routeTimer: number | undefined;
+
+function scheduleRouteInput(): void {
+  window.clearTimeout(routeTimer);
+  routeTimer = window.setTimeout(applyRouteInput, 400);
+}
+
+function applyRouteInput(): void {
+  window.clearTimeout(routeTimer);
+  const text = routeInput.value;
+  if (!summary || !text.trim()) {
+    view.setRoute(null);
+    routeLab.textContent = '';
+    return;
+  }
+
+  const route = parseRoute(text, selected ?? { x: 0, y: 0 });
+  if (route) {
+    if (!selected) {
+      view.setRoute(null);
+      routeLab.textContent = 'Hex wählen'; // routes need a start region
+      return;
+    }
+    view.setRoute(route);
+    routeLab.textContent = route.steps.length
+      ? `${route.steps.length} ${route.steps.length === 1 ? 'Region' : 'Regionen'}`
+      : 'keine Schritte';
+    return;
+  }
+
+  view.setRoute(null);
+  const expr = evaluateExpression(text);
+  if (expr.ok) {
+    routeLab.textContent = String(Math.round(expr.value * 1e10) / 1e10); // trim float noise
+  } else {
+    routeLab.textContent = expr.error; // neither route nor equation: say why, quietly
+  }
+}
+
+/** Drop whatever the prompt box put on the map: plane switches and reloads do it. */
+function clearRoutePrompt(): void {
+  window.clearTimeout(routeTimer);
+  routeInput.value = '';
+  routeLab.textContent = '';
+  view.setRoute(null);
+}
+
+routeInput.addEventListener('input', scheduleRouteInput);
+promptBox.addEventListener('submit', (event) => {
+  event.preventDefault();
+  applyRouteInput();
+});
 
 function stage(text: string): void {
   loading.hidden = false;
@@ -287,10 +372,13 @@ function show(s: CrSummary, name: string, ms: number): void {
     persistSession(); // the view as it now stands: here, not from the packing that runs beside it
     selected = null;
     renderDetail(null);
+    promptBox.hidden = false;
+    clearRoutePrompt();
     loading.hidden = true;
     statusEl.textContent = reportLine(s, Boolean(restore), ms);
   });
   updateForget();
+  updateExport();
   if (!restore) void rememberReport(name, s);
 }
 
@@ -298,6 +386,37 @@ function show(s: CrSummary, name: string, ms: number): void {
 function updateForget(): void {
   forgetButton.disabled = !summary && storageNote === '';
 }
+
+/**
+ * Export needs a map, and the island export needs a selected island: both say so on
+ * the controls instead of answering a click with an empty status line.
+ */
+function updateExport(): void {
+  const has = summary !== null && !exporting && currentBytes !== null;
+  exportCrButton.disabled = !has;
+  exportPngButton.disabled = summary === null || exporting;
+
+  const island = view.selectedLandmass;
+  const option = exportScope.options.namedItem('island');
+  if (option) option.disabled = !has || !island;
+  if (option?.disabled && exportScope.value === 'island') exportScope.value = 'plane';
+
+  exportCrButton.title = renames.size
+    ? `Karte als .cr speichern, mit ${renames.size} geänderten Inseln`
+    : 'Karte als .cr speichern, so wie sie eingelesen wurde';
+
+  const scope = exportScope.value as ImageScope;
+  const plan = planImage(view, scope);
+  exportHint.textContent = plan
+    ? `${scopeLabel(scope)}: ${plan.width} × ${plan.height} px`
+    : 'erst eine Insel auf der Karte wählen';
+}
+
+function scopeLabel(scope: ImageScope): string {
+  return scope === 'view' ? 'Ausschnitt' : scope === 'island' ? 'Insel' : 'ganze Karte';
+}
+
+const megabytes = (bytes: number): string => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** The report line the status bar shows once a plane is on screen. */
 function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
@@ -386,6 +505,7 @@ async function restoreReport(): Promise<void> {
   }
   pendingRestore = session;
   stage(`stelle ${stored.name} wieder her …`);
+  currentBytes = bytes;
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   getWorker().postMessage({ buffer, name: stored.name } satisfies WorkerRequest, [buffer]);
 }
@@ -395,6 +515,7 @@ async function loadFile(file: File): Promise<void> {
   stage(`lese ${file.name} (${size}) …`);
   const buffer = await file.arrayBuffer();
   pendingBytes = new Uint8Array(buffer.slice(0)); // keep a copy: the buffer itself is moved to the worker
+  currentBytes = pendingBytes;
   pendingRestore = null; // a file the user just picked is not the stored view's map
   currentName = file.name;
   storageNote = '';
@@ -414,6 +535,7 @@ planeSelect.addEventListener('change', () => {
     view.setData(s.regions, Number(planeSelect.value));
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
+    clearRoutePrompt(); // the route belonged to the old plane's selection
     scheduleSession();
   });
 });
@@ -438,6 +560,7 @@ function forgetMap(): void {
   renames = new Map();
   selected = null;
   pendingBytes = null;
+  currentBytes = null;
   pendingRestore = null;
   storageNote = '';
   view.renames = renames;
@@ -449,6 +572,8 @@ function forgetMap(): void {
   loading.hidden = true;
   statusEl.textContent = 'keine Karte geladen';
   drop.hidden = false; // the hint is for an empty viewer
+  promptBox.hidden = true;
+  clearRoutePrompt();
   updateForget();
 }
 
@@ -465,6 +590,86 @@ islandInput.addEventListener('keydown', (event) => {
   }
 });
 islandSave.addEventListener('click', commitIslandName);
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Write the map back out as a report: the bytes it was read from, with the typed
+ * island names patched into the region blocks they belong to. Everything else in the
+ * file, including the blocks this viewer does not read, comes back unchanged.
+ */
+exportCrButton.addEventListener('click', () => {
+  const s = summary;
+  const bytes = currentBytes;
+  if (!s || !bytes || exporting) return;
+
+  const patches = patchesForRenames(s.regions, renames);
+  const filename = exportFilename(currentName ?? 'karte', 'portolan', 'cr');
+  exporting = true;
+  updateExport();
+
+  afterPaint('schreibe .cr …', () => {
+    try {
+      const out = buildReportExport(bytes, patches, filename);
+      saveBlob(out.blob, out.filename);
+      const notes = [megabytes(out.blob.size), out.charset];
+      if (patches.length) notes.push(`${out.written} Regionen mit neuem Inselnamen`);
+      if (out.skipped) notes.push(`${out.skipped} Umbenennungen ohne Region in diesem Bericht`);
+      if (out.replaced) notes.push(`${out.replaced} Zeichen passen nicht in ${out.charset}`);
+      statusEl.textContent = `.cr gespeichert: ${out.filename} · ${notes.join(' · ')}`;
+    } catch (error) {
+      statusEl.textContent = `.cr fehlgeschlagen: ${errorText(error)}`;
+    } finally {
+      exporting = false;
+      loading.hidden = true;
+      updateExport();
+    }
+  });
+});
+
+/** Paint one PNG of the chosen window and hand it to the browser as a download. */
+exportPngButton.addEventListener('click', () => {
+  if (!summary || exporting) return;
+  const scope = exportScope.value as ImageScope;
+  const island = view.selectedLandmass;
+  const filename =
+    scope === 'island'
+      ? exportFilename(currentName ?? 'karte', 'insel', 'png', island?.name)
+      : scope === 'plane'
+        ? exportFilename(currentName ?? 'karte', `ebene-${view.currentPlane}`, 'png')
+        : exportFilename(currentName ?? 'karte', 'ansicht', 'png');
+
+  exporting = true;
+  updateExport();
+
+  afterPaint(scope === 'view' ? 'sichere Ansicht …' : 'zeichne PNG …', () => {
+    void (async () => {
+      try {
+        const out = await buildImageExport(view, filename, {
+          scope,
+          sprites: view.sprites,
+          tiles: tilesToggle.checked,
+          islandNames: islandsToggle.checked,
+        });
+        if (!out) {
+          statusEl.textContent = 'PNG fehlt: dieses Browser-Canvas erzeugt keine Datei';
+        } else {
+          saveBlob(out.blob, out.filename);
+          statusEl.textContent =
+            `PNG gespeichert: ${out.filename} · ${out.width} × ${out.height} px · ${megabytes(out.blob.size)}`;
+        }
+      } catch (error) {
+        statusEl.textContent = `PNG fehlgeschlagen: ${errorText(error)}`;
+      } finally {
+        exporting = false;
+        loading.hidden = true;
+        updateExport();
+      }
+    })();
+  });
+});
+
+exportScope.addEventListener('change', updateExport);
 
 islandsToggle.addEventListener('change', () => {
   view.showIslands = islandsToggle.checked;

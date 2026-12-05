@@ -38,20 +38,21 @@ export interface CrSummary {
   regionsWithoutTerrain: number;
 }
 
-function trimStart(line: string): string {
+export function trimStart(line: string): string {
   let i = 0;
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i++;
   return line.slice(i);
 }
 
-function isTagLine(s: string): boolean {
+/** A tag line carries its value: `"Ekofisk";Insel`, `1634833622;id`. */
+export function isTagLine(s: string): boolean {
   const c = s[0];
   if (!c) return false;
   return c === '"' || c === '-' || (c >= '0' && c <= '9');
 }
 
 /** `"value";Key` -> { key, value, numeric:false }; `1234;id` -> numeric:true */
-function parseTag(line: string): CrTag {
+export function parseTag(line: string): CrTag {
   let semi = -1;
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!;
@@ -70,7 +71,8 @@ function parseTag(line: string): CrTag {
   return { key, value, numeric };
 }
 
-function parseHeader(line: string): Omit<CrBlock, 'tags'> | null {
+/** `REGION 11 95` -> { type, x, y, plane }, `null` for anything that is not a block header. */
+export function parseHeader(line: string): Omit<CrBlock, 'tags'> | null {
   const s = trimStart(line);
   const c = s[0];
   if (!c || c < 'A' || c > 'Z') return null; // block headers start with an uppercase letter

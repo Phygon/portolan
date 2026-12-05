@@ -25,6 +25,16 @@ export function cellId(x: number, y: number): number {
   return (x + OFFSET) * SPAN + (y + OFFSET);
 }
 
+/** `islandKey()` back into its parts: `{ x, y, plane }`, or `undefined` for anything else. */
+export function parseIslandKey(key: string): { x: number; y: number; plane: number } | undefined {
+  const m = /^(-?\d+),(-?\d+),(-?\d+)$/.exec(key);
+  if (!m) return undefined;
+  const x = Number(m[1]);
+  const y = Number(m[2]);
+  const plane = Number(m[3]);
+  return Number.isSafeInteger(x) && Number.isSafeInteger(y) && Number.isSafeInteger(plane) ? { x, y, plane } : undefined;
+}
+
 /**
  * Key a landmass can be found again by: its anchor cell — the leftmost cell of the
  * leftmost column, then the lowest such cell — and its plane, as `<x>,<y>,<plane>`.
@@ -187,10 +197,10 @@ export function resolveIslands(regions: Region[], renames?: IslandRenames): Isla
   if (renames) {
     const plane = regions[0]?.plane;
     for (const [key, name] of renames) {
-      const m = /^(-?\d+),(-?\d+),(-?\d+)$/.exec(key); // <x>,<y>,<plane>, as islandKey writes it
-      if (!m) continue;
-      if (plane !== undefined && Number(m[3]) !== plane) continue;
-      const id = landmassOf.get(cellId(Number(m[1]), Number(m[2])));
+      const anchor = parseIslandKey(key); // <x>,<y>,<plane>, as islandKey writes it
+      if (!anchor) continue;
+      if (plane !== undefined && anchor.plane !== plane) continue;
+      const id = landmassOf.get(cellId(anchor.x, anchor.y));
       if (id !== undefined) claim(id, name);
     }
   }

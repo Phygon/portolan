@@ -9,6 +9,7 @@ import {
 } from './islands.ts';
 import {
   boundsOf,
+  cellCenter,
   cellToPixel,
   CELL_W,
   HEX_TILE_VERTICES,
@@ -18,6 +19,15 @@ import {
   type Bounds,
 } from './hex.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
+import { ROUTE_DIRS, type Route } from '../route/route.ts';
+
+// Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
+// grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
+const ROUTE_ARROW = '#ff6257';
+const ROUTE_PAUSED = '#98a2ad';
+// Tiny margin (screen px) that keeps each arrow off the hex centres so
+// consecutive arrows do not touch. Capped per step so arrows survive zoom-out.
+const ROUTE_PAD = 5;
 
 // A whole Eressea map is roughly 525 x 650 cells (~54,000 x 31,000 world px),
 // so fitting it into a laptop window needs a scale around 0.02.
@@ -48,7 +58,7 @@ function hexOutline(path: Path2D, px: number, py: number): Path2D {
 }
 
 /** Regions grouped into hex rows, screen top first, each row ordered by x. */
-function buildRows(regions: Region[]): { y: number; baseX: number; py: number; cells: Region[] }[] {
+export function buildRows(regions: Region[]): { y: number; baseX: number; py: number; cells: Region[] }[] {
   const rows = new Map<number, Region[]>();
   for (const region of regions) {
     const row = rows.get(region.y);
@@ -109,7 +119,7 @@ interface Chunk {
   maxPy: number;
 }
 
-function createCanvas(width: number, height: number): OffscreenCanvas | HTMLCanvasElement | undefined {
+export function createCanvas(width: number, height: number): OffscreenCanvas | HTMLCanvasElement | undefined {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -190,6 +200,7 @@ export class MapView {
     this.base = null;
     this.highlights.clear();
     this.hoverId = undefined;
+    this.route = null; // a route belongs to the plane and selection it was typed on
     this.fit();
   }
 
@@ -226,6 +237,45 @@ export class MapView {
 
   get viewport(): Viewport {
     return { plane: this.plane, scale: this.scale, offsetX: this.offsetX, offsetY: this.offsetY };
+  }
+
+  /** the regions of the plane that is on screen, and the landmasses of that plane */
+  get currentPlane(): number {
+    return this.plane;
+  }
+
+  get currentRegions(): Region[] {
+    return this.regions;
+  }
+
+  get currentBounds(): Bounds {
+    return this.bounds;
+  }
+
+  get islandMap(): IslandMap {
+    return this.islands;
+  }
+
+  /** the landmass of the region the sidebar is showing, `undefined` if nothing is selected */
+  get selectedLandmass(): Landmass | undefined {
+    return this.islandAt(this.selectedRegion);
+  }
+
+  /**
+   * PNG of exactly what is on screen, at the canvas's own device pixels: the
+   * cheapest export, and the one that needs no re-paint.
+   */
+  captureView(): Promise<Blob | undefined> {
+    const canvas = this.canvas;
+    if (typeof canvas.toBlob !== 'function') return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png');
+    });
+  }
+
+  /** the canvas's own size in device pixels, which is what `captureView` writes out */
+  get viewSize(): { width: number; height: number } {
+    return { width: this.canvas.width, height: this.canvas.height };
   }
 
   /**
@@ -333,6 +383,104 @@ export class MapView {
     }
 
     this.drawIslandNames(dpr);
+    this.drawRoute(); // on top of everything: the arrows are the active thing
+  }
+
+  /**
+   * The Taschenrechner route: one arrow per step from hex centre to hex centre
+   * and a pin at the end. Sized in world units divided by the scale, so the
+   * strokes stay a constant width and size on screen at any zoom.
+   */
+  private drawRoute(): void {
+    const route = this.route;
+    if (!route) return;
+
+    const { ctx } = this;
+    const s = this.scale;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5 / s;
+
+    for (const step of route.steps) {
+      const d = ROUTE_DIRS[step.dir]!;
+      const a = cellCenter(step.x, step.y);
+      const b = cellCenter(step.x + d.dx, step.y + d.dy);
+      const len = Math.hypot(b.px - a.px, b.py - a.py);
+      const ux = (b.px - a.px) / len;
+      const uy = (b.py - a.py) / len;
+      // tiny margin off each hex centre so consecutive arrows do not touch;
+      // capped so the arrow survives being zoomed far out
+      const pad = Math.min(ROUTE_PAD / s, len * 0.2);
+      const head = Math.min(11 / s, (len - 2 * pad) * 0.5); // arrowhead, constant on screen
+      const tipX = b.px - ux * pad; // head tip, pulled off the target centre
+      const tipY = b.py - uy * pad;
+      const baseX = tipX - ux * head;
+      const baseY = tipY - uy * head;
+      const startX = a.px + ux * pad; // tail, pulled off the source centre
+      const startY = a.py + uy * pad;
+
+      ctx.strokeStyle = step.paused ? ROUTE_PAUSED : ROUTE_ARROW;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(baseX, baseY);
+      ctx.stroke();
+
+      ctx.beginPath(); // the head points at the next hex centre
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(baseX - uy * head * 0.55, baseY + ux * head * 0.55);
+      ctx.lineTo(baseX + uy * head * 0.55, baseY - ux * head * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Map-pin teardrop at the destination: tip on the hex centre, drawn in a
+    // 24x24 icon space scaled by 1/s so it stays constant on screen at any zoom.
+    const end = cellCenter(route.end.x, route.end.y);
+    ctx.save();
+    ctx.translate(end.px, end.py);
+    ctx.scale(1 / s, 1 / s);
+    ctx.translate(-12, -22); // put the pin's tip (12,22 in icon space) on the centre
+    ctx.beginPath();
+    ctx.moveTo(12, 2);
+    ctx.bezierCurveTo(8.13, 2, 5, 5.13, 5, 9);
+    ctx.bezierCurveTo(5, 14.25, 12, 22, 12, 22);
+    ctx.bezierCurveTo(12, 22, 19, 14.25, 19, 9);
+    ctx.bezierCurveTo(19, 5.13, 15.87, 2, 12, 2);
+    ctx.closePath();
+    ctx.fillStyle = ROUTE_ARROW;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#12161c';
+    ctx.stroke();
+    ctx.beginPath(); // the pin's hole
+    ctx.arc(12, 9, 2.7, 0, Math.PI * 2);
+    ctx.fillStyle = '#12161c';
+    ctx.fill();
+    ctx.restore();
+
+    // portolan: a numbered badge where each PAUSE ended a turn — white disc so
+    // it reads on land and sea and stays distinct from the red end pin. The
+    // destination hex keeps only the pin, so a pause landing there is skipped.
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let n = 0;
+    for (const t of route.turnEnds) {
+      if (t.x === route.end.x && t.y === route.end.y) continue;
+      const c = cellCenter(t.x, t.y);
+      ctx.beginPath();
+      ctx.arc(c.px, c.py, 9 / s, 0, Math.PI * 2);
+      ctx.fillStyle = '#f5f7fa';
+      ctx.fill();
+      ctx.lineWidth = 2 / s;
+      ctx.strokeStyle = '#12161c';
+      ctx.stroke();
+      ctx.fillStyle = '#12161c';
+      ctx.font = `700 ${11 / s}px system-ui, sans-serif`;
+      ctx.fillText(String(++n), c.px, c.py);
+    }
+    ctx.restore();
   }
 
   /**
@@ -718,6 +866,9 @@ export class MapView {
     const cw = canvas.clientWidth || 1;
     const ch = canvas.clientHeight || 1;
 
+    // screen space for constant-size text — and back, so the route that
+    // follows still draws in world coordinates
+    ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -743,10 +894,20 @@ export class MapView {
       ctx.fillText(label.name, sx, sy);
       if (++drawn >= MAX_ISLAND_LABELS) break;
     }
+    ctx.restore();
   }
 
   private selectedRegion: Region | null = null;
   private hoverId: number | undefined = undefined;
+
+  /** the Taschenrechner route drawn over the map; null hides it */
+  private route: Route | null = null;
+
+  /** set or clear the route overlay (from the prompt box); repaints at once */
+  setRoute(route: Route | null): void {
+    this.route = route;
+    this.draw();
+  }
 
   /** Hex outlines grouped by terrain, in world coordinates, so pan and zoom are
    * just a transform change instead of a rebuild. */
