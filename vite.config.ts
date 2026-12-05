@@ -64,8 +64,11 @@ export default defineConfig({
   ],
   build: { target: 'es2022' },
   server: { port: 5001, host: true },
-  // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest.
-  test: { exclude: ['e2e/**'] },
+  // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest. Vitest 5 ersetzt
+  // damit die Default-Excludes, also sind die hier mitgelistet.
+  test: {
+    exclude: ['e2e/**', '**/node_modules/**', '**/dist/**', '.{pnpm-store,cache}/**'],
+  },
   define: {
     __BUILD__: JSON.stringify(buildInfo()),
   },

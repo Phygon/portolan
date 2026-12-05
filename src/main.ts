@@ -7,7 +7,6 @@ import {
   Trash2,
 } from 'lucide';
 import type { CrSummary } from './cr/parse.ts';
-import { canPack, packReport, unpackReport } from './cr/persist.ts';
 import {
   buildImageExport,
   buildReportExport,
@@ -777,7 +776,7 @@ function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
 
 /**
  * Keep the report that was just read, so the next visit opens with the same map.
- * Deflating 7 MB takes a moment, which is why it runs after the map is on screen.
+ * The bytes go into IndexedDB as-is; the write runs after the map is on screen.
  */
 async function rememberReport(name: string, s: CrSummary): Promise<void> {
   const bytes = pendingBytes;
@@ -785,23 +784,18 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
   if (!bytes || !report || !store) return;
 
   let note = '';
-  if (!canPack) {
-    note = ' · Karte nicht gemerkt: kein Deflate in diesem Browser';
-  } else if (bytes.length > MAX_REPORT_BYTES) {
+  if (bytes.length > MAX_REPORT_BYTES) {
     note = ` · Karte nicht gemerkt: ${(bytes.length / 1024 / 1024).toFixed(1)} MB sind zu groß`;
   } else {
     let outcome: ReportSave;
     try {
-      outcome = writeReport(
-        {
-          report,
-          name,
-          turn: s.turn ?? null,
-          savedAt: Date.now(),
-          data: await packReport(bytes),
-        },
-        store,
-      );
+      outcome = await writeReport({
+        report,
+        name,
+        turn: s.turn ?? null,
+        savedAt: Date.now(),
+        data: bytes,
+      });
     } catch {
       outcome = 'failed';
     }
@@ -842,7 +836,7 @@ view.onView = scheduleSession;
  * the same worker a drop uses, then put the plane, the zoom and the pan back.
  */
 async function restoreReport(): Promise<void> {
-  const stored = readReport(store);
+  const stored = await readReport(store);
   if (!stored) return;
   const session = readSession(store);
   if (session && session.report !== stored.report) {
@@ -850,14 +844,7 @@ async function restoreReport(): Promise<void> {
     currentName = null;
     return; // a leftover view of a different map: nothing to restore
   }
-  let bytes: Uint8Array<ArrayBuffer>;
-  try {
-    bytes = await unpackReport(stored.data);
-  } catch {
-    statusEl.textContent = `zuletzt: ${stored.name} — die Karte ließ sich nicht lesen`;
-    drop.hidden = false;
-    return;
-  }
+  const bytes = stored.data; // a structured clone out of IndexedDB: ours to keep
   pendingRestore = session;
   stage(`stelle ${stored.name} wieder her …`);
   currentBytes = bytes;
@@ -925,7 +912,7 @@ for (const box of [legendBox, exportBox, regionBox]) {
  * instead of restoring it. The typed island names go with it — they belong to this map.
  */
 function forgetMap(): void {
-  clearReport(store);
+  void clearReport(store);
   clearIslandNames(store);
   summary = null;
   currentName = null;

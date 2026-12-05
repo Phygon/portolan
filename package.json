@@ -30,6 +30,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/strictest": "^2.0.9",
     "@types/node": "^26.6.11",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
@@ -37,6 +38,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "idb-keyval": "^6.3.0",
     "lucide": "^1.88.0"
   }
 }

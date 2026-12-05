@@ -1,11 +1,12 @@
+import 'fake-indexeddb/auto'; // Node hat kein indexedDB; idb-keyval braucht es global
 import { describe, expect, it } from 'vitest';
+import { packReport } from '../src/cr/persist.ts';
 import {
   clearIslandNames,
   clearReport,
   DEFAULT_VIEW,
   type FlagStore,
   MAX_REPORT_BYTES,
-  MAX_REPORT_CHARS,
   readIslandNames,
   readReport,
   readSession,
@@ -15,6 +16,13 @@ import {
   writeSession,
   writeView,
 } from '../src/settings.ts';
+
+/** IndexedDB ist pro Testdatei eine DB: jeden Report-Test mit einer leeren Platte starten. */
+async function emptyPlate(): Promise<Map<string, string> & FlagStore> {
+  const store = memoryStore();
+  await clearReport(store);
+  return store;
+}
 
 /** localStorage stand-in: a Map, plus the two failure modes a browser can hand us. */
 function memoryStore(): Map<string, string> & FlagStore {
@@ -91,10 +99,11 @@ describe('saved view toggles', () => {
 });
 
 describe('the map that was on screen', () => {
-  it('has nothing to restore when nothing is stored', () => {
+  it('has nothing to restore when nothing is stored', async () => {
     expect(readSession(memoryStore())).toBeNull();
     expect(readSession(undefined)).toBeNull();
-    expect(readReport(memoryStore())).toBeNull();
+    expect(await readReport(await emptyPlate())).toBeNull();
+    expect(await readReport(undefined)).toBeNull();
   });
 
   it('round-trips plane, zoom and pan', () => {
@@ -166,47 +175,72 @@ describe('the map that was on screen', () => {
     }
   });
 
-  it('keeps a report and reads it back whole', () => {
-    const store = memoryStore();
+  it('keeps a report and reads it back whole', async () => {
+    const store = await emptyPlate();
+    const bytes = Uint8Array.from([1, 2, 3, 250, 0, 65]);
     expect(
-      writeReport(
-        {
-          report: 'a.cr#7',
-          name: 'a.cr',
-          turn: 7,
-          savedAt: 1234,
-          data: 'eNp==',
-        },
-        store,
-      ),
+      await writeReport({
+        report: 'a.cr#7',
+        name: 'a.cr',
+        turn: 7,
+        savedAt: 1234,
+        data: bytes,
+      }),
     ).toBe('stored');
-    expect(readReport(store)).toEqual({
-      report: 'a.cr#7',
-      name: 'a.cr',
-      turn: 7,
-      savedAt: 1234,
-      data: 'eNp==',
-    });
+    const back = await readReport(store);
+    expect(back).not.toBeNull();
+    expect(back!.report).toBe('a.cr#7');
+    expect(back!.name).toBe('a.cr');
+    expect(back!.turn).toBe(7);
+    expect(back!.savedAt).toBe(1234);
+    expect(back!.data).toEqual(bytes); // structured clone: the very bytes, no codec
 
-    clearReport(store);
-    expect(readReport(store)).toBeNull();
-    expect(readSession(store)).toBeNull(); // the view of a forgotten map is useless too
+    await clearReport(store);
+    expect(await readReport(store)).toBeNull();
   });
 
-  it('says no to a packed map bigger than storage', () => {
-    const store = memoryStore();
-    const huge = 'x'.repeat(MAX_REPORT_CHARS + 1);
+  it('moves a v1 report out of localStorage once', async () => {
+    const store = await emptyPlate();
+    const bytes = Uint8Array.from([9, 8, 7, 1, 2, 3]);
+    store.setItem(
+      'portolan.report.v1',
+      JSON.stringify({
+        report: 'old.cr#3',
+        name: 'old.cr',
+        turn: 3,
+        savedAt: 99,
+        data: await packReport(bytes),
+      }),
+    );
+
+    const migrated = await readReport(store);
+    expect(migrated).not.toBeNull();
+    expect(migrated!.report).toBe('old.cr#3');
+    expect(migrated!.data).toEqual(bytes);
+    expect(store.has('portolan.report.v1')).toBe(false); // the legacy key is gone
+
+    // second visit: the copy in IndexedDB answers, the store is not even asked
+    const blank = memoryStore();
+    expect((await readReport(blank))?.report).toBe('old.cr#3');
+    await clearReport(blank);
+  });
+
+  it('says no to a map bigger than the ceiling', async () => {
+    const store = await emptyPlate();
+    const huge = new Uint8Array(MAX_REPORT_BYTES + 1);
     expect(
-      writeReport(
-        { report: 'big.cr#1', name: 'big.cr', turn: 1, savedAt: 1, data: huge },
-        store,
-      ),
+      await writeReport({
+        report: 'big.cr#1',
+        name: 'big.cr',
+        turn: 1,
+        savedAt: 1,
+        data: huge,
+      }),
     ).toBe('too-large');
-    expect(readReport(store)).toBeNull();
-    expect(MAX_REPORT_BYTES).toBeGreaterThan(MAX_REPORT_CHARS); // the raw ceiling comes before packing
+    expect(await readReport(store)).toBeNull();
   });
 
-  it('survives a store that refuses to answer', () => {
+  it('survives a store that refuses to answer', async () => {
     const hostile: FlagStore = {
       getItem: () => {
         throw new Error('storage blocked');
@@ -216,7 +250,7 @@ describe('the map that was on screen', () => {
       },
     };
     expect(readSession(hostile)).toBeNull();
-    expect(readReport(hostile)).toBeNull();
+    expect(await readReport(hostile)).toBeNull();
     expect(
       writeSession(
         {
@@ -230,13 +264,7 @@ describe('the map that was on screen', () => {
         hostile,
       ),
     ).toBeUndefined();
-    expect(
-      writeReport(
-        { report: 'a.cr#1', name: 'a.cr', turn: 1, savedAt: 1, data: 'eNp=' },
-        hostile,
-      ),
-    ).toBe('failed');
-    expect(() => clearReport(hostile)).not.toThrow();
+    await expect(clearReport(hostile)).resolves.toBeUndefined();
   });
 });
 

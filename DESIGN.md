@@ -126,27 +126,25 @@ marks it, the status bar then says "unbenannte Insel (21 Hex)").
 
 ### What the browser keeps (`src/settings.ts`, `src/cr/persist.ts`)
 
-Four keys, all in `localStorage`, all optional: `portolan.view.v1` (the three header
+Three keys in `localStorage`, all optional: `portolan.view.v1` (the three header
 checkboxes plus whether the terrain legend is folded), `portolan.island-names.v2`
-(`{report, names}`: the typed-in island names of the opened report),
-`portolan.session.v1` (report id + plane + scale + offsetX/offsetY) and
-`portolan.report.v1` (the report's own bytes). On startup `main.ts` unpacks the stored
+(`{report, names}`: the typed-in island names of the opened report) and
+`portolan.session.v1` (report id + plane + scale + offsetX/offsetY). The report itself
+lives in **IndexedDB** (`idb-keyval`, key `portolan.report.v2`) — megabytes of bytes go
+in as-is, structured-clone, no codec, no 5 M-character cap. A v1 report (deflated +
+base64 under `portolan.report.v1` in `localStorage`) is unpacked and moved over once on
+the first read; the legacy key is dropped after. On startup `main.ts` reads the stored
 report and runs it through the same worker a drop uses, then re-applies the stored view;
 `MapView.setView` clamps the scale to the same `MIN_SCALE`/`MAX_SCALE` the wheel is under,
 so stale or hand-edited numbers cannot break the paint.
 
-The report is stored as its original bytes, deflated and base64'd (`CompressionStream`):
-7 MB of CR text is 1.7 MB deflated, 2.3 M characters base64'd, and Chrome's storage holds
-about 5 M of them (measured: 4 980 736 characters fit, the next 256 KB block throws).
 Keeping the bytes rather than the parsed regions means `decodeCr` and `parseCr` see
 exactly what a drop hands them, so encoding detection and every tag behave the same way.
-Ceilings: `MAX_REPORT_BYTES` before packing, `MAX_REPORT_CHARS` after; over either, the
-map is used but not remembered and the status line says why. The view is a separate key
-because it changes on every pan and zoom, and a 2 MB string does not belong in a write at
-pointer-up speed — the view write is debounced 400 ms behind `MapView.onView`. The first
-write of an opened map happens inside the paint that fits it, not from the packing that
-runs beside that paint: packed bytes land before a 148 000-region bake finishes, and a
-view saved from there is the one from before that fit.
+Ceiling: `MAX_REPORT_BYTES` (20 M); over it the map is used but not remembered and the
+status line says why. The view is a separate key because it changes on every pan and
+zoom, and a 2 MB string does not belong in a write at pointer-up speed — the view write
+is debounced 400 ms behind `MapView.onView`. The first write of an opened map happens
+inside the paint that fits it, not from a write that runs beside that paint.
 
 `Karte verwerfen` (header) clears the map keys and the typed island names, and empties
 the viewer. The names travel with one map rather than outliving it: the report id is
@@ -204,7 +202,7 @@ regression here fails loudly.
 src/model.ts             Terrain union, German name table, colours, Region
 src/cr/decode.ts         byte → text, encoding detection
 src/cr/parse.ts          text → CrSummary { regions, planes, turn, game, blockCounts }
-src/cr/persist.ts        report bytes ⇄ deflate + base64, for storage
+src/cr/persist.ts        report bytes ⇄ deflate + base64 — only the v1→IndexedDB migration reads this now
 src/cr/export-cr.ts      text → text: write `Insel` tags into REGION blocks (pure, no DOM)
 src/render/hex.ts        pure geometry (no canvas, unit-testable)
 src/route/route.ts       Taschenrechner route grammar (csmapfx sendRouteCmds): parseRoute,
@@ -216,8 +214,8 @@ src/search/search.ts     name search: buildSearchIndex over named regions + isla
                          umlaut-folded substring match (pure, unit-tested)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
-src/settings.ts          header checkboxes + typed-in island names, read from / written to
-                         localStorage
+src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
+                         in IndexedDB (idb-keyval), incl. the one-shot v1 migration
 src/export/export.ts     the way out: renames → patches → patched .cr, window → PNG,
                          plus the download helper and the file name rule
 src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resolution

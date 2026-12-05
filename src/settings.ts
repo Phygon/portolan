@@ -1,10 +1,15 @@
 /**
- * The three header checkboxes, kept between visits.
+ * The three header checkboxes and the opened report, kept between visits.
  *
- * `localStorage` is passed in rather than reached for, so the module works in a
- * browser, in Node tests, and in a browser that blocks storage (private mode) —
- * in every blocked or broken case the caller just gets the defaults.
+ * Small stuff (toggles, session, island names) lives in `localStorage`, which is
+ * passed in rather than reached for, so the module works in a browser, in Node
+ * tests, and in a browser that blocks storage (private mode) — in every blocked
+ * or broken case the caller just gets the defaults. The report itself lives in
+ * IndexedDB (`idb-keyval`): megabytes of bytes, stored as-is, no 5 M-character cap.
  */
+import { del, get, set } from 'idb-keyval';
+
+import { unpackReport } from './cr/persist.ts';
 
 export interface ViewSettings {
   /** region graphics instead of flat colours */
@@ -28,6 +33,8 @@ export interface FlagStore {
 }
 
 const KEY = 'portolan.view.v1';
+/** The report in IndexedDB (idb-keyval's default keyval store). */
+const IDB_REPORT_KEY = 'portolan.report.v2';
 
 export const DEFAULT_VIEW: ViewSettings = {
   tiles: true,
@@ -85,16 +92,10 @@ export function writeView(
  * write that happens at pointer-up speed.
  */
 const SESSION_KEY = 'portolan.session.v1';
-const REPORT_KEY = 'portolan.report.v1';
+/** v1 of the report lived in `localStorage` (deflated + base64); the migration reads it once. */
+const LEGACY_REPORT_KEY = 'portolan.report.v1';
 
-/**
- * Ceiling for the packed map, in stored characters. Storage holds ~5 M of them and
- * the island names and the toggles share it, so a report that packs bigger than
- * this is not kept.
- */
-export const MAX_REPORT_CHARS = 3_500_000;
-
-/** Ceiling before packing: a report this big is not worth deflating for storage. */
+/** Ceiling: a report this big is used but not remembered. */
 export const MAX_REPORT_BYTES = 20_000_000;
 
 export interface MapSession {
@@ -115,8 +116,8 @@ export interface StoredReport {
   name: string;
   turn: number | null;
   savedAt: number;
-  /** deflated report bytes, base64 (`cr/persist.ts`) */
-  data: string;
+  /** the report's own bytes; IndexedDB stores them as-is, no codec in between */
+  data: Uint8Array<ArrayBuffer>;
 }
 
 export type ReportSave = 'stored' | 'too-large' | 'failed';
@@ -169,50 +170,85 @@ export function writeSession(
   }
 }
 
-export function readReport(store: FlagStore | undefined): StoredReport | null {
-  let raw: string | null = null;
+/**
+ * The report of the last visit, from IndexedDB. A v1 report (deflated + base64 in
+ * `localStorage`) is unpacked and moved over once; the legacy key is dropped after.
+ */
+export async function readReport(
+  store: FlagStore | undefined,
+): Promise<StoredReport | null> {
+  let raw: unknown;
   try {
-    raw = store ? store.getItem(REPORT_KEY) : null;
+    raw = await get(IDB_REPORT_KEY);
+  } catch {
+    raw = undefined; // no IndexedDB (blocked, private mode): try the legacy key below
+  }
+  if (raw !== undefined && raw !== null) {
+    const stored = raw as Partial<StoredReport>;
+    const report = text(stored.report);
+    const name = text(stored.name);
+    if (!report || !name || !(stored.data instanceof Uint8Array)) return null;
+    return {
+      report,
+      name,
+      turn: number(stored.turn),
+      savedAt: number(stored.savedAt) ?? 0,
+      data: stored.data,
+    };
+  }
+
+  // v1 migration: one packed report in localStorage, read once, moved to IndexedDB.
+  let legacy: string | null = null;
+  try {
+    legacy = store ? store.getItem(LEGACY_REPORT_KEY) : null;
   } catch {
     return null;
   }
-  if (!raw) return null;
+  if (!legacy) return null;
   try {
-    const stored = JSON.parse(raw) as Partial<StoredReport>;
+    const stored = JSON.parse(legacy) as Partial<StoredReport & { data: string }>;
     const report = text(stored.report);
     const name = text(stored.name);
-    const data = text(stored.data);
-    if (!report || !name || !data) return null;
-    return {
+    if (!report || !name || typeof stored.data !== 'string') return null;
+    const data = await unpackReport(stored.data);
+    const migrated: StoredReport = {
       report,
       name,
       turn: number(stored.turn),
       savedAt: number(stored.savedAt) ?? 0,
       data,
     };
+    try {
+      await set(IDB_REPORT_KEY, migrated);
+      store?.removeItem?.(LEGACY_REPORT_KEY);
+    } catch {
+      // IndexedDB refused: the legacy copy stays and migrates on a later visit
+    }
+    return migrated;
   } catch {
     return null;
   }
 }
 
-/** Keep the opened report, unless it is too big for storage to hold. */
-export function writeReport(
-  stored: StoredReport,
-  store: FlagStore | undefined,
-): ReportSave {
-  if (stored.data.length > MAX_REPORT_CHARS) return 'too-large';
+/** Keep the opened report, unless it is too big to be worth remembering. */
+export async function writeReport(stored: StoredReport): Promise<ReportSave> {
+  if (stored.data.byteLength > MAX_REPORT_BYTES) return 'too-large';
   try {
-    store?.setItem(REPORT_KEY, JSON.stringify(stored));
-    return store ? 'stored' : 'failed';
+    await set(IDB_REPORT_KEY, stored);
+    return 'stored';
   } catch {
     return 'failed';
   }
 }
 
-export function clearReport(store: FlagStore | undefined): void {
+export async function clearReport(store: FlagStore | undefined): Promise<void> {
   try {
-    if (store?.removeItem) store.removeItem(REPORT_KEY);
-    else store?.setItem(REPORT_KEY, '');
+    await del(IDB_REPORT_KEY);
+  } catch {
+    // nothing to forget
+  }
+  try {
+    store?.removeItem?.(LEGACY_REPORT_KEY);
     store?.removeItem?.(SESSION_KEY);
   } catch {
     // nothing to forget
