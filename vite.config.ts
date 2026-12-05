@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+// vitest/config re-exportiert vite's defineConfig und bringt die Typen für das `test`-Feld mit.
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   base: './',
