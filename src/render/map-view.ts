@@ -324,15 +324,17 @@ export class MapView {
   }
 
   /**
-   * PNG of exactly what is on screen, at the canvas's own device pixels: the
-   * cheapest export, and the one that needs no re-paint.
+   * The pixels of exactly what is on screen, at the canvas's own device
+   * pixels. The PNG export streams them through `PngEncoder` like every other
+   * export, so even the screenshot gets the metadata chunks the browser's own
+   * `toBlob` could never write.
    */
-  captureView(): Promise<Blob | undefined> {
-    const canvas = this.canvas;
-    if (typeof canvas.toBlob !== 'function') return Promise.resolve(undefined);
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png');
-    });
+  capturePixels(): ImageData | undefined {
+    const { width, height } = this.canvas;
+    if (width <= 0 || height <= 0) return undefined;
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return undefined;
+    return ctx.getImageData(0, 0, width, height);
   }
 
   /** the canvas's own size in device pixels, which is what `captureView` writes out */

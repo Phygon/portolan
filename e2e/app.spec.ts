@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
@@ -59,6 +60,19 @@ test('PNG-Export-Dialog wählt Zoom und Optionen und speichert', async ({
   await page.locator('#pngsave').click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.png$/);
+
+  // Die Datei trägt unsere Metadaten-Chunks: Software, Comment, sRGB.
+  const png = readFileSync((await file.path())!);
+  expect(png.includes(Buffer.from('sRGB'))).toBe(true);
+  expect(png.includes(Buffer.from('Software'))).toBe(true);
+  const comment = png.subarray(
+    png.indexOf(Buffer.from('Comment')) + 8,
+    png.indexOf(Buffer.from('Comment')) + 200,
+  );
+  expect(comment.includes(Buffer.from('Full plane'))).toBe(true);
+  expect(comment.includes(Buffer.from('Terrain images'))).toBe(true);
+  // Ohne CR-Name im Comment.
+  expect(comment.includes(Buffer.from('tiny.cr'))).toBe(false);
   await expect(dlg).toBeHidden();
   await expect(page.locator('#status')).toContainText('PNG gespeichert', {
     timeout: 15_000,

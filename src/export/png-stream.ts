@@ -36,6 +36,36 @@ export function crc32(bytes: Uint8Array): number {
 
 const SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 
+/**
+ * The sRGB chunk: the pixels are sRGB and gamut mapping uses the perceptual
+ * intent. One byte; without it the file is formally undefined colour-wise and
+ * colour-managed viewers have to guess.
+ */
+export function srgbChunk(): Uint8Array {
+  return chunk('sRGB', Uint8Array.of(0));
+}
+
+/** A tEXt chunk: `keyword NUL text`, encoded Latin-1 as the spec wants it. */
+export function textChunk(keyword: string, text: string): Uint8Array {
+  const key = latin1(keyword);
+  const val = latin1(text);
+  const data = new Uint8Array(key.length + 1 + val.length);
+  data.set(key);
+  data[key.length] = 0;
+  data.set(val, key.length + 1);
+  return chunk('tEXt', data);
+}
+
+/** Latin-1 bytes; anything the encoding cannot hold becomes `?`. */
+function latin1(s: string): Uint8Array {
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    out[i] = c <= 0xff ? c : 63;
+  }
+  return out;
+}
+
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
@@ -99,8 +129,12 @@ export class PngEncoder {
     this.pending = this.pending.then(() => this.writer.write(raw));
   }
 
-  /** Close the stream and assemble IHDR + IDAT… + IEND into the file. */
-  async finish(): Promise<Blob> {
+  /**
+   * Close the stream and assemble IHDR + `chunks` + IDAT… + IEND into the file.
+   * The chunks go between IHDR and the image data, where PNG wants ancillary
+   * chunks (see `textChunk`, `srgbChunk`).
+   */
+  async finish(chunks: Uint8Array[] = []): Promise<Blob> {
     if (this.finished) throw new Error('PNG: finish twice');
     this.finished = true;
     await this.pending;
@@ -115,6 +149,7 @@ export class PngEncoder {
     ihdr[8] = 8; // bit depth
     ihdr[9] = 6; // colour type: RGBA
     parts.push(chunk('IHDR', ihdr));
+    for (const c of chunks) parts.push(c);
     for (const piece of this.pieces) parts.push(chunk('IDAT', piece));
     parts.push(chunk('IEND', new Uint8Array(0)));
     return new Blob(parts as BlobPart[], { type: 'image/png' });

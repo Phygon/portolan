@@ -3,7 +3,6 @@ import { type InselPatch, patchInselNames } from '../cr/export-cr.ts';
 import type { Region } from '../model.ts';
 import {
   bandRanges,
-  canvasBlob,
   EXPORT_MAX_PIXELS,
   EXPORT_MAX_SIDE,
   type ExportRequest,
@@ -23,7 +22,7 @@ import {
 } from '../render/islands.ts';
 import type { MapView } from '../render/map-view.ts';
 import type { TerrainSprites } from '../render/sprites.ts';
-import { PngEncoder } from './png-stream.ts';
+import { PngEncoder, srgbChunk, textChunk } from './png-stream.ts';
 
 /** Which window to paint. */
 export type ImageScope = 'view' | 'plane' | 'island';
@@ -143,6 +142,10 @@ export interface ImageOptions {
  *  - `plane`: the whole plane that is on screen, at whatever resolution the pixel
  *    budget leaves (a whole Eressea map lands near 5000 x 5000)
  *  - `island`: the selected island, at native tile size with a few rings of ocean
+ *
+ * Every scope is written by the `PngEncoder` — even the screenshot and the
+ * small single-canvas paints — so every file carries the same chunks: sRGB and
+ * the provenance `tEXt` fields below.
  */
 export async function buildImageExport(
   view: MapView,
@@ -150,8 +153,16 @@ export async function buildImageExport(
   options: ImageOptions,
 ): Promise<ImageExport | undefined> {
   if (options.scope === 'view') {
-    const blob = await view.captureView();
-    if (!blob) return undefined;
+    const pixels = view.capturePixels();
+    if (!pixels) return undefined;
+    options.onProgress?.(0);
+    const blob = await streamPng(
+      pixels.width,
+      pixels.height,
+      pixels.data,
+      metaChunks(exportComment('view', {}, options, view.viewport.scale)),
+    );
+    options.onProgress?.(1);
     const size = view.viewSize;
     return { blob, filename, width: size.width, height: size.height };
   }
@@ -175,12 +186,21 @@ export async function buildImageExport(
     background: options.background,
   };
 
+  const chunks = metaChunks(
+    exportComment(
+      options.scope,
+      { hexPx: options.hexPx, autoHexPx: box.hexPx },
+      options,
+    ),
+  );
+
   if (
     options.hexPx !== undefined &&
     (box.width > EXPORT_MAX_SIDE || box.width * box.height > EXPORT_MAX_PIXELS)
   ) {
     const blob = await renderExportChunked(
       request,
+      chunks,
       options.onProgress,
       options.signal,
     );
@@ -190,12 +210,73 @@ export async function buildImageExport(
 
   options.onProgress?.(0);
   const canvas = renderExport(request);
-  if (!canvas) return undefined;
-
-  const blob = await canvasBlob(canvas);
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return undefined;
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const blob = await streamPng(canvas.width, canvas.height, data, chunks);
   options.onProgress?.(1);
-  if (!blob) return undefined;
   return { blob, filename, width: box.width, height: box.height };
+}
+
+/** Push whole-image pixels through the encoder with the metadata chunks. */
+async function streamPng(
+  width: number,
+  height: number,
+  rgba: Uint8ClampedArray,
+  chunks: Uint8Array[],
+): Promise<Blob> {
+  const encoder = new PngEncoder(width, height);
+  encoder.push(rgba);
+  return encoder.finish(chunks);
+}
+
+declare const __BUILD__: { sha: string; date: string } | undefined;
+
+/** sRGB plus the provenance fields, in the order PNG wants ancillary chunks. */
+function metaChunks(comment: string): Uint8Array[] {
+  const build = typeof __BUILD__ === 'undefined' ? undefined : __BUILD__;
+  return [
+    srgbChunk(),
+    textChunk(
+      'Software',
+      build ? `portolan ${build.sha} (${build.date})` : 'portolan',
+    ),
+    textChunk('Comment', comment),
+  ];
+}
+
+/**
+ * The `Comment` chunk: what the file cannot show itself. Flags appear only
+ * when they are on; the CR's own name stays out of the file on purpose.
+ */
+function exportComment(
+  scope: ImageScope,
+  zoom: { hexPx?: number | undefined; autoHexPx?: number | undefined },
+  options: ImageOptions,
+  screenZoom?: number,
+): string {
+  const parts = [
+    `Exported ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+    scope === 'view'
+      ? 'Screen view'
+      : scope === 'plane'
+        ? 'Full plane'
+        : 'Selected island',
+  ];
+  if (scope === 'view') {
+    if (screenZoom !== undefined && Number.isFinite(screenZoom))
+      parts.push(`Zoom ${screenZoom.toFixed(1)}×`);
+  } else if (zoom.hexPx !== undefined) {
+    parts.push(`Zoom ${zoom.hexPx} px/hex`);
+  } else if (zoom.autoHexPx !== undefined) {
+    parts.push(`Zoom auto (~${Math.round(zoom.autoHexPx)} px/hex)`);
+  }
+  if (options.tiles) parts.push('Terrain images');
+  if (options.showNames) parts.push('Region names');
+  if (options.showCoords) parts.push('Coordinates');
+  if (scope !== 'view')
+    parts.push(options.background ? 'Light background' : 'Dark background');
+  return parts.join(' · ');
 }
 
 /**
@@ -205,6 +286,7 @@ export async function buildImageExport(
  */
 async function renderExportChunked(
   request: ExportRequest,
+  chunks: Uint8Array[],
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<Blob | undefined> {
@@ -226,7 +308,7 @@ async function renderExportChunked(
     // through a minute of painting and deflating.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  return encoder.finish();
+  return encoder.finish(chunks);
 }
 
 /**

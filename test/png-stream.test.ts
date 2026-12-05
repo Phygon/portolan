@@ -1,7 +1,12 @@
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
-import { crc32, PngEncoder } from '../src/export/png-stream.ts';
+import {
+  crc32,
+  PngEncoder,
+  srgbChunk,
+  textChunk,
+} from '../src/export/png-stream.ts';
 
 /** Split a PNG into (type, data) chunks after the 8-byte signature. */
 function chunks(bytes: Uint8Array): { type: string; data: Uint8Array }[] {
@@ -121,6 +126,50 @@ describe('PngEncoder', () => {
     await enc.finish();
     await expect(enc.finish()).rejects.toThrow(/finish twice/);
     expect(() => enc.push(new Uint8Array(8))).toThrow(/after finish/);
+  });
+
+  it('places finish() chunks between IHDR and IDAT', async () => {
+    const enc = new PngEncoder(2, 1);
+    enc.push(new Uint8Array(2 * 4));
+    const blob = await enc.finish([srgbChunk(), textChunk('Software', 'x')]);
+    const found = chunks(await bytes(blob));
+    const types = found.map((c) => c.type);
+    expect(types[0]).toBe('IHDR');
+    expect(types[1]).toBe('sRGB');
+    expect(types[2]).toBe('tEXt');
+    expect(found[1]!.data).toEqual(Uint8Array.of(0)); // sRGB: perceptual intent
+    expect(types.at(-1)).toBe('IEND');
+    for (const t of types.slice(3, -1)) expect(t).toBe('IDAT');
+  });
+
+  /** Einzelchunk als Datei lesbar machen: Signatur + Chunk. */
+  const asFile = (chunk: Uint8Array): Uint8Array =>
+    new Uint8Array([
+      ...Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+      ...chunk,
+    ]);
+
+  it('textChunk encodes keyword NUL text in Latin-1', () => {
+    const found = chunks(asFile(textChunk('Kölsch', 'Wüstenfuchs · ä')));
+    const data = found.at(-1)!.data;
+    expect([...data]).toEqual([
+      ...[...Buffer.from('K', 'latin1')],
+      0xf6, // ö
+      ...[...Buffer.from('lsch', 'latin1')],
+      0,
+      ...[...Buffer.from('W', 'latin1')],
+      0xfc, // ü
+      ...[...Buffer.from('stenfuchs ', 'latin1')],
+      0xb7, // ·
+      ...[...Buffer.from(' ', 'latin1')],
+      0xe4, // ä
+    ]);
+  });
+
+  it('textChunk replaces what Latin-1 cannot hold with ?', () => {
+    const found = chunks(asFile(textChunk('K', 'a↔b')));
+    const data = found.at(-1)!.data;
+    expect([...data.subarray(2)]).toEqual([...Buffer.from('a?b', 'latin1')]);
   });
 
   it('refuses an empty image', () => {

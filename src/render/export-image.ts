@@ -337,18 +337,3 @@ function drawIslandNames(
     if (++drawn >= 400) break;
   }
 }
-
-export async function canvasBlob(
-  canvas: OffscreenCanvas | HTMLCanvasElement,
-  type = 'image/png',
-): Promise<Blob | undefined> {
-  if (typeof canvas !== 'undefined' && 'convertToBlob' in canvas) {
-    return canvas.convertToBlob({ type });
-  }
-  return new Promise((resolve) => {
-    (canvas as HTMLCanvasElement).toBlob(
-      (blob) => resolve(blob ?? undefined),
-      type,
-    );
-  });
-}
