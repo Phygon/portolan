@@ -557,16 +557,23 @@ function renderLegend(s: CrSummary): void {
 
   legend.innerHTML = '';
   for (const [terrain, count] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+    // a little table: swatch | name | count, the count right-aligned so the
+    // numbers form a column instead of trailing each name
     const li = document.createElement('li');
+    li.className = 'grid grid-cols-[12px_1fr_max-content] items-center gap-x-1.5';
     const sw = terrainSwatch();
     applyTerrainSwatch(sw.fill, terrain);
     sw.root.setAttribute('aria-hidden', 'true');
-    li.append(sw.root, document.createTextNode(`${TERRAIN_LABELS[terrain]} — ${count}`));
-
+    const label = document.createElement('span');
+    label.textContent = TERRAIN_LABELS[terrain];
     if (terrain === 'unknown') {
       const raws = [...new Set(s.regions.map((r) => r.terrainRaw).filter((v): v is string => !!v))].slice(0, 4);
-      if (raws.length) li.append(document.createTextNode(` (${raws.join(', ')})`));
+      if (raws.length) label.append(document.createTextNode(` (${raws.join(', ')})`));
     }
+    const num = document.createElement('span');
+    num.className = 'text-right tabular-nums text-muted';
+    num.textContent = String(count);
+    li.append(sw.root, label, num);
     legend.append(li);
   }
 }
