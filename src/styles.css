@@ -40,12 +40,16 @@ body {
   background: var(--panel);
 }
 
-/* Long status text must not push the bar wider than the window. */
+/* Long status text must not push the bar wider than the window. flex-basis 0
+   means the status never forces the topbar to wrap onto a second line — it
+   just takes the leftover width and ellipsizes. */
 #status {
+  flex: 1 0 0;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: right;
 }
 
 #topbar strong {
@@ -148,7 +152,6 @@ body {
 
 #status {
   color: var(--muted);
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
