@@ -89,7 +89,10 @@ describe('terrain sprites', () => {
   it('records which tiles came from the original CSMap set', () => {
     for (const tile of manifest.tiles) {
       expect(tile.license).toBe('ISC');
-      if (tile.provenance === 'phygon-2018')
+      if (
+        tile.provenance === 'phygon-2018' ||
+        tile.provenance === 'portolan-generated'
+      )
         expect(tile.clarification).toBeUndefined();
       else {
         expect(tile.provenance).toBe('csmapfx-post-2018');
@@ -99,7 +102,11 @@ describe('terrain sprites', () => {
     const own = manifest.tiles.filter(
       (t) => t.provenance === 'phygon-2018',
     ).length;
-    expect(own).toBe(13);
+    expect(own).toBe(12);
+    const generated = manifest.tiles.filter(
+      (t) => t.provenance === 'portolan-generated',
+    );
+    expect(generated.map((t) => t.terrain)).toEqual(['mahlstrom']);
   });
 });
 

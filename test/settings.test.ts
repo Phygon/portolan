@@ -49,6 +49,7 @@ describe('saved view toggles', () => {
     writeView(
       {
         tiles: false,
+        whirls: false,
         islands: true,
         highlight: false,
         terrainOpen: false,
@@ -59,6 +60,7 @@ describe('saved view toggles', () => {
     );
     expect(readView(store)).toEqual({
       tiles: false,
+      whirls: false,
       islands: true,
       highlight: false,
       terrainOpen: false,

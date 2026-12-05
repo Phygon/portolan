@@ -24,7 +24,7 @@ import {
 } from './model.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
-import { TerrainSprites } from './render/sprites.ts';
+import { TerrainSprites, WhirlOverlay } from './render/sprites.ts';
 import { evaluateExpression } from './route/expr.ts';
 import { parseRoute, unknownTokens } from './route/route.ts';
 import {
@@ -90,6 +90,7 @@ const regionBox = $<HTMLDetailsElement>('regionbox');
 const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
 const tilesToggle = $<HTMLInputElement>('tiles');
+const whirlsToggle = $<HTMLInputElement>('whirls');
 const legend = $<HTMLUListElement>('legend');
 const detail = $<HTMLDListElement>('detail');
 const islandInput = $<HTMLInputElement>('islandname');
@@ -166,12 +167,14 @@ const store: FlagStore | undefined =
   typeof localStorage === 'undefined' ? undefined : localStorage;
 const savedView = readView(store);
 tilesToggle.checked = savedView.tiles;
+whirlsToggle.checked = savedView.whirls;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
 legendBox.open = savedView.terrainOpen;
 exportBox.open = savedView.exportOpen;
 regionBox.open = savedView.regionOpen;
 view.showSprites = savedView.tiles;
+view.showWhirls = savedView.whirls;
 view.showIslands = savedView.islands;
 view.showHighlight = savedView.highlight;
 
@@ -179,6 +182,7 @@ const persistView = (): void =>
   writeView(
     {
       tiles: tilesToggle.checked,
+      whirls: whirlsToggle.checked,
       islands: islandsToggle.checked,
       highlight: highlightToggle.checked,
       terrainOpen: legendBox.open,
@@ -1056,6 +1060,12 @@ highlightToggle.addEventListener('change', () => {
   persistView();
 });
 
+whirlsToggle.addEventListener('change', () => {
+  view.showWhirls = whirlsToggle.checked;
+  view.draw();
+  persistView();
+});
+
 tilesToggle.addEventListener('change', () => {
   view.showSprites = tilesToggle.checked;
   view.draw();
@@ -1080,6 +1090,15 @@ void TerrainSprites.load()
     spritesFailed = true;
     view.draw();
   });
+
+// The animated Mahlstrom is optional on top: without it the map keeps the
+// static mahlstrom tile, so a missing overlay must not block anything.
+void WhirlOverlay.load()
+  .then((overlay) => {
+    view.whirlOverlay = overlay;
+    view.draw();
+  })
+  .catch(() => {});
 
 const resize = (): void =>
   view.resize(

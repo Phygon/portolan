@@ -14,6 +14,8 @@ import { unpackReport } from './cr/persist.ts';
 export interface ViewSettings {
   /** region graphics instead of flat colours */
   tiles: boolean;
+  /** the animated Mahlstrom overlay (off shows the static mahlstrom tile) */
+  whirls: boolean;
   /** island names and coastlines */
   islands: boolean;
   /** mark the whole landmass on hover */
@@ -38,6 +40,7 @@ const IDB_REPORT_KEY = 'portolan.report.v2';
 
 export const DEFAULT_VIEW: ViewSettings = {
   tiles: true,
+  whirls: true,
   islands: true,
   highlight: true,
   terrainOpen: true,
@@ -62,6 +65,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
     const stored = JSON.parse(raw) as Partial<ViewSettings>;
     return {
       tiles: bool(stored.tiles, DEFAULT_VIEW.tiles),
+      whirls: bool(stored.whirls, DEFAULT_VIEW.whirls),
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),

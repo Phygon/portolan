@@ -5,7 +5,7 @@ export interface TerrainTile {
   terrain: Terrain;
   file: string;
   source: string;
-  provenance: 'phygon-2018' | 'csmapfx-post-2018';
+  provenance: 'phygon-2018' | 'csmapfx-post-2018' | 'portolan-generated';
   license: string;
   clarification?: string;
 }
@@ -86,7 +86,10 @@ export class TerrainSprites {
     manifestPath = 'terrain/manifest.json',
   ): Promise<TerrainSprites> {
     const url = new URL(manifestPath, document.baseURI);
-    const response = await fetch(url, { cache: 'force-cache' });
+    // Default cache mode: ETag revalidation keeps repeat loads cheap, but a
+    // replaced tile (same filename, no build hash) still arrives — force-cache
+    // would pin the old bytes forever.
+    const response = await fetch(url);
     if (!response.ok)
       throw new Error(`terrain manifest: HTTP ${response.status}`);
     const manifest = (await response.json()) as TerrainManifest;
@@ -95,7 +98,7 @@ export class TerrainSprites {
     await Promise.all(
       manifest.tiles.map(async (tile) => {
         const file = new URL(`terrain/${tile.file}`, document.baseURI);
-        const blob = await fetch(file, { cache: 'force-cache' }).then((r) => {
+        const blob = await fetch(file).then((r) => {
           if (!r.ok)
             throw new Error(`terrain tile ${tile.file}: HTTP ${r.status}`);
           return r.blob();
@@ -130,6 +133,59 @@ export class TerrainSprites {
 
     if (this.mips.size >= MIP_CACHE) this.mips.clear();
     const scaled = bucket === this.width ? source : scaleTo(source, bucket);
+    this.mips.set(key, scaled);
+    return scaled;
+  }
+}
+
+/**
+ * The animated Mahlstrom effect: a flipbook of transparent 64×64 frames (a
+ * horizontal strip PNG) that the map view plays over the ocean tile of every
+ * `Mahlstrom` hex — foam flows inward while the tomoe turns 120° per loop,
+ * and the frame count divides that rotation so the loop closes seamlessly.
+ * Not part of the manifest: it is a motion layer, not a terrain tile, and its
+ * content is circular so it stays inside the hexagon at any frame.
+ */
+export class WhirlOverlay {
+  readonly frames: number;
+  private readonly sources: ImageBitmap[];
+  private readonly mips = new Map<string, SpriteSource>();
+
+  private constructor(sources: ImageBitmap[]) {
+    this.sources = sources;
+    this.frames = sources.length;
+  }
+
+  static async load(
+    path = 'terrain/mahlstrom-flipbook.png',
+  ): Promise<WhirlOverlay> {
+    const url = new URL(path, document.baseURI);
+    const response = await fetch(url);
+    if (!response.ok)
+      throw new Error(`mahlstrom flipbook: HTTP ${response.status}`);
+    const blob = await response.blob();
+    const sheet = await createImageBitmap(blob);
+    if (sheet.height !== 64 || sheet.width % 64 !== 0) {
+      sheet.close?.();
+      throw new Error('mahlstrom flipbook: expected a strip of 64px frames');
+    }
+    const sources: ImageBitmap[] = [];
+    for (let x = 0; x < sheet.width; x += 64)
+      sources.push(await createImageBitmap(sheet, x, 0, 64, sheet.height));
+    sheet.close?.();
+    return new WhirlOverlay(sources);
+  }
+
+  /** One frame, pre-scaled to the bucket nearest `tilePx` device px. */
+  bitmap(tilePx: number, frame: number): SpriteSource {
+    const bucket = pickBucket(tilePx);
+    const key = `${frame}:${bucket}`;
+    const cached = this.mips.get(key);
+    if (cached) return cached;
+
+    if (this.mips.size >= MIP_CACHE) this.mips.clear();
+    const source = this.sources[frame]!;
+    const scaled = bucket === 64 ? source : scaleTo(source, bucket);
     this.mips.set(key, scaled);
     return scaled;
   }

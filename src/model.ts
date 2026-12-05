@@ -78,7 +78,7 @@ export const TERRAIN_COLORS: Record<Terrain, string> = {
   wall: '#3f3110',
   floor: '#767874',
   firewall: '#fb811a',
-  mahlstrom: '#677bd8',
+  mahlstrom: '#cfe3f2',
   unknown: '#ece9d8',
 };
 

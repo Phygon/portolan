@@ -153,8 +153,8 @@
     {
       "terrain": "mahlstrom",
       "file": "mahlstrom.png",
-      "source": "mahlstrom.gif",
-      "provenance": "phygon-2018",
+      "source": "ocean.png",
+      "provenance": "portolan-generated",
       "license": "ISC"
     }
   ]

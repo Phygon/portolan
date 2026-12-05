@@ -304,6 +304,25 @@ source per hex. Below `DETAIL_MIN_PX` (12) the tiles are replaced by flat
 terrain colours, and the island outline mark is off there too — at that size it
 is neither visible nor cheap.
 
+**Animated Mahlstrom** (`WhirlOverlay`, `public/terrain/mahlstrom-flipbook.png`):
+the static mahlstrom tile was unreadable at map scale, and a prettier tile alone
+still reads as paint. So a `Mahlstrom` hex draws the plain **ocean** tile and a
+flipbook plays over it (`MapView.drawWhirls`): 24 transparent 64×64 frames in a
+strip PNG, one 120° loop per 4 s, styled after ParticleFX Studio's free
+whirlpool effect: a dark teal bowl, ~26 thin spiral streaks per 120° sector
+(white/ice/cyan/deep by head radius, replicated 3× for symmetry) turning around
+a dark eye, plus inward-flowing foam clumps and rim bubbles that pop into
+rings. The 3-fold symmetry makes the last frame wrap into the first seamlessly;
+each hex takes a frame offset from a coordinate hash so a field does not pulse
+in lockstep, and the ~30 fps loop only runs while a whirl is on screen. The flipbook is no manifest tile: its
+content fades out radially before the hexagon rim (same curve as the static
+tile), so the ocean tile's edge stays visible, and
+`tileTerrain()` swaps mahlstrom→ocean only while it is loaded — without it the
+static tile carries the whole effect, and the PNG export always shows that
+static tile. The static tile is generated in the same style: the flipbook's
+bowl + streaks + core over the ocean tile (no bubbles or foam clumps), with
+the usual hex bevel.
+
 Loading indicator (`#loading`): reading the file, the worker parse and the
 main-thread build each get a stage line under a spinner. Because path building
 and the island flood block the main thread, `afterPaint()` starts them one

@@ -1,4 +1,4 @@
-import { type Region, TERRAIN_COLORS } from '../model.ts';
+import { type Region, TERRAIN_COLORS, type Terrain } from '../model.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
 import {
   type Bounds,
@@ -19,7 +19,11 @@ import {
   landmassEdges,
   resolveIslands,
 } from './islands.ts';
-import { pickBucket, type TerrainSprites } from './sprites.ts';
+import {
+  pickBucket,
+  type TerrainSprites,
+  type WhirlOverlay,
+} from './sprites.ts';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
@@ -42,6 +46,11 @@ const DETAIL_MIN_PX = 12;
 const CHUNK_MAX_PX = 64;
 const CHUNK_CACHE_LIMIT = 24;
 const CHUNK_MAX_AREA = 600_000;
+// The animated Mahlstrom flipbook: one 120° loop per this long (the same
+// surface speed as the old rigid rotation), frames stepped from the clock and
+// the whole view redrawn at ~30 fps while a whirl is on screen.
+const WHIRL_LOOP_MS = 4_000;
+const WHIRL_MIN_FRAME_MS = 33;
 // Overview paint: one coarse bake of the whole plane, blitted instead of
 // re-painting 148k hexes. 2048 px on the long side is ~17 MB and about 4 px per
 // hex on a whole Eressea map, which is what a fitted map needs.
@@ -183,6 +192,22 @@ export class MapView {
   sprites: TerrainSprites | null = null;
   showSprites = true;
 
+  /** Off shows the static mahlstrom tile instead of the animated overlay. */
+  showWhirls = true;
+
+  private whirl: WhirlOverlay | null = null;
+
+  /**
+   * The animated Mahlstrom layer. With it loaded a `Mahlstrom` hex draws the
+   * plain ocean tile plus a rotating foam swirl; without it the static
+   * mahlstrom tile carries the whole effect. Baked chunks depend on that
+   * choice, so swapping the overlay drops them.
+   */
+  set whirlOverlay(overlay: WhirlOverlay | null) {
+    this.whirl = overlay;
+    this.chunks.clear();
+  }
+
   /** names typed in the sidebar, keyed by `islandKey()`; they outrank the report's tags */
   renames: IslandRenames = new Map();
 
@@ -205,6 +230,7 @@ export class MapView {
 
   setData(regions: Region[], plane: number): void {
     this.stopAnim();
+    this.ensureWhirlAnim(false);
     this.plane = plane;
     this.regions = regions.filter((r) => r.plane === plane);
     this.byCell = new Map();
@@ -475,6 +501,11 @@ export class MapView {
         viewMaxX,
         viewMaxY,
       );
+
+    // The whirls run their own frame loop while one is on screen.
+    this.ensureWhirlAnim(
+      this.drawWhirls(dpr, tilePx, viewMinX, viewMinY, viewMaxX, viewMaxY),
+    );
 
     ctx.setTransform(
       dpr * this.scale,
@@ -789,6 +820,92 @@ export class MapView {
     }
   }
 
+  /**
+   * With the animated overlay loaded the whirl hex shows the plain ocean tile
+   * and `drawWhirls` spins the effect over it; without the overlay the static
+   * mahlstrom tile has to carry the whole picture.
+   */
+  private whirlActive(): boolean {
+    return this.whirl !== null && this.showWhirls;
+  }
+
+  private tileTerrain(terrain: Terrain): Terrain {
+    return terrain === 'mahlstrom' && this.whirlActive() ? 'ocean' : terrain;
+  }
+
+  /**
+   * The animated Mahlstrom: one flipbook frame drawn over each visible
+   * `Mahlstrom` hex, frame offset per hex so a field does not pulse in
+   * lockstep. Returns whether any whirl is on screen, which is what keeps the
+   * frame loop alive.
+   */
+  private drawWhirls(
+    dpr: number,
+    tilePx: number,
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): boolean {
+    const overlay = this.showSprites && this.showWhirls ? this.whirl : null;
+    if (!overlay || tilePx < DETAIL_MIN_PX) return false;
+
+    const { ctx } = this;
+    const size = tilePx / dpr; // the tile box in CSS px, like drawCell
+    const frames = overlay.frames;
+    const step = Math.floor(
+      ((performance.now() % WHIRL_LOOP_MS) / WHIRL_LOOP_MS) * frames,
+    );
+    let drawn = 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const row of this.rows) {
+      if (row.py > viewMaxY) break; // rows come in screen order
+      if (row.py + CELL_W < viewMinY) continue;
+      for (const region of row.cells) {
+        const px = row.baseX + region.x * CELL_W;
+        if (px + CELL_W < viewMinX) continue;
+        if (px > viewMaxX) break;
+        if (region.terrain !== 'mahlstrom') continue;
+        // Per-hex frame offset so a field of whirls does not pulse in lockstep.
+        const phase =
+          (((region.x * 73856093) ^ (region.y * 19349663)) >>> 0) % frames;
+        const sprite = overlay.bitmap(tilePx, (step + phase) % frames);
+        ctx.drawImage(
+          sprite,
+          this.offsetX + px * this.scale,
+          this.offsetY + row.py * this.scale,
+          size,
+          size,
+        );
+        drawn++;
+      }
+    }
+    return drawn > 0;
+  }
+
+  private whirlFrame: number | null = null;
+  private lastWhirlDraw = 0;
+
+  /** Runs the ~30 fps redraw while a whirl is visible, and stops it otherwise. */
+  private ensureWhirlAnim(active: boolean): void {
+    if (active) {
+      if (this.whirlFrame !== null) return;
+      const step = (now: number): void => {
+        this.whirlFrame = null;
+        if (now - this.lastWhirlDraw >= WHIRL_MIN_FRAME_MS) {
+          this.lastWhirlDraw = now;
+          this.draw(); // re-arms the loop while the whirl is still there
+        } else {
+          this.whirlFrame = requestAnimationFrame(step);
+        }
+      };
+      this.whirlFrame = requestAnimationFrame(step);
+    } else if (this.whirlFrame !== null) {
+      cancelAnimationFrame(this.whirlFrame);
+      this.whirlFrame = null;
+    }
+  }
+
   /** One region tile, in device pixels, over the whole tile box (spill included). */
   private drawCell(
     sprites: TerrainSprites | null,
@@ -800,7 +917,7 @@ export class MapView {
   ): void {
     const { ctx } = this;
     const size = tilePx / dpr; // the same box in CSS px
-    const sprite = sprites?.bitmap(region.terrain, tilePx);
+    const sprite = sprites?.bitmap(this.tileTerrain(region.terrain), tilePx);
     const sx = this.offsetX + px * this.scale;
     const sy = this.offsetY + py * this.scale;
     if (sprite) {
@@ -975,7 +1092,9 @@ export class MapView {
     bucket: number,
   ): Chunk | undefined {
     const tiles = sprites !== null && detailed;
-    const key = `${this.plane}:${tiles ? 'tiles' : 'flat'}:${bucket}:${cx}:${cy}`;
+    // The mahlstrom bake depends on whether the animated overlay is on (ocean
+    // tile vs static whirl tile), so the toggle is part of the cache key.
+    const key = `${this.plane}:${tiles ? 'tiles' : 'flat'}:${this.whirlActive() ? 'whirl' : 'still'}:${bucket}:${cx}:${cy}`;
     const cached = this.chunks.get(key);
     if (cached) return cached;
 
@@ -1007,7 +1126,7 @@ export class MapView {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
-        const sprite = sprites.bitmap(region.terrain, bucket);
+        const sprite = sprites.bitmap(this.tileTerrain(region.terrain), bucket);
         if (sprite) {
           bctx.drawImage(sprite, px, py, bucket, bucket);
           continue;
