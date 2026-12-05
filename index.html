@@ -73,8 +73,8 @@
         </span>
       </strong>
       <label class="filebtn" title="CR-Datei auswählen">
-        <input id="file" type="file" accept=".cr,.txt" />
-        <span>
+        <input id="file" class="hidden" type="file" accept=".cr,.txt" />
+        <span class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text">
           <svg
             viewBox="0 0 24 24"
             width="15"
@@ -91,10 +91,16 @@
           Öffnen
         </span>
       </label>
-      <select id="plane" title="Kartenebene wechseln" hidden></select>
+      <select
+        id="plane"
+        class="cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
+        title="Kartenebene wechseln"
+        hidden
+      ></select>
       <button
         id="fit"
         type="button"
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text"
         aria-label="ganze Karte"
         title="Ausschnitt auf ganze Karte setzen"
       >
@@ -116,7 +122,13 @@
           <rect width="10" height="8" x="7" y="8" rx="1" />
         </svg>
       </button>
-      <button id="forget" type="button" title="Karte schließen und aus dem Browser löschen" disabled>
+      <button
+        id="forget"
+        type="button"
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+        title="Karte schließen und aus dem Browser löschen"
+        disabled
+      >
         <svg
           viewBox="0 0 24 24"
           width="15"
@@ -135,15 +147,24 @@
         </svg>
         <span>Karte verwerfen</span>
       </button>
-      <label class="toggle" title="Regionsgrafiken statt Flächenfarben">
+      <label
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
+        title="Regionsgrafiken statt Flächenfarben"
+      >
         <input id="tiles" type="checkbox" checked />
         <span>Terrain-Bilder</span>
       </label>
-      <label class="toggle" title="Inselnamen zeigen">
+      <label
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
+        title="Inselnamen zeigen"
+      >
         <input id="islands" type="checkbox" checked />
         <span>Inseln</span>
       </label>
-      <label class="toggle" title="Insel beim Hovern markieren">
+      <label
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
+        title="Insel beim Hovern markieren"
+      >
         <input id="highlight" type="checkbox" checked />
         <span>Insel-Markierung</span>
       </label>
@@ -184,6 +205,7 @@
             <input
               id="searchinput"
               type="text"
+              class="w-full rounded border border-line bg-black/25 px-2 py-[5px] focus:border-accent focus:outline focus:outline-1 focus:outline-accent"
               placeholder="Region oder Insel"
               title="Nach Regions- und Inselnamen suchen; Enter springt hin"
               autocomplete="off"
@@ -199,11 +221,19 @@
             <input
               id="islandname"
               type="text"
+              class="min-w-0 flex-1 rounded-l rounded-r-none border border-line bg-black/25 px-2 py-[5px] focus:border-accent focus:outline focus:outline-1 focus:outline-accent"
               spellcheck="false"
               title="Inselname der gewählten Region"
               placeholder="keine Insel ausgewählt"
             />
-            <button id="islandsave" type="button" title="Inselnamen speichern" aria-label="Inselnamen speichern" disabled>
+            <button
+              id="islandsave"
+              type="button"
+              class="inline-flex w-[38px] cursor-pointer items-center justify-center rounded-r border border-line border-l-0 bg-control text-text hover:not-disabled:bg-accent hover:not-disabled:text-[#080a0e] disabled:cursor-default disabled:opacity-45"
+              title="Inselnamen speichern"
+              aria-label="Inselnamen speichern"
+              disabled
+            >
               <svg
                 viewBox="0 0 24 24"
                 width="15"
@@ -225,9 +255,29 @@
         </div>
         <h2>Export</h2>
         <div id="exportrow">
-          <button id="exportcr" type="button" title="Karte als .cr speichern" disabled>Als .cr</button>
-          <button id="exportpng" type="button" title="Karte als PNG speichern" disabled>Als PNG</button>
-          <select id="exportscope" title="Was als PNG gespeichert wird">
+          <button
+            id="exportcr"
+            type="button"
+            class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+            title="Karte als .cr speichern"
+            disabled
+          >
+            Als .cr
+          </button>
+          <button
+            id="exportpng"
+            type="button"
+            class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+            title="Karte als PNG speichern"
+            disabled
+          >
+            Als PNG
+          </button>
+          <select
+            id="exportscope"
+            class="grow basis-full cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
+            title="Was als PNG gespeichert wird"
+          >
             <option value="plane">ganze Karte</option>
             <option value="view">Ansicht</option>
             <option value="island" name="island">gewählte Insel</option>

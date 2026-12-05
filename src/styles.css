@@ -9,6 +9,8 @@
   --color-text: #dfe5ec;
   --color-muted: #93a1b0;
   --color-accent: #22d3ee;
+  /* the raised control background (buttons, selects, toggles) */
+  --color-control: #222a34;
 }
 
 :root {
@@ -164,50 +166,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.filebtn input {
-  display: none;
-}
-
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--line);
-  background: #222a34;
-  padding: 5px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.filebtn span,
-#plane,
-#fit,
-#forget,
-#exportcr,
-#exportpng,
-#exportscope {
-  border: 1px solid var(--line);
-  background: #222a34;
-  color: var(--text);
-  padding: 5px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.filebtn span,
-#fit,
-#forget {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#forget:disabled,
-#exportcr:disabled,
-#exportpng:disabled,
+/* Buttons, Selects und Toggles tragen ihre Gestaltung als Tailwind-Utilities
+   im Markup; nur die disabled-Option im PNG-Scope bleibt hier (option-Pseudo
+   ist kein Attribut-Zustand, den Utilities sehen). */
 #exportscope option:disabled {
   opacity: 0.45;
-  cursor: default;
 }
 
 main {
@@ -491,30 +454,10 @@ main {
   gap: 6px;
 }
 
-#islandname {
-  width: 100%;
-  padding: 5px 8px;
-  background: var(--panel-deep, rgba(0, 0, 0, 0.25));
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-#islandname:focus {
-  outline: 1px solid var(--accent);
-  border-color: var(--accent);
-}
-
 /* Input and save button as one control: the button sits at the end of the field. */
 #islandrow {
   display: flex;
   min-width: 0;
-}
-
-#islandrow #islandname {
-  flex: 1;
-  min-width: 0;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 /* Name search: the field, then the ranked hits. A row shows the name and a
@@ -523,19 +466,6 @@ main {
 #searchedit {
   display: grid;
   gap: 6px;
-}
-
-#searchinput {
-  width: 100%;
-  padding: 5px 8px;
-  background: var(--panel-deep, rgba(0, 0, 0, 0.25));
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-#searchinput:focus {
-  outline: 1px solid var(--accent);
-  border-color: var(--accent);
 }
 
 /* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
@@ -711,29 +641,6 @@ main {
   background: none;
 }
 
-#islandsave {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  color: var(--text);
-  background: #222a34;
-  border: 1px solid var(--line);
-  border-left: none;
-  border-radius: 0 4px 4px 0;
-  cursor: pointer;
-}
-
-#islandsave:hover:not(:disabled) {
-  background: var(--accent);
-  color: #080a0e;
-}
-
-#islandsave:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 #islandhint,
 #exhint {
   display: block;
@@ -749,14 +656,6 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-#exportrow button {
-  flex: 1 1 0;
-}
-
-#exportscope {
-  flex: 1 1 100%;
 }
 
 #detail {
