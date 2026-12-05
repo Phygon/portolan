@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { execFileSync } from 'node:child_process';
+import { VitePWA } from 'vite-plugin-pwa';
 // vitest/config re-exportiert vite's defineConfig und bringt die Typen für das `test`-Feld mit.
 import { defineConfig } from 'vitest/config';
 
@@ -28,7 +29,39 @@ function buildInfo(): { sha: string; date: string } {
 
 export default defineConfig({
   base: './',
-  plugins: [tailwindcss()],
+  plugins: [
+    tailwindcss(),
+    // Offline-App: der Build precacht die komplette App-Shell (JS/CSS/HTML,
+    // Terrain-PNGs, Karte), danach läuft alles ohne Netzwerk. Das Register-Script
+    // wird nur in den Build injiziert; im Dev bleibt der Service Worker aus.
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'portolan-chart.jpg'],
+      manifest: {
+        name: 'portolan — Eressea-Kartenansicht',
+        short_name: 'portolan',
+        description:
+          'Browser-only Eressea-Kartenansicht: CR-Datei ablegen, Karte sehen. Die Daten verlassen den Browser nie.',
+        lang: 'de',
+        start_url: '.',
+        scope: '.',
+        display: 'standalone',
+        background_color: '#12161c',
+        theme_color: '#12161c',
+        icons: [
+          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg}'],
+        // Ohne navigateFallback erzeugt Workbox keinen fetch-Handler — und
+        // Chrome verlangt genau einen für die Installierbarkeit. Dazu ist der
+        // Fallback der Offline-Navigation (Reload ohne Netz zeigt die App).
+        navigateFallback: 'index.html',
+      },
+    }),
+  ],
   build: { target: 'es2022' },
   server: { port: 5001, host: true },
   // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest.
