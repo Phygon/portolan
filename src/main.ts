@@ -599,6 +599,8 @@ function renderDetail(region: Region | null): void {
   for (const [term, value] of rows) {
     const dt = document.createElement('dt');
     const dd = document.createElement('dd');
+    dt.className = 'text-muted';
+    dd.className = 'wrap-anywhere';
     dt.textContent = term;
     dd.textContent = value;
     detail.append(dt, dd);

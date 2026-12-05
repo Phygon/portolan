@@ -26,6 +26,12 @@ body {
   height: 100%;
   background: var(--color-bg);
   color: var(--color-text);
+}
+
+/* The 14px base lives on body, NOT html: rem-based Tailwind utilities
+   (text-sm, gap-1.5, rounded-md, …) assume a 16px root — a 14px html font
+   silently shrinks every utility by 12.5% (text-sm would compute to 12.25px). */
+body {
   font: 14px/1.4 system-ui, sans-serif;
 }
 
@@ -39,125 +45,22 @@ body {
   overflow: hidden;
 }
 
-#topbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-panel);
-}
-
-/* Long status text must not push the bar wider than the window. flex-basis 0
-   means the status never forces the topbar to wrap onto a second line — it
-   just takes the leftover width and ellipsizes. */
-#status {
-  flex: 1 0 0;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: right;
-}
-
-#topbar strong {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  letter-spacing: 0.02em;
-}
-
-#topbar .logo {
-  color: #22d3ee;
-  flex: none;
-}
-
-.brand:focus-visible {
-  outline: 1px solid #22d3ee;
-  outline-offset: 3px;
-}
-
-/* hover card for the project name; the top padding bridges the gap to the
-   header so the pointer never leaves the card on the way down */
-.brandcard {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  display: none;
-  flex-direction: column;
-  gap: 6px;
-  width: min(470px, calc(100vw - 24px));
-  max-height: calc(100dvh - 58px);
-  overflow: auto;
-  padding: 16px 12px 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  background: var(--color-panel);
-  box-shadow: 0 10px 24px rgb(0 0 0 / 0.45);
-  color: var(--color-text);
-  font-weight: 400;
-  font-size: 14px; /* Wikipedia body: 14px / 1.6 system sans */
-  line-height: 1.6;
-  letter-spacing: 0;
-  text-align: left;
-  z-index: 30;
-}
-
-.brand:hover .brandcard,
-.brand:focus .brandcard,
-.brand:focus-within .brandcard {
-  display: flex;
-}
-
-.brandcard b {
-  color: #22d3ee;
-  font-size: 13px;
-}
-
-.brandcard strong {
-  font-weight: 700;
-}
-
-.brandcard a {
+/* Der Portolan-Titel, das Kompass-Icon und die Wikipedia-Hover-Karte tragen
+   ihre Gestaltung als Utilities im Markup (group/group-hover/group-focus-within
+   für das Aufklappen). Nur die Kartenlinks brauchen eine eigene Utility:
+   elf Vorkommen, also ein @utility statt elfmal derselben Klasse. */
+@utility bluelink {
   color: #84b0ff;
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-color: rgb(132 176 255 / 0.45);
   text-underline-offset: 2px;
+
+  &:hover {
+    color: #b6cdff;
+    text-decoration-color: currentColor;
+  }
 }
 
-.brandcard a:hover {
-  color: #b6cdff;
-  text-decoration-color: currentColor;
-}
-
-/* The height is the cap. With max-width and max-height together the browser clamps
-   each axis on its own and paints the chart stretched (444x208 css px for a 1280x935
-   image). 208px keeps the whole card under the header without scrolling on a laptop
-   window and gives 284x208, so a 600px-wide file is enough for a retina display. */
-.brandimg {
-  /* the card is a column flex container: without this, stretch makes width:auto
-     fill the card and the chart is painted wider than its aspect ratio allows */
-  align-self: center;
-  width: auto;
-  height: 208px;
-  max-width: 100%;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-}
-
-.brandcard small {
-  font-size: 11px;
-  color: var(--color-muted);
-}
-
-
-
-#status {
-  color: var(--color-muted);
-  font-variant-numeric: tabular-nums;
-}
 
 /* Buttons, Selects und Toggles tragen ihre Gestaltung als Tailwind-Utilities
    im Markup; nur die disabled-Option im PNG-Scope bleibt hier (option-Pseudo
@@ -385,14 +288,8 @@ main {
   color: var(--color-muted);
 }
 
-#side {
-  border-left: 1px solid var(--color-line);
-  padding: 12px;
-  overflow: auto;
-  background: var(--color-panel);
-}
-
-#side h2,
+/* Die Sidebar-Container (#side, h2, Island-/Such-Grids, Hints, #exportrow,
+   #detail) tragen ihre Gestaltung als Utilities im Markup. */
 #legendbox > summary {
   margin: 12px 0 6px;
   font-size: 12px;
@@ -441,35 +338,12 @@ main {
   vertical-align: -2px;
 }
 
-/* Island name of the selected region, editable in place. */
-#islandedit {
-  display: grid;
-  gap: 6px;
-}
-
-/* Input and save button as one control: the button sits at the end of the field. */
-#islandrow {
-  display: flex;
-  min-width: 0;
-}
-
-/* Name search: the field, then the ranked hits. A row shows the name and a
-   muted hint (coordinates, or the island's size); the keyboard cursor is
-   .active, set by the arrow keys. */
-#searchedit {
-  display: grid;
-  gap: 6px;
-}
-
 /* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
    it. The badge sits at the right edge and fades out as soon as the user types,
    so it never competes with the query. Both shortcut badges (search field and
    prompt box) are styled as Tailwind utilities in the markup: peer-/group-has-
    variants drive their fade, group-hover/group-focus-within the prompt box's
    chip-like border. */
-.search-field {
-  position: relative;
-}
 
 #searchresults {
   display: grid;
@@ -579,33 +453,3 @@ main {
   background: none;
 }
 
-#islandhint,
-#exhint {
-  display: block;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--color-muted);
-  overflow-wrap: anywhere;
-}
-
-/* Save buttons and the PNG scope as one block: the two files side by side, the
-   scope under them because its three labels do not fit beside two buttons. */
-#exportrow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-#detail {
-  display: grid;
-  grid-template-columns: 70px 1fr;
-  gap: 2px 8px;
-}
-
-#detail dt {
-  color: var(--color-muted);
-}
-
-#detail dd {
-  overflow-wrap: anywhere;
-}
