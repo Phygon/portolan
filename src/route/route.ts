@@ -22,7 +22,12 @@
 /** The six directions, in csmapfx's order (its `x_offset`/`y_offset` arrays).
  *  `alias` is the English equivalent — csmapfx is German-only, portolan accepts
  *  both. NW/SW/W are already identical in English, so they carry no alias. */
-export const ROUTE_DIRS: readonly { token: string; dx: number; dy: number; alias?: string }[] = [
+export const ROUTE_DIRS: readonly {
+  token: string;
+  dx: number;
+  dy: number;
+  alias?: string;
+}[] = [
   { token: 'NW', dx: -1, dy: +1 },
   { token: 'NO', dx: 0, dy: +1, alias: 'NE' },
   { token: 'O', dx: +1, dy: 0, alias: 'E' },
@@ -32,7 +37,14 @@ export const ROUTE_DIRS: readonly { token: string; dx: number; dy: number; alias
 ];
 
 /** csmapfx's prefix cases: only O and W have a long German form. */
-const LONG_FORMS: readonly (string | undefined)[] = [undefined, undefined, 'OSTEN', undefined, undefined, 'WESTEN'];
+const LONG_FORMS: readonly (string | undefined)[] = [
+  undefined,
+  undefined,
+  'OSTEN',
+  undefined,
+  undefined,
+  'WESTEN',
+];
 
 export interface RouteStep {
   /** the hex the arrow leaves from */
@@ -77,7 +89,7 @@ function directionOf(token: string): number {
     if (dir.alias !== undefined && token === dir.alias) return k;
     const long = LONG_FORMS[k];
     // strncmp(cmd, long, cmd.length()) == 0: the token is a prefix of the long form
-    if (long !== undefined && long.startsWith(token) && token.length >= 2) return k;
+    if (long?.startsWith(token) && token.length >= 2) return k;
   }
   return -1;
 }
@@ -88,7 +100,9 @@ function directionOf(token: string): number {
  * but the UI highlights every typo in the line, so this classifies all of
  * them. Empty when the line is not a route.
  */
-export function unknownTokens(input: string): { token: string; index: number }[] {
+export function unknownTokens(
+  input: string,
+): { token: string; index: number }[] {
   if (!isRouteInput(input)) return [];
   const tokens = input.trim().split(/\s+/);
   const bad: { token: string; index: number }[] = [];
@@ -107,7 +121,10 @@ export function unknownTokens(input: string): { token: string; index: number }[]
  * route (not starting with `NACH`/`ROUTE`); a bare `NACH` is a valid route
  * with no steps, as in csmapfx ("Regionen: 0").
  */
-export function parseRoute(input: string, start: { x: number; y: number }): Route | null {
+export function parseRoute(
+  input: string,
+  start: { x: number; y: number },
+): Route | null {
   if (!isRouteInput(input)) return null;
 
   const tokens = input.trim().split(/\s+/);

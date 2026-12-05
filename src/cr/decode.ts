@@ -31,10 +31,14 @@ export function decodeCr(source: ArrayBuffer | Uint8Array): DecodedCr {
   const stripBom = hasUtf8Bom(bytes);
   const from = stripBom ? 3 : 0;
 
-  const head = new TextDecoder('iso-8859-15').decode(bytes.subarray(from, Math.min(bytes.length, from + 4096)));
+  const head = new TextDecoder('iso-8859-15').decode(
+    bytes.subarray(from, Math.min(bytes.length, from + 4096)),
+  );
   const utf8 = stripBom || declaresUtf8(head);
 
-  const text = new TextDecoder(utf8 ? 'utf-8' : 'iso-8859-15').decode(bytes.subarray(from));
+  const text = new TextDecoder(utf8 ? 'utf-8' : 'iso-8859-15').decode(
+    bytes.subarray(from),
+  );
   return { text, charset: utf8 ? 'utf-8' : 'iso-8859-15', bom: stripBom };
 }
 
@@ -84,8 +88,7 @@ export function encodeCr(
 
   if (charset === 'utf-8') {
     bytes = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
-  }
-  else {
+  } else {
     const table = byteOfCodePoint();
     const out = new Uint8Array(text.length); // one byte per character: a surrogate pair is one '?'
     let n = 0;
@@ -95,8 +98,7 @@ export function encodeCr(
       if (byte === undefined) {
         out[n++] = 0x3f; // '?'
         replaced++;
-      }
-      else out[n++] = byte;
+      } else out[n++] = byte;
     }
     bytes = out.subarray(0, n) as Uint8Array<ArrayBuffer>;
   }

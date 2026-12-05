@@ -1,10 +1,5 @@
-import { TERRAIN_COLORS, type Region } from '../model.ts';
-import {
-  cellCenter,
-  CELL_W,
-  HEX_TILE_VERTICES,
-  type Bounds,
-} from './hex.ts';
+import { type Region, TERRAIN_COLORS } from '../model.ts';
+import { type Bounds, CELL_W, cellCenter, HEX_TILE_VERTICES } from './hex.ts';
 import type { IslandMap } from './islands.ts';
 import { buildRows, createCanvas } from './map-view.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
@@ -56,7 +51,12 @@ export interface ExportWindow {
  */
 export function exportWindow(
   bounds: Bounds,
-  options: { hexPx?: number; rings?: number; maxPixels?: number; maxSide?: number } = {},
+  options: {
+    hexPx?: number;
+    rings?: number;
+    maxPixels?: number;
+    maxSide?: number;
+  } = {},
 ): ExportWindow {
   const rings = options.rings ?? 0;
   const pad = rings * CELL_W;
@@ -72,7 +72,8 @@ export function exportWindow(
 
   const byArea = Math.sqrt(maxPixels / (spanX * spanY));
   const bySide = maxSide / Math.max(spanX, spanY);
-  const wanted = options.hexPx === undefined ? Infinity : options.hexPx / CELL_W;
+  const wanted =
+    options.hexPx === undefined ? Infinity : options.hexPx / CELL_W;
   let k = Math.min(wanted, byArea, bySide, 1);
 
   let width = Math.max(1, Math.ceil(spanX * k));
@@ -80,8 +81,14 @@ export function exportWindow(
   // Rounding each side up can land a few pixels over the budget, so back off until
   // the canvas that is actually painted is the one that was promised.
   for (let guard = 0; guard < 4; guard++) {
-    if (width * height <= maxPixels && width <= maxSide && height <= maxSide) break;
-    k *= Math.min(maxPixels / (width * height), maxSide / width, maxSide / height) * 0.9999;
+    if (width * height <= maxPixels && width <= maxSide && height <= maxSide)
+      break;
+    k *=
+      Math.min(
+        maxPixels / (width * height),
+        maxSide / width,
+        maxSide / height,
+      ) * 0.9999;
     width = Math.max(1, Math.ceil(spanX * k));
     height = Math.max(1, Math.ceil(spanY * k));
   }
@@ -101,8 +108,17 @@ export interface ExportRequest {
 }
 
 /** Paint the window. Returns nothing if the browser cannot give a canvas. */
-export function renderExport(request: ExportRequest): OffscreenCanvas | HTMLCanvasElement | undefined {
-  const { regions, islands, window: box, sprites, tiles, islandNames } = request;
+export function renderExport(
+  request: ExportRequest,
+): OffscreenCanvas | HTMLCanvasElement | undefined {
+  const {
+    regions,
+    islands,
+    window: box,
+    sprites,
+    tiles,
+    islandNames,
+  } = request;
   const canvas = createCanvas(box.width, box.height);
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return undefined;
@@ -176,11 +192,7 @@ export function rowsInWindow<T extends { py: number }>(
   return visible;
 }
 
-function drawRegionNames(
-  ctx: Ctx,
-  regions: Region[],
-  box: ExportWindow,
-): void {
+function drawRegionNames(ctx: Ctx, regions: Region[], box: ExportWindow): void {
   // Same rule as on screen: the map view draws `11 / max(1, sqrt(scale))` world
   // px under a `scale` transform, so the apparent size is 11·scale CSS px below
   // zoom 1 and 11·sqrt(scale) above it. Here scale === box.k.
@@ -191,7 +203,8 @@ function drawRegionNames(
   ctx.fillStyle = 'rgba(12,14,18,0.85)';
   const m = ctx.measureText('Mg');
   const h =
-    (m.fontBoundingBoxAscent ?? size * 0.8) + (m.fontBoundingBoxDescent ?? size * 0.2);
+    (m.fontBoundingBoxAscent ?? size * 0.8) +
+    (m.fontBoundingBoxDescent ?? size * 0.2);
 
   let drawn = 0;
   for (const region of regions) {
@@ -213,7 +226,11 @@ function drawRegionNames(
 }
 
 /** Same rule as on screen: the name sizes with the landmass, not with the file. */
-function drawIslandNames(ctx: Ctx, islands: IslandMap, box: ExportWindow): void {
+function drawIslandNames(
+  ctx: Ctx,
+  islands: IslandMap,
+  box: ExportWindow,
+): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -245,6 +262,9 @@ export async function canvasBlob(
     return canvas.convertToBlob({ type });
   }
   return new Promise((resolve) => {
-    (canvas as HTMLCanvasElement).toBlob((blob) => resolve(blob ?? undefined), type);
+    (canvas as HTMLCanvasElement).toBlob(
+      (blob) => resolve(blob ?? undefined),
+      type,
+    );
   });
 }

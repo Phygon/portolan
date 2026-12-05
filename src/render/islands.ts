@@ -1,5 +1,10 @@
-import { HEX_TILE_VERTICES, NEIGHBOUR_EDGES, NEIGHBOURS, cellToPixel } from './hex.ts';
 import type { Region, Terrain } from '../model.ts';
+import {
+  cellToPixel,
+  HEX_TILE_VERTICES,
+  NEIGHBOUR_EDGES,
+  NEIGHBOURS,
+} from './hex.ts';
 
 /**
  * csmapfx (`datafile.cpp`, `floodIslandNames`) treats a text `Insel` tag as the
@@ -13,7 +18,11 @@ import type { Region, Terrain } from '../model.ts';
  * blocks for their names. Those blocks are not read yet, so such tags are
  * ignored.
  */
-const FLOOD_STOP: ReadonlySet<Terrain> = new Set<Terrain>(['ocean', 'mahlstrom', 'firewall']);
+const FLOOD_STOP: ReadonlySet<Terrain> = new Set<Terrain>([
+  'ocean',
+  'mahlstrom',
+  'firewall',
+]);
 
 // Cell keys are numbers because the whole-map reports have ~150k regions and
 // building `x,y` strings for every neighbour check shows up in the timings.
@@ -26,13 +35,19 @@ export function cellId(x: number, y: number): number {
 }
 
 /** `islandKey()` back into its parts: `{ x, y, plane }`, or `undefined` for anything else. */
-export function parseIslandKey(key: string): { x: number; y: number; plane: number } | undefined {
+export function parseIslandKey(
+  key: string,
+): { x: number; y: number; plane: number } | undefined {
   const m = /^(-?\d+),(-?\d+),(-?\d+)$/.exec(key);
   if (!m) return undefined;
   const x = Number(m[1]);
   const y = Number(m[2]);
   const plane = Number(m[3]);
-  return Number.isSafeInteger(x) && Number.isSafeInteger(y) && Number.isSafeInteger(plane) ? { x, y, plane } : undefined;
+  return Number.isSafeInteger(x) &&
+    Number.isSafeInteger(y) &&
+    Number.isSafeInteger(plane)
+    ? { x, y, plane }
+    : undefined;
 }
 
 /**
@@ -69,7 +84,8 @@ export function landmassEdges(
   for (const r of cells) {
     const { px, py } = cellToPixel(r.x, r.y);
     for (let k = 0; k < NEIGHBOURS.length; k++) {
-      if (sameIsland(r.x + NEIGHBOURS[k]![0], r.y + NEIGHBOURS[k]![1])) continue;
+      if (sameIsland(r.x + NEIGHBOURS[k]![0], r.y + NEIGHBOURS[k]![1]))
+        continue;
       const [a, b] = NEIGHBOUR_EDGES[k]!;
       // The exact-tiling hexagon, so neighbouring cells end their coastline at
       // the same corner and the outline sits on the grid flat fills draw.
@@ -130,7 +146,10 @@ export type IslandRenames = ReadonlyMap<string, string>;
  * pass over the land, then one pass over the tags, so the cost is linear in the
  * number of regions (~40 ms for a 148k-region world map).
  */
-export function resolveIslands(regions: Region[], renames?: IslandRenames): IslandMap {
+export function resolveIslands(
+  regions: Region[],
+  renames?: IslandRenames,
+): IslandMap {
   const byCell = new Map<number, Region>();
   for (const r of regions) byCell.set(cellId(r.x, r.y), r);
 
@@ -152,7 +171,8 @@ export function resolveIslands(regions: Region[], renames?: IslandRenames): Isla
       for (const [dx, dy] of NEIGHBOURS) {
         const key = cellId(r.x + dx, r.y + dy);
         const next = byCell.get(key);
-        if (!next || FLOOD_STOP.has(next.terrain) || landmassOf.has(key)) continue;
+        if (!next || FLOOD_STOP.has(next.terrain) || landmassOf.has(key))
+          continue;
         landmassOf.set(key, id);
         queue.push(next);
       }

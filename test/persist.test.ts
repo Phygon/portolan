@@ -42,8 +42,12 @@ describe('the opened report as a string', () => {
   });
 
   it('round-trips a real report through the same path the app uses', async () => {
-    const file = readFileSync(new URL('../test/fixtures/tiny.cr', import.meta.url));
-    const bytes = new Uint8Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+    const file = readFileSync(
+      new URL('../test/fixtures/tiny.cr', import.meta.url),
+    );
+    const bytes = new Uint8Array(
+      file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+    );
     const back = await unpackReport(await packReport(bytes));
     expect(back).toEqual(bytes);
   });

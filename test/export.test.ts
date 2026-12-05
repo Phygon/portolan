@@ -2,25 +2,28 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { decodeCr } from '../src/cr/decode.ts';
+import { type InselPatch, patchInselNames } from '../src/cr/export-cr.ts';
 import { parseCr } from '../src/cr/parse.ts';
-import { patchInselNames, type InselPatch } from '../src/cr/export-cr.ts';
 import {
   buildReportExport,
   exportFilename,
   patchesForRenames,
   type ReportExport,
 } from '../src/export/export.ts';
-import { ROW_STEP_Y, boundsOf } from '../src/render/hex.ts';
-import { cellId, islandKey, resolveIslands } from '../src/render/islands.ts';
 import {
   EXPORT_MAX_PIXELS,
   EXPORT_MAX_SIDE,
-  NATIVE_HEX_PX,
   exportWindow,
+  NATIVE_HEX_PX,
   rowsInWindow,
 } from '../src/render/export-image.ts';
+import { boundsOf, ROW_STEP_Y } from '../src/render/hex.ts';
+import { cellId, islandKey, resolveIslands } from '../src/render/islands.ts';
 
-const tiny = readFileSync(new URL('./fixtures/tiny.cr', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+const tiny = readFileSync(
+  new URL('./fixtures/tiny.cr', import.meta.url),
+  'utf-8',
+).replace(/\r\n/g, '\n');
 
 /** Every land hex of the tiny fixture's plane 0; the patch says which plane. */
 const plane0Land: { x: number; y: number }[] = [
@@ -42,7 +45,13 @@ describe('patchInselNames', () => {
     const out = patchInselNames(tiny, [patch]).text;
 
     const tags = out.split('\n').filter((line) => /;Insel$/.test(line));
-    expect(tags).toEqual(['"Hulrid";Insel', '"Hulrid";Insel', '"Hulrid";Insel', '"Hulrid";Insel', '"Hulrid";Insel']);
+    expect(tags).toEqual([
+      '"Hulrid";Insel',
+      '"Hulrid";Insel',
+      '"Hulrid";Insel',
+      '"Hulrid";Insel',
+      '"Hulrid";Insel',
+    ]);
     expect(out).not.toContain('"Insel Test";Insel'); // the name that was there is replaced
     expect(out).not.toContain('"Untergrund";Insel'); // plane 7 stays as it was
     expect(withoutInsel(out)).toEqual(withoutInsel(tiny));
@@ -55,7 +64,9 @@ describe('patchInselNames', () => {
   });
 
   it('counts a patch whose plane has no region blocks as skipped', () => {
-    const out = patchInselNames(tiny, [{ plane: 9, cells: plane0Land, name: 'Nirgendwo' }]);
+    const out = patchInselNames(tiny, [
+      { plane: 9, cells: plane0Land, name: 'Nirgendwo' },
+    ]);
     expect(out.text).toBe(tiny);
     expect(out.written).toBe(0);
     expect(out.skipped).toBe(1);
@@ -74,12 +85,18 @@ describe('patchInselNames', () => {
     const crlf = tiny.replace(/\n/g, '\r\n');
     const out = patchInselNames(crlf, [patch]).text;
     expect(out).toContain('"Hulrid";Insel\r\n');
-    expect(out.split('\r\n').filter((line) => /;Insel$/.test(line))).toHaveLength(5);
-    expect(out.replace(/\r\n/g, '\n')).toBe(patchInselNames(tiny, [patch]).text);
+    expect(
+      out.split('\r\n').filter((line) => /;Insel$/.test(line)),
+    ).toHaveLength(5);
+    expect(out.replace(/\r\n/g, '\n')).toBe(
+      patchInselNames(tiny, [patch]).text,
+    );
   });
 
   it('drops characters a quoted value cannot hold', () => {
-    const out = patchInselNames(tiny, [{ ...patch, name: 'Insel "A"\nB' }]).text;
+    const out = patchInselNames(tiny, [
+      { ...patch, name: 'Insel "A"\nB' },
+    ]).text;
     expect(out).toContain('"Insel AB";Insel');
     expect(withoutInsel(out)).toEqual(withoutInsel(tiny)); // no line was split
   });
@@ -98,7 +115,11 @@ describe('patchInselNames', () => {
 
 describe('buildReportExport', () => {
   it('writes the file back in the encoding it came in', async () => {
-    const out = await buildReportExport(new TextEncoder().encode(tiny), [patch], 'tiny-portolan.cr');
+    const out = await buildReportExport(
+      new TextEncoder().encode(tiny),
+      [patch],
+      'tiny-portolan.cr',
+    );
     expect(out.charset).toBe('utf-8');
     expect(out.filename).toBe('tiny-portolan.cr');
     expect(out.written).toBe(5);
@@ -112,7 +133,12 @@ describe('buildReportExport', () => {
   });
 
   it('keeps a byte-order mark', async () => {
-    const source = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(tiny)]);
+    const source = new Uint8Array([
+      0xef,
+      0xbb,
+      0xbf,
+      ...new TextEncoder().encode(tiny),
+    ]);
     const out = await buildReportExport(source, [patch], 'tiny.cr');
     const bytes = await bytesOf(out);
     expect(bytes.subarray(0, 3)).toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
@@ -126,8 +152,14 @@ describe('buildReportExport', () => {
     const decoded = decodeCr(bytes);
     expect(decoded.charset).toBe('iso-8859-15');
 
-    const out = buildReportExport(bytes, [{ plane: 0, cells: [{ x: 1, y: -1 }], name: 'Salix' }], 'k.cr');
-    const written = new TextDecoder('iso-8859-15').decode(await out.blob.arrayBuffer());
+    const out = buildReportExport(
+      bytes,
+      [{ plane: 0, cells: [{ x: 1, y: -1 }], name: 'Salix' }],
+      'k.cr',
+    );
+    const written = new TextDecoder('iso-8859-15').decode(
+      await out.blob.arrayBuffer(),
+    );
     expect(written).toContain('"Wüste";Terrain');
     expect(written).toContain('"Salix";Insel');
     expect(out.replaced).toBe(0);
@@ -135,7 +167,9 @@ describe('buildReportExport', () => {
 
   it('counts characters the report encoding cannot hold', async () => {
     const out = await buildReportExport(
-      latinBytes(`VERSION 69\n"Eressea";charset\n\nREGION 0 0\n"Ebene";Terrain\n`),
+      latinBytes(
+        `VERSION 69\n"Eressea";charset\n\nREGION 0 0\n"Ebene";Terrain\n`,
+      ),
       [{ plane: 0, cells: [{ x: 0, y: 0 }], name: 'Insel 中' }],
       'k.cr',
     );
@@ -161,12 +195,17 @@ describe('patchesForRenames', () => {
   });
 
   it('drops a rename whose anchor hex is not land in this report', () => {
-    const patches = patchesForRenames(summary.regions, new Map([['1,0,0', 'Ozean-Insel']]));
+    const patches = patchesForRenames(
+      summary.regions,
+      new Map([['1,0,0', 'Ozean-Insel']]),
+    );
     expect(patches).toEqual([]);
   });
 
   it('ignores a key it cannot read', () => {
-    expect(patchesForRenames(summary.regions, new Map([['kaputt', 'X']]))).toEqual([]);
+    expect(
+      patchesForRenames(summary.regions, new Map([['kaputt', 'X']])),
+    ).toEqual([]);
   });
 });
 
@@ -181,17 +220,22 @@ async function bytesOf(out: ReportExport): Promise<Uint8Array<ArrayBuffer>> {
 
 describe('exportFilename', () => {
   it('keeps the report name and adds what the file holds', () => {
-    expect(exportFilename('Karte_Eigensichtung_1474.cr', 'ebene-0', 'png')).toBe(
-      'Karte_Eigensichtung_1474-ebene-0.png',
+    expect(
+      exportFilename('Karte_Eigensichtung_1474.cr', 'ebene-0', 'png'),
+    ).toBe('Karte_Eigensichtung_1474-ebene-0.png');
+    expect(exportFilename('Andune', 'insel', 'cr', 'Hülrid')).toBe(
+      'Andune-insel-Hülrid.cr',
     );
-    expect(exportFilename('Andune', 'insel', 'cr', 'Hülrid')).toBe('Andune-insel-Hülrid.cr');
     expect(exportFilename('', 'ansicht', 'png')).toBe('karte-ansicht.png');
   });
 });
 
 describe('exportWindow', () => {
   const cells = (n: number, spread: number): { x: number; y: number }[] =>
-    Array.from({ length: n }, (_, i) => ({ x: i % spread, y: Math.floor(i / spread) }));
+    Array.from({ length: n }, (_, i) => ({
+      x: i % spread,
+      y: Math.floor(i / spread),
+    }));
 
   it('fits a requested size in canvas pixels per hex', () => {
     const box = exportWindow(boundsOf(cells(9, 3)), { hexPx: NATIVE_HEX_PX });
@@ -225,9 +269,15 @@ describe('exportWindow', () => {
     ];
     for (const [spanX, spanY] of spans) {
       const box = exportWindow({ minX: 0, minY: 0, maxX: spanX, maxY: spanY });
-      expect(box.width * box.height, `${spanX} x ${spanY}`).toBeLessThanOrEqual(EXPORT_MAX_PIXELS);
-      expect(box.width, `${spanX} x ${spanY} width`).toBeLessThanOrEqual(EXPORT_MAX_SIDE);
-      expect(box.height, `${spanX} x ${spanY} height`).toBeLessThanOrEqual(EXPORT_MAX_SIDE);
+      expect(box.width * box.height, `${spanX} x ${spanY}`).toBeLessThanOrEqual(
+        EXPORT_MAX_PIXELS,
+      );
+      expect(box.width, `${spanX} x ${spanY} width`).toBeLessThanOrEqual(
+        EXPORT_MAX_SIDE,
+      );
+      expect(box.height, `${spanX} x ${spanY} height`).toBeLessThanOrEqual(
+        EXPORT_MAX_SIDE,
+      );
     }
   });
 
@@ -277,7 +327,9 @@ describe('rowsInWindow', () => {
     // -2 still reach into it (a row is 64 px tall, the row step is 48), and
     // -3 and 2 are beyond it on both sides.
     const box = windowFor(-ROW_STEP_Y, ROW_STEP_Y);
-    expect(rowsInWindow(rows, box, 64).map((r) => r.label)).toEqual([2, 1, 0, -1, -2]);
+    expect(rowsInWindow(rows, box, 64).map((r) => r.label)).toEqual([
+      2, 1, 0, -1, -2,
+    ]);
   });
 
   it('stops below the window instead of before it', () => {
@@ -295,7 +347,9 @@ describe('rowsInWindow', () => {
 
     const box = windowFor(-3 * ROW_STEP_Y - 64, 2 * ROW_STEP_Y + 64);
     expect(box.height).toBe(5 * ROW_STEP_Y + 128);
-    expect(rowsInWindow(rows, box, 64).map((r) => r.label)).toEqual([1, 0, -1, -2, -3]);
+    expect(rowsInWindow(rows, box, 64).map((r) => r.label)).toEqual([
+      1, 0, -1, -2, -3,
+    ]);
   });
 
   it('returns nothing for a window the plane does not reach', () => {

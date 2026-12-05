@@ -4,8 +4,8 @@ Browser-only map viewer for the play-by-email game **Eressea**: drop a computer
 report (`.cr`) into the page, it is parsed in the browser (Web Worker, nothing
 leaves your machine) and drawn as a hex map coloured by region terrain.
 
-*Portolan* meint die mittelalterlichen Seebücher des Mittelmeerraums
-(*portolani*: Küsten, Häfen, Entfernungen); nach ihnen heißen die
+_Portolan_ meint die mittelalterlichen Seebücher des Mittelmeerraums
+(_portolani_: Küsten, Häfen, Entfernungen); nach ihnen heißen die
 **Portolankarten**, die man daneben benutzte — genaue Küsten, Namen senkrecht zur
 Küste, ein Netz aus Peilungen, leeres Binnenland. Dieselbe Geste wie diese Karte.
 Eigenes Projekt; CsMapFx ist nur die Format-Referenz, kein Fork.
@@ -25,7 +25,7 @@ npm run dev        # http://localhost:5001
 Open the page, pick a `.cr` file or drag one onto the map. Until one is loaded, a
 faint generated island sits behind the drop hint as a placeholder
 (`src/assets/ghost-map.svg`, built by `npm run ghost`).
-Drag to pan, wheel to zoom, click a hex to inspect it, the *ganze Karte* icon to recenter.
+Drag to pan, wheel to zoom, click a hex to inspect it, the _ganze Karte_ icon to recenter.
 Hovering any region outlines the island it belongs to (a click keeps that mark
 while the pointer is elsewhere). `Insel-Markierung` switches that outline off,
 `Inseln` switches island names off, `Terrain-Bilder` switches the region graphics
@@ -48,7 +48,7 @@ the plane, the zoom and the pan back where they were (`localStorage`, keys
 `portolan.report.v1` for the deflated report and `portolan.session.v1` for the view).
 A whole-map report is ~7 MB and packs to ~2 MB, so a map that does not fit in storage is
 simply not remembered — the status line says so. `Karte verwerfen` in the header throws
-the opened map out of the viewer *and* out of storage, so the next visit starts empty. Below 12 px per hex the region
+the opened map out of the viewer _and_ out of storage, so the next visit starts empty. Below 12 px per hex the region
 graphics fall back to the pre-baked overview: tiles would only be a few pixels
 wide there. While a report is read, parsed and drawn a
 spinner with the current stage covers the map. Hovering the name in the header (or
@@ -58,9 +58,9 @@ focusing it with Tab) opens a short note on what portolan charts are.
 island names written into it: `"Gresberg";Insel` in every REGION block of that island, in
 the encoding the file came in (same `charset` tag, same line endings, other blocks
 untouched); without any renamed island the file is byte-for-byte the one that was opened.
-**Als PNG** paints a picture of the window chosen next to it — *ganze Karte* (the whole
+**Als PNG** paints a picture of the window chosen next to it — _ganze Karte_ (the whole
 plane on screen, up to 25 megapixels: the 148,518-region map comes out 4975 × 5024 px),
-*Ansicht* (the map exactly as it looks, device pixels included), or *gewählte Insel* (that
+_Ansicht_ (the map exactly as it looks, device pixels included), or _gewählte Insel_ (that
 island alone at 64 px per hex, with its coastline marked). The size is shown before making
 the file, and both are downloads: nothing in the browser or in the opened file is
 overwritten.

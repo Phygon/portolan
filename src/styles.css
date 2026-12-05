@@ -41,6 +41,7 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh ist der Fallback für Browser ohne dvh */
   height: 100dvh;
   overflow: hidden;
 }

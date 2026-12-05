@@ -9,7 +9,9 @@
  * back as a value, never as a throw.
  */
 
-export type ExprResult = { ok: true; value: number } | { ok: false; error: string };
+export type ExprResult =
+  | { ok: true; value: number }
+  | { ok: false; error: string };
 
 const SQRT = 'sqrt';
 
@@ -21,7 +23,10 @@ export function evaluateExpression(input: string): ExprResult {
 
   const peek = (): string => text[pos] ?? '';
 
-  const fail = (what: string): ExprResult => ({ ok: false, error: `${what} (Zeichen ${pos + 1})` });
+  const fail = (what: string): ExprResult => ({
+    ok: false,
+    error: `${what} (Zeichen ${pos + 1})`,
+  });
 
   function parseExpression(): number | ExprResult {
     let left = parseTerm();
@@ -108,7 +113,12 @@ export function evaluateExpression(input: string): ExprResult {
       return Math.sqrt(inner);
     }
     const match = /^(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/.exec(text.slice(pos));
-    if (!match) return fail(text[pos] === undefined ? 'Unerwartetes Ende' : `Unerwartetes Zeichen „${text[pos]}“`);
+    if (!match)
+      return fail(
+        text[pos] === undefined
+          ? 'Unerwartetes Ende'
+          : `Unerwartetes Zeichen „${text[pos]}“`,
+      );
     pos += match[0].length;
     return Number(match[0]);
   }
@@ -119,8 +129,7 @@ export function evaluateExpression(input: string): ExprResult {
 
   const value = parseExpression();
   if (isError(value)) return value;
-  if (pos < text.length)
-    return fail(`Unerwartetes Zeichen „${text[pos]}“`); // e.g. 12abc
+  if (pos < text.length) return fail(`Unerwartetes Zeichen „${text[pos]}“`); // e.g. 12abc
   if (!Number.isFinite(value)) return fail('nicht darstellbare Zahl');
   return { ok: true, value };
 }

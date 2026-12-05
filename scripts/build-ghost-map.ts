@@ -19,9 +19,13 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { TERRAIN_COLORS, type Region, type Terrain } from '../src/model.ts';
-import { HEX_VERTICES, cellToPixel } from '../src/render/hex.ts';
-import { cellId, landmassEdges, resolveIslands } from '../src/render/islands.ts';
+import { type Region, TERRAIN_COLORS, type Terrain } from '../src/model.ts';
+import { cellToPixel, HEX_VERTICES } from '../src/render/hex.ts';
+import {
+  cellId,
+  landmassEdges,
+  resolveIslands,
+} from '../src/render/islands.ts';
 import { makeIsland } from './make-island.ts';
 
 const SEED = 9042;
@@ -29,11 +33,24 @@ const CELLS = 260;
 const SEA_RINGS = 6; // same flags as the halmos fixture
 const OUT = 'src/assets/ghost-map.svg'; // inside src/ so Vite bundles it (base './' stays relative)
 
-const island = makeIsland({ algo: 'grow', seed: SEED, cells: CELLS, seaRings: SEA_RINGS, turn: 1500, volcano: true });
+const island = makeIsland({
+  algo: 'grow',
+  seed: SEED,
+  cells: CELLS,
+  seaRings: SEA_RINGS,
+  turn: 1500,
+  volcano: true,
+});
 const land: Region[] = island.regions
   .filter((r) => r.terrain !== 'ocean')
   .map((r) => {
-    const region: Region = { x: r.x, y: r.y, plane: 0, terrain: r.terrain, id: r.id ?? '0' };
+    const region: Region = {
+      x: r.x,
+      y: r.y,
+      plane: 0,
+      terrain: r.terrain,
+      id: r.id ?? '0',
+    };
     if (r.name !== undefined) region.name = r.name;
     if (r.island !== undefined) region.island = r.island;
     return region;
@@ -67,8 +84,13 @@ for (const r of land) {
 const coast: string[] = [];
 for (const landmass of map.landmasses) {
   const id = landmass.id;
-  for (const [ax, ay, bx, by] of landmassEdges(landmass.cells, (x, y) => map.landmassOf.get(cellId(x, y)) === id)) {
-    coast.push(`M${ax.toFixed(1)} ${ay.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`);
+  for (const [ax, ay, bx, by] of landmassEdges(
+    landmass.cells,
+    (x, y) => map.landmassOf.get(cellId(x, y)) === id,
+  )) {
+    coast.push(
+      `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`,
+    );
   }
 }
 
@@ -91,12 +113,18 @@ const svg = [
 if (process.argv.includes('--check')) {
   const onDisk = readFileSync(OUT, 'utf-8');
   if (onDisk !== svg) {
-    console.error(`${OUT} is out of date - run: node scripts/build-ghost-map.ts`);
+    console.error(
+      `${OUT} is out of date - run: node scripts/build-ghost-map.ts`,
+    );
     process.exitCode = 1;
   } else {
-    console.log(`${OUT} matches seed ${SEED} (${land.length} land hexes, ${map.landmasses.length} landmasses)`);
+    console.log(
+      `${OUT} matches seed ${SEED} (${land.length} land hexes, ${map.landmasses.length} landmasses)`,
+    );
   }
 } else {
   writeFileSync(OUT, svg, 'utf-8');
-  console.log(`${OUT}: ${island.name}, ${land.length} land hexes, ${map.landmasses.length} landmasses, ${(svg.length / 1024).toFixed(1)} KB`);
+  console.log(
+    `${OUT}: ${island.name}, ${land.length} land hexes, ${map.landmasses.length} landmasses, ${(svg.length / 1024).toFixed(1)} KB`,
+  );
 }

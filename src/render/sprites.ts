@@ -21,7 +21,9 @@ interface TerrainManifest {
  * drawing keeps every resample under ~1.5x, which is what makes 5000 tiles per
  * frame cheap: scaling 64 px up to 300 px per call instead is the slow part.
  */
-export const BUCKETS: readonly number[] = [8, 12, 18, 27, 40, 60, 90, 135, 202, 303, 455];
+export const BUCKETS: readonly number[] = [
+  8, 12, 18, 27, 40, 60, 90, 135, 202, 303, 455,
+];
 const MIP_CACHE = 48;
 
 /** The bucket closest to `tilePx` in log space, clamped to BUCKETS. */
@@ -41,10 +43,16 @@ export function pickBucket(tilePx: number): number {
 /** Anything `drawImage` accepts as a source. */
 type SpriteSource = OffscreenCanvas | HTMLCanvasElement | ImageBitmap;
 
-function scaleTo(source: ImageBitmap, size: number): OffscreenCanvas | HTMLCanvasElement {
+function scaleTo(
+  source: ImageBitmap,
+  size: number,
+): OffscreenCanvas | HTMLCanvasElement {
   const canvas =
     typeof OffscreenCanvas === 'undefined'
-      ? Object.assign(document.createElement('canvas'), { width: size, height: size })
+      ? Object.assign(document.createElement('canvas'), {
+          width: size,
+          height: size,
+        })
       : new OffscreenCanvas(size, size);
   const dc = canvas.getContext('2d');
   if (dc) {
@@ -74,10 +82,13 @@ export class TerrainSprites {
   }
 
   /** Fetches the manifest and every tile it lists. */
-  static async load(manifestPath = 'terrain/manifest.json'): Promise<TerrainSprites> {
+  static async load(
+    manifestPath = 'terrain/manifest.json',
+  ): Promise<TerrainSprites> {
     const url = new URL(manifestPath, document.baseURI);
     const response = await fetch(url, { cache: 'force-cache' });
-    if (!response.ok) throw new Error(`terrain manifest: HTTP ${response.status}`);
+    if (!response.ok)
+      throw new Error(`terrain manifest: HTTP ${response.status}`);
     const manifest = (await response.json()) as TerrainManifest;
 
     const sprites = new TerrainSprites(manifest);
@@ -85,7 +96,8 @@ export class TerrainSprites {
       manifest.tiles.map(async (tile) => {
         const file = new URL(`terrain/${tile.file}`, document.baseURI);
         const blob = await fetch(file, { cache: 'force-cache' }).then((r) => {
-          if (!r.ok) throw new Error(`terrain tile ${tile.file}: HTTP ${r.status}`);
+          if (!r.ok)
+            throw new Error(`terrain tile ${tile.file}: HTTP ${r.status}`);
           return r.blob();
         });
         sprites.bitmaps.set(tile.terrain, await createImageBitmap(blob));
@@ -101,7 +113,9 @@ export class TerrainSprites {
   /** Absolute URL of a tile, for the legend swatches. */
   urlFor(terrain: Terrain): string | undefined {
     const tile = this.tiles.get(terrain);
-    return tile ? new URL(`terrain/${tile.file}`, document.baseURI).href : undefined;
+    return tile
+      ? new URL(`terrain/${tile.file}`, document.baseURI).href
+      : undefined;
   }
 
   /** The tile for `terrain`, pre-scaled to the bucket nearest `tilePx` device px. */

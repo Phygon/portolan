@@ -21,3 +21,7 @@ assets-src/
 
 # vite dependency cache
 .vite/
+
+# playwright artifacts
+test-results/
+playwright-report/

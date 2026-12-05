@@ -1,7 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { TERRAIN_LABELS, type Terrain } from '../src/model.ts';
-import { CELL_W, HEX_H, HEX_W, ROW_OFFSET_X, ROW_STEP_Y, NEIGHBOURS, cellCenter } from '../src/render/hex.ts';
+import {
+  CELL_W,
+  cellCenter,
+  HEX_H,
+  HEX_W,
+  NEIGHBOURS,
+  ROW_OFFSET_X,
+  ROW_STEP_Y,
+} from '../src/render/hex.ts';
 import { cellId } from '../src/render/islands.ts';
 
 /**
@@ -85,12 +93,44 @@ interface Cell {
 }
 
 const FIRST = [
-  'Bal', 'Dor', 'Elen', 'Fen', 'Ghal', 'Hal', 'Ith', 'Kar', 'Lor', 'Mor',
-  'Nad', 'Oss', 'Pel', 'Quir', 'Rhos', 'Sarn', 'Tal', 'Ur', 'Vael', 'Wyn',
+  'Bal',
+  'Dor',
+  'Elen',
+  'Fen',
+  'Ghal',
+  'Hal',
+  'Ith',
+  'Kar',
+  'Lor',
+  'Mor',
+  'Nad',
+  'Oss',
+  'Pel',
+  'Quir',
+  'Rhos',
+  'Sarn',
+  'Tal',
+  'Ur',
+  'Vael',
+  'Wyn',
 ] as const;
 const SECOND = [
-  'dur', 'ith', 'gar', 'nath', 'mos', 'dun', 'len', 'var', 'rim', 'thas',
-  'anor', 'mir', 'dul', 'ach', 'ban', 'fard',
+  'dur',
+  'ith',
+  'gar',
+  'nath',
+  'mos',
+  'dun',
+  'len',
+  'var',
+  'rim',
+  'thas',
+  'anor',
+  'mir',
+  'dul',
+  'ach',
+  'ban',
+  'fard',
 ] as const;
 
 /* ---------------------------------------------------------------- random ---- */
@@ -108,7 +148,12 @@ function prng(seed: number): () => number {
 }
 
 function hash2(x: number, y: number, salt: number, seed: number): number {
-  let h = (Math.imul(x | 0, 0x27c4be57) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(salt | 0, 0x9e3779b9) ^ (seed >>> 0)) >>> 0;
+  let h =
+    (Math.imul(x | 0, 0x27c4be57) ^
+      Math.imul(y | 0, 0x165667b1) ^
+      Math.imul(salt | 0, 0x9e3779b9) ^
+      (seed >>> 0)) >>>
+    0;
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x45d9f3b) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -119,15 +164,24 @@ function smooth(t: number): number {
 }
 
 /** Value noise on the hex grid: bilinear over a lattice of hashed corners. */
-function valueNoise(x: number, y: number, freq: number, salt: number, seed: number): number {
+function valueNoise(
+  x: number,
+  y: number,
+  freq: number,
+  salt: number,
+  seed: number,
+): number {
   const fx = x / freq;
   const fy = y / freq;
   const x0 = Math.floor(fx);
   const y0 = Math.floor(fy);
   const tx = smooth(fx - x0);
   const ty = smooth(fy - y0);
-  const top = hash2(x0, y0, salt, seed) * (1 - tx) + hash2(x0 + 1, y0, salt, seed) * tx;
-  const bottom = hash2(x0, y0 + 1, salt, seed) * (1 - tx) + hash2(x0 + 1, y0 + 1, salt, seed) * tx;
+  const top =
+    hash2(x0, y0, salt, seed) * (1 - tx) + hash2(x0 + 1, y0, salt, seed) * tx;
+  const bottom =
+    hash2(x0, y0 + 1, salt, seed) * (1 - tx) +
+    hash2(x0 + 1, y0 + 1, salt, seed) * tx;
   return top * (1 - ty) + bottom * ty;
 }
 
@@ -153,7 +207,8 @@ const SHAPE_OCTAVES: [number, number][] = [
 
 function shapeValue(x: number, y: number, seed: number): number {
   let v = 0;
-  for (const [weight, freq] of SHAPE_OCTAVES) v += weight * valueNoise(x, y, freq, freq * 7 + (seed % 97), seed);
+  for (const [weight, freq] of SHAPE_OCTAVES)
+    v += weight * valueNoise(x, y, freq, freq * 7 + (seed % 97), seed);
   return v;
 }
 
@@ -223,18 +278,25 @@ function keepComponent(land: Map<number, Cell>, from: Cell): Map<number, Cell> {
  *      cell is not glued to the main mass, so they read as separate rocks;
  *   3. whatever is missing to reach `cells` is topped up next to existing land.
  */
-export function shapeNoise(seed: number, cells: number, share: number, fatPenalty = 0.01): Map<number, Cell> {
+export function shapeNoise(
+  seed: number,
+  cells: number,
+  share: number,
+  fatPenalty = 0.01,
+): Map<number, Cell> {
   const side = Math.ceil(Math.sqrt(cells / share)); // window that holds `share` land
   const half = Math.ceil(side / 2);
   const scored: [number, number, number][] = [];
   for (let y = -half; y <= half; y++) {
-    for (let x = -half; x <= half; x++) scored.push([shapeValue(x, y, seed), x, y]);
+    for (let x = -half; x <= half; x++)
+      scored.push([shapeValue(x, y, seed), x, y]);
   }
   scored.sort((a, b) => b[0] - a[0]);
 
   const land = new Map<number, Cell>();
   const add = (x: number, y: number) => land.set(cellId(x, y), { x, y });
-  const touchesLand = (x: number, y: number) => neighboursOf(x, y).some(([nx, ny]) => land.has(cellId(nx, ny)));
+  const touchesLand = (x: number, y: number) =>
+    neighboursOf(x, y).some(([nx, ny]) => land.has(cellId(nx, ny)));
 
   // 1. main mass: best-first flood from the best cell. Every step takes the highest
   //    field cell that touches the mass, minus a penalty for how surrounded it is -
@@ -246,13 +308,15 @@ export function shapeNoise(seed: number, cells: number, share: number, fatPenalt
   for (const [v, x, y] of scored) fieldValue.set(cellId(x, y), v);
   const mainCells = Math.max(8, Math.round(cells * 0.75));
   const frontier = new Map<number, Cell>();
-  for (const [nx, ny] of neighboursOf(bestX, bestY)) frontier.set(cellId(nx, ny), { x: nx, y: ny });
+  for (const [nx, ny] of neighboursOf(bestX, bestY))
+    frontier.set(cellId(nx, ny), { x: nx, y: ny });
   while (land.size < mainCells && frontier.size > 0) {
     let bestId = -1;
     let bestScore = -Infinity;
     for (const [id, cell] of frontier) {
       let landNeighbours = 0;
-      for (const [nx, ny] of neighboursOf(cell.x, cell.y)) if (land.has(cellId(nx, ny))) landNeighbours++;
+      for (const [nx, ny] of neighboursOf(cell.x, cell.y))
+        if (land.has(cellId(nx, ny))) landNeighbours++;
       const score = (fieldValue.get(id) ?? 0) - fatPenalty * landNeighbours;
       if (score > bestScore) {
         bestScore = score;
@@ -274,7 +338,8 @@ export function shapeNoise(seed: number, cells: number, share: number, fatPenalt
     if (land.size >= cells) break;
     const id = cellId(x, y);
     if (land.has(id)) continue;
-    if (neighboursOf(x, y).some(([nx, ny]) => mainIds.has(cellId(nx, ny)))) continue;
+    if (neighboursOf(x, y).some(([nx, ny]) => mainIds.has(cellId(nx, ny))))
+      continue;
     add(x, y);
   }
 
@@ -294,7 +359,13 @@ export function shapeNoise(seed: number, cells: number, share: number, fatPenalt
 }
 
 /** Algorithm 2: grow one cell at a time, always taking the best candidate. */
-export function shapeGrow(seed: number, target: number, chance = 0.3, noiseW = 0.8, wNeigh = -0.006): Map<number, Cell> {
+export function shapeGrow(
+  seed: number,
+  target: number,
+  chance = 0.3,
+  noiseW = 0.8,
+  wNeigh = -0.006,
+): Map<number, Cell> {
   const rand = prng(seed);
   const driftAngle = rand() * Math.PI * 2;
   const driftX = Math.cos(driftAngle);
@@ -303,7 +374,8 @@ export function shapeGrow(seed: number, target: number, chance = 0.3, noiseW = 0
   const land = new Map<number, Cell>();
   land.set(cellId(0, 0), { x: 0, y: 0 });
   const candidates = new Map<number, Cell>();
-  for (const [nx, ny] of neighboursOf(0, 0)) candidates.set(cellId(nx, ny), { x: nx, y: ny });
+  for (const [nx, ny] of neighboursOf(0, 0))
+    candidates.set(cellId(nx, ny), { x: nx, y: ny });
 
   while (land.size < target) {
     let bestId = -1;
@@ -312,7 +384,8 @@ export function shapeGrow(seed: number, target: number, chance = 0.3, noiseW = 0
       const span = Math.max(1, hexDist(cell.x, cell.y, 0, 0));
       const along = (cell.x * driftX + cell.y * driftY) / span; // elongates the island along one axis
       let landNeighbours = 0;
-      for (const [nx, ny] of neighboursOf(cell.x, cell.y)) if (land.has(cellId(nx, ny))) landNeighbours++;
+      for (const [nx, ny] of neighboursOf(cell.x, cell.y))
+        if (land.has(cellId(nx, ny))) landNeighbours++;
       const score =
         rand() * chance + // pure chance: the outline is never a disc
         noiseW * shapeValue(cell.x, cell.y, seed) + // arms along the shape field
@@ -342,7 +415,9 @@ function inlandDepths(land: Map<number, Cell>): Map<number, number> {
   const depth = new Map<number, number>();
   const queue: Cell[] = [];
   for (const cell of land.values()) {
-    if (neighboursOf(cell.x, cell.y).some(([nx, ny]) => !land.has(cellId(nx, ny)))) {
+    if (
+      neighboursOf(cell.x, cell.y).some(([nx, ny]) => !land.has(cellId(nx, ny)))
+    ) {
       const id = cellId(cell.x, cell.y);
       depth.set(id, 0);
       queue.push(cell);
@@ -362,7 +437,12 @@ function inlandDepths(land: Map<number, Cell>): Map<number, number> {
   return depth;
 }
 
-function terrainFor(alt: number, wet: number, volcanoPeak: boolean, volcanoRing: boolean): Terrain {
+function terrainFor(
+  alt: number,
+  wet: number,
+  volcanoPeak: boolean,
+  volcanoRing: boolean,
+): Terrain {
   if (volcanoPeak) return 'volcanoActive';
   if (volcanoRing) return 'volcano';
   if (alt >= 0.78) return 'mountain';
@@ -376,8 +456,10 @@ function terrainFor(alt: number, wet: number, volcanoPeak: boolean, volcanoRing:
 
 function nameFrom(seed: number, taken: Set<string>): string {
   for (let attempt = 0; attempt < 64; attempt++) {
-    const i = Math.floor(hash2(attempt, 5, 101, seed) * FIRST.length) % FIRST.length;
-    const j = Math.floor(hash2(attempt, 9, 137, seed) * SECOND.length) % SECOND.length;
+    const i =
+      Math.floor(hash2(attempt, 5, 101, seed) * FIRST.length) % FIRST.length;
+    const j =
+      Math.floor(hash2(attempt, 9, 137, seed) * SECOND.length) % SECOND.length;
     const name = `${FIRST[i]}${SECOND[j]}`;
     if (!taken.has(name)) {
       taken.add(name);
@@ -392,7 +474,9 @@ function nameFrom(seed: number, taken: Set<string>): string {
 /* ---------------------------------------------------------------- output --- */
 
 /** The flags that produced this file, so a fixture can be regenerated exactly. */
-function commandFor(p: Required<Omit<IslandOptions, 'algo'>> & { algo: IslandAlgo }): string {
+function commandFor(
+  p: Required<Omit<IslandOptions, 'algo'>> & { algo: IslandAlgo },
+): string {
   const flags = [
     `--algo ${p.algo}`,
     `--seed ${p.seed}`,
@@ -418,11 +502,11 @@ function toCr(island: Omit<GeneratedIsland, 'cr'>, params: string): string {
   for (const r of island.regions) {
     lines.push(`REGION ${r.x} ${r.y}`);
     if (r.id !== undefined) lines.push(`${r.id};id`);
-    lines.push(`"${TERRAIN_LABELS[r.terrain]}"` + ';Terrain');
+    lines.push(`"${TERRAIN_LABELS[r.terrain]}";Terrain`);
     if (r.name !== undefined) lines.push(`"${r.name}";Name`);
     if (r.island !== undefined) lines.push(`"${r.island}";Insel`);
   }
-  return lines.join('\n') + '\n';
+  return `${lines.join('\n')}\n`;
 }
 
 /* ---------------------------------------------------------------- public --- */
@@ -436,8 +520,10 @@ export function makeIsland(options: IslandOptions): GeneratedIsland {
   const turn = options.turn ?? 1500;
   const volcano = options.volcano ?? false;
 
-  const land = algo === 'grow' ? shapeGrow(seed, cells) : shapeNoise(seed, cells, share);
-  if (land.size === 0) throw new Error(`seed ${seed} produced no land, try another one`);
+  const land =
+    algo === 'grow' ? shapeGrow(seed, cells) : shapeNoise(seed, cells, share);
+  if (land.size === 0)
+    throw new Error(`seed ${seed} produced no land, try another one`);
 
   const depth = inlandDepths(land);
   let maxDepth = 1;
@@ -473,12 +559,16 @@ export function makeIsland(options: IslandOptions): GeneratedIsland {
       withVolcano &&
       !isPeak &&
       alt >= 0.6 &&
-      neighboursOf(cell.x, cell.y).some(([nx, ny]) => cellId(nx, ny) === peakId);
+      neighboursOf(cell.x, cell.y).some(
+        ([nx, ny]) => cellId(nx, ny) === peakId,
+      );
     landRegions.push({
       x: cell.x,
       y: cell.y,
       terrain: terrainFor(alt, wet, isPeak, isRing),
-      id: String(1000000 + Math.floor(hash2(cell.x, cell.y, 3, seed) * 8999999)),
+      id: String(
+        1000000 + Math.floor(hash2(cell.x, cell.y, 3, seed) * 8999999),
+      ),
     });
   }
 
@@ -519,14 +609,27 @@ export function makeIsland(options: IslandOptions): GeneratedIsland {
   const y1 = cyMax + seaRings * ROW_STEP_Y;
 
   const regions: GeneratedRegion[] = [];
-  for (let y = Math.floor((HEX_H / 2 - y0) / ROW_STEP_Y); y >= Math.ceil((HEX_H / 2 - y1) / ROW_STEP_Y); y--) {
+  for (
+    let y = Math.floor((HEX_H / 2 - y0) / ROW_STEP_Y);
+    y >= Math.ceil((HEX_H / 2 - y1) / ROW_STEP_Y);
+    y--
+  ) {
     const first = Math.ceil((x0 - ROW_OFFSET_X * y - HEX_W / 2) / CELL_W);
     const last = Math.floor((x1 - ROW_OFFSET_X * y - HEX_W / 2) / CELL_W);
-    for (let x = first; x <= last; x++) regions.push(byCell.get(cellId(x, y)) ?? { x, y, terrain: 'ocean' });
+    for (let x = first; x <= last; x++)
+      regions.push(byCell.get(cellId(x, y)) ?? { x, y, terrain: 'ocean' });
   }
 
   const meta = { name, turn, algo, seed, land: land.size, regions };
-  const params = commandFor({ algo, seed, cells, seaRings, share, turn, volcano });
+  const params = commandFor({
+    algo,
+    seed,
+    cells,
+    seaRings,
+    share,
+    turn,
+    volcano,
+  });
   return { ...meta, cr: toCr(meta, params) };
 }
 
@@ -566,18 +669,41 @@ export function parseArgs(argv: string[]): CliOptions {
     const value = argv[i + 1];
     switch (flag) {
       case '--algo':
-        if (value !== 'noise' && value !== 'grow') throw new Error('--algo is noise or grow');
+        if (value !== 'noise' && value !== 'grow')
+          throw new Error('--algo is noise or grow');
         opts.algo = value;
         i++;
         break;
-      case '--seed': opts.seed = number(flag, value); i++; break;
-      case '--cells': opts.cells = number(flag, value); i++; break;
-      case '--sea': opts.seaRings = number(flag, value); i++; break;
-      case '--share': opts.share = number(flag, value); i++; break;
-      case '--turn': opts.turn = number(flag, value); i++; break;
-      case '--volcano': opts.volcano = true; break;
-      case '--out': opts.out = value; i++; break;
-      case '--print': opts.print = true; break;
+      case '--seed':
+        opts.seed = number(flag, value);
+        i++;
+        break;
+      case '--cells':
+        opts.cells = number(flag, value);
+        i++;
+        break;
+      case '--sea':
+        opts.seaRings = number(flag, value);
+        i++;
+        break;
+      case '--share':
+        opts.share = number(flag, value);
+        i++;
+        break;
+      case '--turn':
+        opts.turn = number(flag, value);
+        i++;
+        break;
+      case '--volcano':
+        opts.volcano = true;
+        break;
+      case '--out':
+        opts.out = value;
+        i++;
+        break;
+      case '--print':
+        opts.print = true;
+        break;
       default:
         throw new Error(
           `unknown flag ${flag} (try --algo, --seed, --cells, --sea, --share, --turn, --volcano, --out, --print)`,
@@ -590,18 +716,26 @@ export function parseArgs(argv: string[]): CliOptions {
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
   const island = makeIsland(opts);
-  const out = opts.out ?? `test/fixtures/synthetic/${island.name.toLowerCase()}-${opts.algo}-${opts.seed}.cr`;
+  const out =
+    opts.out ??
+    `test/fixtures/synthetic/${island.name.toLowerCase()}-${opts.algo}-${opts.seed}.cr`;
   if (opts.print) process.stdout.write(island.cr);
   else {
     mkdirSync(out.replace(/[^/]+$/, ''), { recursive: true });
     writeFileSync(out, island.cr, 'utf-8');
     const terrains = new Map<Terrain, number>();
-    for (const r of island.regions) terrains.set(r.terrain, (terrains.get(r.terrain) ?? 0) + 1);
-    const legend = [...terrains.entries()].map(([t, n]) => `${TERRAIN_LABELS[t]} ${n}`).join(', ');
-    console.log(`${out}\n${island.name}: ${island.land} Landhexe, ${island.regions.length} Regionen, Runde ${island.turn}`);
+    for (const r of island.regions)
+      terrains.set(r.terrain, (terrains.get(r.terrain) ?? 0) + 1);
+    const legend = [...terrains.entries()]
+      .map(([t, n]) => `${TERRAIN_LABELS[t]} ${n}`)
+      .join(', ');
+    console.log(
+      `${out}\n${island.name}: ${island.land} Landhexe, ${island.regions.length} Regionen, Runde ${island.turn}`,
+    );
     console.log(legend);
   }
 }
 
 const entry = process.argv[1];
-if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) main();
+if (entry !== undefined && import.meta.url === pathToFileURL(entry).href)
+  main();

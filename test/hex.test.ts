@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   boundsOf,
+  CELL_W,
   cellCenter,
   cellToPixel,
-  CELL_W,
   HEX_TILE_VERTICES,
   HEX_VERTICES,
   NEIGHBOUR_EDGES,
@@ -24,7 +24,10 @@ describe('hex geometry', () => {
     for (let x = -40; x <= 40; x++) {
       for (let y = -40; y <= 40; y++) {
         const { px, py } = cellCenter(x, y);
-        expect(pixelToCell(px, py), `(${x},${y}) at ${px},${py}`).toEqual({ x, y });
+        expect(pixelToCell(px, py), `(${x},${y}) at ${px},${py}`).toEqual({
+          x,
+          y,
+        });
       }
     }
   });
@@ -41,7 +44,10 @@ describe('hex geometry', () => {
       for (let y = -12; y <= 12; y++) {
         for (const [dx, dy] of offsets) {
           const { px, py } = cellToPixel(x, y);
-          expect(pixelToCell(px + dx, py + dy), `cell (${x},${y}) offset ${dx},${dy}`).toEqual({ x, y });
+          expect(
+            pixelToCell(px + dx, py + dy),
+            `cell (${x},${y}) offset ${dx},${dy}`,
+          ).toEqual({ x, y });
         }
       }
     }
@@ -74,15 +80,18 @@ describe('hex geometry', () => {
       const [bx, by] = HEX_VERTICES[b]!;
       const there = cellCenter(nx, ny);
       // the shared edge crosses exactly halfway between the two hex centres
-      expect([(ax + bx) / 2, (ay + by) / 2], `neighbour ${k} (${nx},${ny})`).toEqual([
-        (here.px + there.px) / 2,
-        (here.py + there.py) / 2,
-      ]);
+      expect(
+        [(ax + bx) / 2, (ay + by) / 2],
+        `neighbour ${k} (${nx},${ny})`,
+      ).toEqual([(here.px + there.px) / 2, (here.py + there.py) / 2]);
     }
   });
 
   it('tiling hexagons share edge endpoints with all six neighbours', () => {
-    const box = (x: number, y: number): [number, number] => [x * CELL_W + y * (CELL_W / 2), -y * ROW_STEP_Y];
+    const box = (x: number, y: number): [number, number] => [
+      x * CELL_W + y * (CELL_W / 2),
+      -y * ROW_STEP_Y,
+    ];
     for (let k = 0; k < NEIGHBOURS.length; k++) {
       const [nx, ny] = NEIGHBOURS[k]!;
       const [a, b] = NEIGHBOUR_EDGES[k]!;
@@ -91,11 +100,23 @@ describe('hex geometry', () => {
       const [tx, ty] = box(nx, ny);
       const pa = [hx + HEX_TILE_VERTICES[a]![0], hy + HEX_TILE_VERTICES[a]![1]];
       const pb = [hx + HEX_TILE_VERTICES[b]![0], hy + HEX_TILE_VERTICES[b]![1]];
-      const qa = [tx + HEX_TILE_VERTICES[oa]![0], ty + HEX_TILE_VERTICES[oa]![1]];
-      const qb = [tx + HEX_TILE_VERTICES[ob]![0], ty + HEX_TILE_VERTICES[ob]![1]];
+      const qa = [
+        tx + HEX_TILE_VERTICES[oa]![0],
+        ty + HEX_TILE_VERTICES[oa]![1],
+      ];
+      const qb = [
+        tx + HEX_TILE_VERTICES[ob]![0],
+        ty + HEX_TILE_VERTICES[ob]![1],
+      ];
       // same edge from both sides, so flat fills leave neither gap nor overlap
-      expect(Math.hypot(pa[0]! - qb[0]!, pa[1]! - qb[1]!), `neighbour ${k} first endpoint`).toBeLessThan(1e-9);
-      expect(Math.hypot(pb[0]! - qa[0]!, pb[1]! - qa[1]!), `neighbour ${k} second endpoint`).toBeLessThan(1e-9);
+      expect(
+        Math.hypot(pa[0]! - qb[0]!, pa[1]! - qb[1]!),
+        `neighbour ${k} first endpoint`,
+      ).toBeLessThan(1e-9);
+      expect(
+        Math.hypot(pb[0]! - qa[0]!, pb[1]! - qa[1]!),
+        `neighbour ${k} second endpoint`,
+      ).toBeLessThan(1e-9);
     }
   });
 

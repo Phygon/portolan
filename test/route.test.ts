@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isRouteInput, parseRoute, ROUTE_DIRS, unknownTokens } from '../src/route/route.ts';
+import {
+  isRouteInput,
+  parseRoute,
+  ROUTE_DIRS,
+  unknownTokens,
+} from '../src/route/route.ts';
 
 const START = { x: 10, y: 20 };
 
@@ -50,15 +55,25 @@ describe('route grammar (csmapfx sendRouteCmds)', () => {
   });
 
   it('PAUSE greys the following arrows without moving, any prefix counts', () => {
-    expect(parseRoute('NACH O P O SW', START)).toEqual(parseRoute('NACH O PAUSE O SW', START));
+    expect(parseRoute('NACH O P O SW', START)).toEqual(
+      parseRoute('NACH O PAUSE O SW', START),
+    );
     expect(parseRoute('NACH O PAU O', START)!.steps[1]!.paused).toBe(true);
     const route = parseRoute('NACH O PAUSE O SW', START);
-    expect(path(route!)).toEqual(['10,20->11,20', '11,20->12,20(grey)', '12,20->12,19(grey)']);
+    expect(path(route!)).toEqual([
+      '10,20->11,20',
+      '11,20->12,20(grey)',
+      '12,20->12,19(grey)',
+    ]);
   });
 
   it('an embedded NACH/ROUTE restarts and un-greys', () => {
     const route = parseRoute('NACH O PAUSE O NACH O', START);
-    expect(path(route!)).toEqual(['10,20->11,20', '11,20->12,20(grey)', '10,20->11,20']);
+    expect(path(route!)).toEqual([
+      '10,20->11,20',
+      '11,20->12,20(grey)',
+      '10,20->11,20',
+    ]);
     expect(route!.end).toEqual({ x: 11, y: 20 });
   });
 
@@ -69,9 +84,15 @@ describe('route grammar (csmapfx sendRouteCmds)', () => {
   });
 
   it('reports the unknown token that ended the route', () => {
-    expect(parseRoute('NACH O O XQ NO', START)!.stoppedAt).toEqual({ token: 'XQ', index: 3 });
+    expect(parseRoute('NACH O O XQ NO', START)!.stoppedAt).toEqual({
+      token: 'XQ',
+      index: 3,
+    });
     // the token is reported as typed — no uppercasing
-    expect(parseRoute('NACH o o xq', START)!.stoppedAt).toEqual({ token: 'xq', index: 3 });
+    expect(parseRoute('NACH o o xq', START)!.stoppedAt).toEqual({
+      token: 'xq',
+      index: 3,
+    });
   });
 
   it('unknownTokens lists every typo in the line, in order', () => {
@@ -114,7 +135,9 @@ describe('English direction aliases (portolan addition)', () => {
   });
 
   it('move exactly like their German tokens NO/O/SO', () => {
-    expect(path(parseRoute('NACH NE E SE', START)!)).toEqual(path(parseRoute('NACH NO O SO', START)!));
+    expect(path(parseRoute('NACH NE E SE', START)!)).toEqual(
+      path(parseRoute('NACH NO O SO', START)!),
+    );
   });
 
   it('match case-insensitively and mix with German tokens', () => {

@@ -32,12 +32,16 @@ function sanitizeName(name: string): string {
   return name.replace(/["\r\n]/g, '').trim();
 }
 
-export function patchInselNames(text: string, patches: readonly InselPatch[]): PatchedReport {
+export function patchInselNames(
+  text: string,
+  patches: readonly InselPatch[],
+): PatchedReport {
   const wanted = new Map<string, { name: string; patch: number }>();
   patches.forEach((patch, index) => {
     const name = sanitizeName(patch.name);
     if (!name) return;
-    for (const cell of patch.cells) wanted.set(`${cell.x},${cell.y},${patch.plane}`, { name, patch: index });
+    for (const cell of patch.cells)
+      wanted.set(`${cell.x},${cell.y},${patch.plane}`, { name, patch: index });
   });
 
   if (wanted.size === 0) return { text, written: 0, skipped: patches.length };
@@ -48,7 +52,7 @@ export function patchInselNames(text: string, patches: readonly InselPatch[]): P
 
   for (let i = 0; i < lines.length; i++) {
     const header = parseHeader(stripCarriage(lines[i]!));
-    if (!header || header.type !== 'REGION') continue;
+    if (header?.type !== 'REGION') continue;
 
     const match = wanted.get(`${header.x},${header.y},${header.plane}`);
     if (!match) continue;
@@ -81,7 +85,11 @@ export function patchInselNames(text: string, patches: readonly InselPatch[]): P
     i = insertAt; // continue after the line just written
   }
 
-  return { text: lines.join('\n'), written, skipped: patches.length - hit.size };
+  return {
+    text: lines.join('\n'),
+    written,
+    skipped: patches.length - hit.size,
+  };
 }
 
 function stripCarriage(line: string): string {

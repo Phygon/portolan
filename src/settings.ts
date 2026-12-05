@@ -66,7 +66,10 @@ export function readView(store: FlagStore | undefined): ViewSettings {
   }
 }
 
-export function writeView(settings: ViewSettings, store: FlagStore | undefined): void {
+export function writeView(
+  settings: ViewSettings,
+  store: FlagStore | undefined,
+): void {
   try {
     store?.setItem(KEY, JSON.stringify(settings));
   } catch {
@@ -155,7 +158,10 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
   }
 }
 
-export function writeSession(session: MapSession, store: FlagStore | undefined): void {
+export function writeSession(
+  session: MapSession,
+  store: FlagStore | undefined,
+): void {
   try {
     store?.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
@@ -190,7 +196,10 @@ export function readReport(store: FlagStore | undefined): StoredReport | null {
 }
 
 /** Keep the opened report, unless it is too big for storage to hold. */
-export function writeReport(stored: StoredReport, store: FlagStore | undefined): ReportSave {
+export function writeReport(
+  stored: StoredReport,
+  store: FlagStore | undefined,
+): ReportSave {
   if (stored.data.length > MAX_REPORT_CHARS) return 'too-large';
   try {
     store?.setItem(REPORT_KEY, JSON.stringify(stored));
@@ -250,7 +259,10 @@ function readStoredNames(store: FlagStore | undefined): StoredNames | null {
       typeof parsed.names !== 'object'
     )
       return null;
-    return { report: parsed.report, names: parsed.names as Record<string, string> };
+    return {
+      report: parsed.report,
+      names: parsed.names as Record<string, string>,
+    };
   } catch {
     return null;
   }
@@ -271,7 +283,9 @@ export function readIslandNames(
     return new Map();
   }
   return new Map(
-    Object.entries(stored.names).filter(([, name]) => typeof name === 'string' && name.trim() !== ''),
+    Object.entries(stored.names).filter(
+      ([, name]) => typeof name === 'string' && name.trim() !== '',
+    ),
   );
 }
 
@@ -287,7 +301,8 @@ export function saveIslandName(
   store: FlagStore | undefined,
 ): void {
   const kept = readStoredNames(store);
-  const names: Record<string, string> = kept && kept.report === report ? { ...kept.names } : {};
+  const names: Record<string, string> =
+    kept && kept.report === report ? { ...kept.names } : {};
   if (name.trim()) names[key] = name.trim();
   else delete names[key];
   if (Object.keys(names).length === 0) {

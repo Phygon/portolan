@@ -120,7 +120,10 @@ export interface Region {
   id?: string;
 }
 
-export function terrainOf(raw: string | undefined): { terrain: Terrain; raw?: string } {
+export function terrainOf(raw: string | undefined): {
+  terrain: Terrain;
+  raw?: string;
+} {
   if (!raw) return { terrain: 'unknown' };
   const terrain = TERRAIN_NAMES[raw];
   if (terrain) return { terrain };

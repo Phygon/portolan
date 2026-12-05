@@ -1,32 +1,48 @@
 import {
-  buildImageExport,
-  buildReportExport,
-  exportFilename,
-  patchesForRenames,
-  planImage,
-  saveBlob,
-  type ImageScope,
-} from './export/export.ts';
-import { MapView } from './render/map-view.ts';
-import {
-  buildSearchIndex,
-  emptySearchIndex,
-  searchPlaces,
-  type Place,
-  type SearchHit,
-  type SearchIndex,
-} from './search/search.ts';
-import { parseRoute, unknownTokens } from './route/route.ts';
-import { evaluateExpression } from './route/expr.ts';
-import { TerrainSprites } from './render/sprites.ts';
-import { islandKey } from './render/islands.ts';
-import { TERRAIN_COLORS, TERRAIN_LABELS, type Region, type Terrain } from './model.ts';
+  Compass,
+  createIcons,
+  FolderOpen,
+  Fullscreen,
+  Save,
+  Trash2,
+} from 'lucide';
 import type { CrSummary } from './cr/parse.ts';
 import { canPack, packReport, unpackReport } from './cr/persist.ts';
 import {
+  buildImageExport,
+  buildReportExport,
+  exportFilename,
+  type ImageScope,
+  patchesForRenames,
+  planImage,
+  saveBlob,
+} from './export/export.ts';
+import {
+  type Region,
+  TERRAIN_COLORS,
+  TERRAIN_LABELS,
+  type Terrain,
+} from './model.ts';
+import { islandKey } from './render/islands.ts';
+import { MapView } from './render/map-view.ts';
+import { TerrainSprites } from './render/sprites.ts';
+import { evaluateExpression } from './route/expr.ts';
+import { parseRoute, unknownTokens } from './route/route.ts';
+import {
+  buildSearchIndex,
+  emptySearchIndex,
+  type Place,
+  type SearchHit,
+  type SearchIndex,
+  searchPlaces,
+} from './search/search.ts';
+import {
   clearIslandNames,
   clearReport,
+  type FlagStore,
   MAX_REPORT_BYTES,
+  type MapSession,
+  type ReportSave,
   readIslandNames,
   readReport,
   readSession,
@@ -36,10 +52,11 @@ import {
   writeReport,
   writeSession,
   writeView,
-  type FlagStore,
-  type MapSession,
-  type ReportSave,
 } from './settings.ts';
+
+// Die Icons im Markup sind <i data-lucide="…">-Platzhalter; createIcons tauscht
+// sie gegen SVGs und kopiert deren Attribute (class, width, height).
+createIcons({ icons: { Compass, FolderOpen, Fullscreen, Save, Trash2 } });
 
 type WorkerRequest = { buffer: ArrayBuffer; name: string };
 type WorkerResponse =
@@ -114,17 +131,22 @@ let storageNote = '';
 
 function getWorker(): Worker {
   if (!worker) {
-    worker = new Worker(new URL('./worker/parse-worker.ts', import.meta.url), { type: 'module' });
-    worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
-      const message = event.data;
-      if (!message.ok) {
-        loading.hidden = true;
-        if (!summary) drop.hidden = false; // empty viewer: hint again
-        statusEl.textContent = `Parsen fehlgeschlagen: ${message.error}`;
-        return;
-      }
-      show(message.summary, message.name, message.ms);
+    worker = new Worker(new URL('./worker/parse-worker.ts', import.meta.url), {
+      type: 'module',
     });
+    worker.addEventListener(
+      'message',
+      (event: MessageEvent<WorkerResponse>) => {
+        const message = event.data;
+        if (!message.ok) {
+          loading.hidden = true;
+          if (!summary) drop.hidden = false; // empty viewer: hint again
+          statusEl.textContent = `Parsen fehlgeschlagen: ${message.error}`;
+          return;
+        }
+        show(message.summary, message.name, message.ms);
+      },
+    );
   }
   return worker;
 }
@@ -135,7 +157,8 @@ const view = new MapView(canvas);
  * The header toggles are the map's look, so they survive a reload. Storage can be
  * missing (private mode) or throw; `settings.ts` falls back to the defaults then.
  */
-const store: FlagStore | undefined = typeof localStorage === 'undefined' ? undefined : localStorage;
+const store: FlagStore | undefined =
+  typeof localStorage === 'undefined' ? undefined : localStorage;
 const savedView = readView(store);
 tilesToggle.checked = savedView.tiles;
 islandsToggle.checked = savedView.islands;
@@ -167,7 +190,9 @@ function renderIslandEdit(region: Region | null): void {
     editing = undefined;
     islandInput.disabled = true;
     islandInput.value = '';
-    islandInput.placeholder = region ? 'keine Insel: hier ist Meer oder Feuerwand' : 'keine Region gewählt';
+    islandInput.placeholder = region
+      ? 'keine Insel: hier ist Meer oder Feuerwand'
+      : 'keine Region gewählt';
     islandSave.disabled = true;
     islandHint.textContent = '';
     updateExport(); // the "gewählte Insel" export only exists while an island is selected
@@ -222,8 +247,7 @@ view.onHover = (region, cell) => {
         ? ` · unbenannte Insel (${island.cells.length} Hex)`
         : '';
     statusEl.textContent = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
-  }
-  else if (summary)
+  } else if (summary)
     statusEl.textContent = `${summary.regions.length} Regionen · Zeiger (${cell.x},${cell.y})`;
   else statusEl.textContent = 'keine Karte geladen';
 };
@@ -298,13 +322,17 @@ function setRouteLab(text: string, warn = false): void {
  *  unknown route token in a red pill. The layer is transparent text, so
  *  the input's own glyphs stay the visible ones; only scroll position and
  *  the token's character range have to line up. */
-function renderRouteHighlight(text: string, bad: readonly { index: number }[]): void {
+function renderRouteHighlight(
+  text: string,
+  bad: readonly { index: number }[],
+): void {
   routeHl.textContent = '';
   if (bad.length === 0) return;
   // parseRoute numbers tokens over the trimmed split — the same order and
   // spans as every `\S+` run in the raw text
   const spans: { start: number; len: number }[] = [];
-  for (const m of text.matchAll(/\S+/g)) spans.push({ start: m.index, len: m[0].length });
+  for (const m of text.matchAll(/\S+/g))
+    spans.push({ start: m.index, len: m[0].length });
   let last = 0;
   for (const { index } of bad) {
     const s = spans[index];
@@ -354,7 +382,9 @@ let searchActive = -1;
 let pendingJump: Region | null = null;
 
 function rebuildSearchIndex(): void {
-  placeIndex = summary ? buildSearchIndex(summary.regions, view.islandMap.labels) : emptySearchIndex();
+  placeIndex = summary
+    ? buildSearchIndex(summary.regions, view.islandMap.labels)
+    : emptySearchIndex();
 }
 
 /** Island glyph leading a result row: a mountain. Regions instead lead with the
@@ -370,7 +400,8 @@ const ISLAND_GLYPH =
  */
 function applyTerrainSwatch(el: HTMLElement, terrain: Terrain): void {
   el.style.background = TERRAIN_COLORS[terrain];
-  const tile = sprites && tilesToggle.checked ? sprites.urlFor(terrain) : undefined;
+  const tile =
+    sprites && tilesToggle.checked ? sprites.urlFor(terrain) : undefined;
   if (tile) {
     el.style.backgroundImage = `url("${tile}")`;
     el.style.backgroundSize = 'contain';
@@ -432,7 +463,8 @@ function renderSearch(): void {
     if (place.kind === 'region') {
       const r = place.region;
       kind.textContent =
-        (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) + ` · (${r.x},${r.y})`;
+        (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) +
+        ` · (${r.x},${r.y})`;
     } else {
       kind.textContent = `Insel · ${place.cells} Hex`;
     }
@@ -458,7 +490,8 @@ function renderSearch(): void {
 
 function markSearchActive(): void {
   const rows = searchResults.children;
-  for (let i = 0; i < rows.length; i++) rows[i]?.classList.toggle('active', i === searchActive);
+  for (let i = 0; i < rows.length; i++)
+    rows[i]?.classList.toggle('active', i === searchActive);
   rows[searchActive]?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -493,7 +526,8 @@ searchInput.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (!searchHits.length) return;
     const step = event.key === 'ArrowDown' ? 1 : -1;
-    searchActive = (searchActive + step + searchHits.length) % searchHits.length;
+    searchActive =
+      (searchActive + step + searchHits.length) % searchHits.length;
     markSearchActive();
   } else if (event.key === 'Enter') {
     event.preventDefault();
@@ -510,7 +544,8 @@ searchInput.addEventListener('keydown', (event) => {
 // reach the app's own search. Skipped with no map loaded — the index would be
 // empty, so the browser find is left to do its thing.
 window.addEventListener('keydown', (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f')
+    return;
   if (summary === null) return;
   event.preventDefault();
   searchInput.focus();
@@ -521,7 +556,11 @@ window.addEventListener('keydown', (event) => {
 // for the search. Matched by physical key (event.code) so it works on layouts
 // where "/" needs a modifier; skipped with no map loaded — the box is hidden.
 window.addEventListener('keydown', (event) => {
-  if (!(event.ctrlKey || event.metaKey) || (event.code !== 'Slash' && event.key !== '/')) return;
+  if (
+    !(event.ctrlKey || event.metaKey) ||
+    (event.code !== 'Slash' && event.key !== '/')
+  )
+    return;
   if (summary === null) return;
   event.preventDefault();
   routeInput.focus();
@@ -559,22 +598,31 @@ function afterPaint(text: string, work: () => void): void {
 
 function renderLegend(s: CrSummary): void {
   const counts = new Map<Terrain, number>();
-  for (const r of s.regions) counts.set(r.terrain, (counts.get(r.terrain) ?? 0) + 1);
+  for (const r of s.regions)
+    counts.set(r.terrain, (counts.get(r.terrain) ?? 0) + 1);
 
   legend.innerHTML = '';
-  for (const [terrain, count] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+  for (const [terrain, count] of [...counts.entries()].sort(
+    (a, b) => b[1] - a[1],
+  )) {
     // a little table: swatch | name | count, the count right-aligned so the
     // numbers form a column instead of trailing each name
     const li = document.createElement('li');
-    li.className = 'grid grid-cols-[12px_1fr_max-content] items-center gap-x-1.5';
+    li.className =
+      'grid grid-cols-[12px_1fr_max-content] items-center gap-x-1.5';
     const sw = terrainSwatch();
     applyTerrainSwatch(sw.fill, terrain);
     sw.root.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
     label.textContent = TERRAIN_LABELS[terrain];
     if (terrain === 'unknown') {
-      const raws = [...new Set(s.regions.map((r) => r.terrainRaw).filter((v): v is string => !!v))].slice(0, 4);
-      if (raws.length) label.append(document.createTextNode(` (${raws.join(', ')})`));
+      const raws = [
+        ...new Set(
+          s.regions.map((r) => r.terrainRaw).filter((v): v is string => !!v),
+        ),
+      ].slice(0, 4);
+      if (raws.length)
+        label.append(document.createTextNode(` (${raws.join(', ')})`));
     }
     const num = document.createElement('span');
     num.className = 'text-right tabular-nums text-muted';
@@ -590,7 +638,8 @@ function renderPlanes(s: CrSummary): void {
   for (const plane of s.planes) {
     const option = document.createElement('option');
     option.value = String(plane);
-    option.textContent = plane === 0 ? 'Ebene 0 (Oberfläche)' : `Ebene ${plane}`;
+    option.textContent =
+      plane === 0 ? 'Ebene 0 (Oberfläche)' : `Ebene ${plane}`;
     planeSelect.append(option);
   }
 }
@@ -605,9 +654,7 @@ function renderDetail(region: Region | null): void {
         ['Terrain', region.terrainRaw ?? TERRAIN_LABELS[region.terrain]],
         ['ID', region.id ?? '—'],
       ]
-    : [
-        ['—', 'Hex anklicken'],
-      ];
+    : [['—', 'Hex anklicken']];
 
   for (const [term, value] of rows) {
     const dt = document.createElement('dt');
@@ -622,7 +669,10 @@ function renderDetail(region: Region | null): void {
 
 function show(s: CrSummary, name: string, ms: number): void {
   // only a stored view of *this* report is restored; a freshly dropped file starts fitted
-  const restore = pendingRestore && pendingRestore.report === reportId(name, s.turn) ? pendingRestore : null;
+  const restore =
+    pendingRestore && pendingRestore.report === reportId(name, s.turn)
+      ? pendingRestore
+      : null;
   pendingRestore = null;
   summary = s;
   currentName = name;
@@ -635,7 +685,10 @@ function show(s: CrSummary, name: string, ms: number): void {
     renderLegend(s);
     renderPlanes(s);
     view.renames = renames;
-    const plane = restore && s.planes.includes(restore.plane) ? restore.plane : (s.planes[0] ?? 0);
+    const plane =
+      restore && s.planes.includes(restore.plane)
+        ? restore.plane
+        : (s.planes[0] ?? 0);
     view.setData(s.regions, plane);
     planeSelect.value = String(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
@@ -677,7 +730,8 @@ function updateExport(): void {
   const island = view.selectedLandmass;
   const option = exportScope.options.namedItem('island');
   if (option) option.disabled = !has || !island;
-  if (option?.disabled && exportScope.value === 'island') exportScope.value = 'plane';
+  if (option?.disabled && exportScope.value === 'island')
+    exportScope.value = 'plane';
 
   exportCrButton.title = renames.size
     ? `Karte als .cr speichern, mit ${renames.size} geänderten Inseln`
@@ -691,15 +745,21 @@ function updateExport(): void {
 }
 
 function scopeLabel(scope: ImageScope): string {
-  return scope === 'view' ? 'Ausschnitt' : scope === 'island' ? 'Insel' : 'ganze Karte';
+  return scope === 'view'
+    ? 'Ausschnitt'
+    : scope === 'island'
+      ? 'Insel'
+      : 'ganze Karte';
 }
 
-const megabytes = (bytes: number): string => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const megabytes = (bytes: number): string =>
+  `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** The report line the status bar shows once a plane is on screen. */
 function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
   let other = 0;
-  for (const [type, count] of Object.entries(s.blockCounts)) if (type !== 'REGION') other += count;
+  for (const [type, count] of Object.entries(s.blockCounts))
+    if (type !== 'REGION') other += count;
   return (
     `${currentName ?? 'Karte'} · Runde ${s.turn ?? '?'} · ${s.regions.length} Regionen · ${other} andere Blöcke · ` +
     `${s.charset}${ms === undefined ? '' : ` · ${Math.round(ms)} ms`}` +
@@ -727,14 +787,22 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
     let outcome: ReportSave;
     try {
       outcome = writeReport(
-        { report, name, turn: s.turn ?? null, savedAt: Date.now(), data: await packReport(bytes) },
+        {
+          report,
+          name,
+          turn: s.turn ?? null,
+          savedAt: Date.now(),
+          data: await packReport(bytes),
+        },
         store,
       );
     } catch {
       outcome = 'failed';
     }
-    if (outcome === 'too-large') note = ' · Karte nicht gemerkt: zu groß für den Speicher';
-    else if (outcome !== 'stored') note = ' · Karte nicht gemerkt: Speicher voll oder blockiert';
+    if (outcome === 'too-large')
+      note = ' · Karte nicht gemerkt: zu groß für den Speicher';
+    else if (outcome !== 'stored')
+      note = ' · Karte nicht gemerkt: Speicher voll oder blockiert';
   }
 
   if (note) {
@@ -749,7 +817,10 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
 /** Save where the map is looking: plane, zoom and pan. */
 function persistSession(): void {
   if (!report || !currentName) return;
-  writeSession({ report, name: currentName, ...view.viewport, route: routeInput.value }, store);
+  writeSession(
+    { report, name: currentName, ...view.viewport, route: routeInput.value },
+    store,
+  );
 }
 
 let sessionTimer: number | undefined;
@@ -784,8 +855,14 @@ async function restoreReport(): Promise<void> {
   pendingRestore = session;
   stage(`stelle ${stored.name} wieder her …`);
   currentBytes = bytes;
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  getWorker().postMessage({ buffer, name: stored.name } satisfies WorkerRequest, [buffer]);
+  const buffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  );
+  getWorker().postMessage(
+    { buffer, name: stored.name } satisfies WorkerRequest,
+    [buffer],
+  );
 }
 
 async function loadFile(file: File): Promise<void> {
@@ -798,7 +875,9 @@ async function loadFile(file: File): Promise<void> {
   currentName = file.name;
   storageNote = '';
   stage(`parsen ${file.name} (${size}) …`);
-  getWorker().postMessage({ buffer, name: file.name } satisfies WorkerRequest, [buffer]);
+  getWorker().postMessage({ buffer, name: file.name } satisfies WorkerRequest, [
+    buffer,
+  ]);
 }
 
 fileInput.addEventListener('change', () => {
@@ -882,7 +961,8 @@ islandInput.addEventListener('keydown', (event) => {
 });
 islandSave.addEventListener('click', commitIslandName);
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /**
  * Write the map back out as a report: the bytes it was read from, with the typed
@@ -904,9 +984,14 @@ exportCrButton.addEventListener('click', () => {
       const out = buildReportExport(bytes, patches, filename);
       saveBlob(out.blob, out.filename);
       const notes = [megabytes(out.blob.size), out.charset];
-      if (patches.length) notes.push(`${out.written} Regionen mit neuem Inselnamen`);
-      if (out.skipped) notes.push(`${out.skipped} Umbenennungen ohne Region in diesem Bericht`);
-      if (out.replaced) notes.push(`${out.replaced} Zeichen passen nicht in ${out.charset}`);
+      if (patches.length)
+        notes.push(`${out.written} Regionen mit neuem Inselnamen`);
+      if (out.skipped)
+        notes.push(
+          `${out.skipped} Umbenennungen ohne Region in diesem Bericht`,
+        );
+      if (out.replaced)
+        notes.push(`${out.replaced} Zeichen passen nicht in ${out.charset}`);
       statusEl.textContent = `.cr gespeichert: ${out.filename} · ${notes.join(' · ')}`;
     } catch (error) {
       statusEl.textContent = `.cr fehlgeschlagen: ${errorText(error)}`;
@@ -927,7 +1012,11 @@ exportPngButton.addEventListener('click', () => {
     scope === 'island'
       ? exportFilename(currentName ?? 'karte', 'insel', 'png', island?.name)
       : scope === 'plane'
-        ? exportFilename(currentName ?? 'karte', `ebene-${view.currentPlane}`, 'png')
+        ? exportFilename(
+            currentName ?? 'karte',
+            `ebene-${view.currentPlane}`,
+            'png',
+          )
         : exportFilename(currentName ?? 'karte', 'ansicht', 'png');
 
   exporting = true;
@@ -943,11 +1032,11 @@ exportPngButton.addEventListener('click', () => {
           islandNames: islandsToggle.checked,
         });
         if (!out) {
-          statusEl.textContent = 'PNG fehlt: dieses Browser-Canvas erzeugt keine Datei';
+          statusEl.textContent =
+            'PNG fehlt: dieses Browser-Canvas erzeugt keine Datei';
         } else {
           saveBlob(out.blob, out.filename);
-          statusEl.textContent =
-            `PNG gespeichert: ${out.filename} · ${out.width} × ${out.height} px · ${megabytes(out.blob.size)}`;
+          statusEl.textContent = `PNG gespeichert: ${out.filename} · ${out.width} × ${out.height} px · ${megabytes(out.blob.size)}`;
         }
       } catch (error) {
         statusEl.textContent = `PNG fehlgeschlagen: ${errorText(error)}`;
@@ -999,7 +1088,12 @@ void TerrainSprites.load()
     view.draw();
   });
 
-const resize = (): void => view.resize(wrap.clientWidth, wrap.clientHeight, window.devicePixelRatio || 1);
+const resize = (): void =>
+  view.resize(
+    wrap.clientWidth,
+    wrap.clientHeight,
+    window.devicePixelRatio || 1,
+  );
 new ResizeObserver(resize).observe(wrap);
 resize();
 

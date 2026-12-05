@@ -12,6 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check .",
     "test:real": "vitest run --reporter=verbose test/cr.test.ts",
     "inspect": "node scripts/inspect.ts",
     "render": "node scripts/render-window.ts",
@@ -21,6 +25,8 @@
     "ghost": "node scripts/build-ghost-map.ts"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/strictest": "^2.0.9",
     "@types/node": "^26.6.11",
@@ -28,5 +34,8 @@
     "typescript": "^5.9.3",
     "vite": "^7.1.7",
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "lucide": "^1.88.0"
   }
 }

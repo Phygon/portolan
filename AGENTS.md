@@ -3,7 +3,9 @@
 ## What this project is
 
 Browser-only Eressea map viewer. Stack (decided 2026-12-03): **Vite +
-TypeScript + Canvas 2D, no UI framework**, Vitest for tests. No backend — the CR
+TypeScript + Canvas 2D, no UI framework**, Vitest for tests, Tailwind v4 for
+styles (new styles go into Tailwind utilities), Biome for lint/format,
+Playwright for the e2e smoke test, Lucide for UI icons. No backend — the CR
 never leaves the browser.
 
 ## Hard constraints
@@ -30,4 +32,8 @@ Toolkit). Its `datafile.cpp` (`datakey::parse`, `datablock::parse`,
 
 ## Commands
 
-`npm run dev` · `npm run test` · `npm run typecheck` · `npm run build`
+`npm run dev` · `npm run test` · `npm run test:e2e` · `npm run typecheck` · `npm run check` (Biome) · `npm run build`
+
+`npm run test:e2e` startet einen eigenen Vite auf Port 59173 (`--strictPort`) —
+damit ein laufender Dev-Server auf 5001 die Tests nie blockiert. Chromium muss
+einmal installiert sein: `npx playwright install chromium`.

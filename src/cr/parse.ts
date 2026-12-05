@@ -1,4 +1,4 @@
-import { terrainOf, type Region, type Terrain } from '../model.ts';
+import { type Region, type Terrain, terrainOf } from '../model.ts';
 
 /**
  * Minimal parser for the Eressea computer report (CR) grammar, ported from
@@ -60,7 +60,7 @@ export function parseTag(line: string): CrTag {
     else if (c === '"') semi = -1; // a quote after ';' means the ';' belongs to the value
   }
 
-  let key = semi >= 0 ? line.slice(semi + 1).trim() : '';
+  const key = semi >= 0 ? line.slice(semi + 1).trim() : '';
   let value = semi >= 0 ? line.slice(0, semi) : line;
 
   let numeric = true;
@@ -84,7 +84,13 @@ export function parseHeader(line: string): Omit<CrBlock, 'tags'> | null {
   const type = space < 0 ? body : body.slice(0, space);
   if (type.includes('"')) return null;
 
-  const fields = space < 0 ? [] : body.slice(space + 1).split(/\s+/).filter(Boolean);
+  const fields =
+    space < 0
+      ? []
+      : body
+          .slice(space + 1)
+          .split(/\s+/)
+          .filter(Boolean);
   const x = toInt(fields[0]);
   const y = toInt(fields[1]);
 
@@ -138,7 +144,12 @@ function regionOf(block: CrBlock): Region {
     }
   }
 
-  const region: Region = { x: block.x, y: block.y, plane: block.plane, terrain };
+  const region: Region = {
+    x: block.x,
+    y: block.y,
+    plane: block.plane,
+    terrain,
+  };
   if (terrainRaw !== undefined) region.terrainRaw = terrainRaw;
   if (name !== undefined && name !== '') region.name = name;
   if (island !== undefined && island !== '') region.island = island;
@@ -146,7 +157,10 @@ function regionOf(block: CrBlock): Region {
   return region;
 }
 
-export function parseCr(text: string, charset: 'utf-8' | 'iso-8859-15' = 'utf-8'): CrSummary {
+export function parseCr(
+  text: string,
+  charset: 'utf-8' | 'iso-8859-15' = 'utf-8',
+): CrSummary {
   const regions: Region[] = [];
   const blockCounts: Record<string, number> = {};
   const blockTypes = new Set<string>();

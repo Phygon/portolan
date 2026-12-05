@@ -12,21 +12,36 @@ if (!path) {
 
 const buffer = readFileSync(path);
 const decoded = decodeCr(
-  buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer,
+  buffer.buffer.slice(
+    buffer.byteOffset,
+    buffer.byteOffset + buffer.byteLength,
+  ) as ArrayBuffer,
 );
 const summary = parseCr(decoded.text, decoded.charset);
 
 const terrain = new Map<string, number>();
-for (const r of summary.regions) terrain.set(r.terrain, (terrain.get(r.terrain) ?? 0) + 1);
+for (const r of summary.regions)
+  terrain.set(r.terrain, (terrain.get(r.terrain) ?? 0) + 1);
 
 console.log(`${path}`);
 console.log(`  charset   ${summary.charset}`);
 console.log(`  game      ${summary.game ?? '?'}`);
 console.log(`  turn      ${summary.turn ?? '?'}`);
 console.log(`  planes    ${summary.planes.join(', ')}`);
-console.log(`  regions   ${summary.regions.length} (${summary.regionsWithoutTerrain} with an unmapped terrain)`);
-console.log(`  blocks    ${Object.entries(summary.blockCounts).map(([t, n]) => `${t} ${n}`).join(', ')}`);
-console.log(`  terrain   ${[...terrain.entries()].map(([t, n]) => `${t} ${n}`).join(', ')}`);
+console.log(
+  `  regions   ${summary.regions.length} (${summary.regionsWithoutTerrain} with an unmapped terrain)`,
+);
+console.log(
+  `  blocks    ${Object.entries(summary.blockCounts)
+    .map(([t, n]) => `${t} ${n}`)
+    .join(', ')}`,
+);
+console.log(
+  `  terrain   ${[...terrain.entries()].map(([t, n]) => `${t} ${n}`).join(', ')}`,
+);
 
 const sample = summary.regions.filter((r) => r.name).slice(0, 3);
-for (const r of sample) console.log(`  eg        (${r.x},${r.y}) p${r.plane} ${r.terrain} "${r.name}"`);
+for (const r of sample)
+  console.log(
+    `  eg        (${r.x},${r.y}) p${r.plane} ${r.terrain} "${r.name}"`,
+  );

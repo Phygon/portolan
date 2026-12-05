@@ -3,7 +3,10 @@ import { evaluateExpression } from '../src/route/expr.ts';
 
 const ok = (input: string): number => {
   const result = evaluateExpression(input);
-  if (!result.ok) throw new Error(`expected a value for ${JSON.stringify(input)}, got: ${result.error}`);
+  if (!result.ok)
+    throw new Error(
+      `expected a value for ${JSON.stringify(input)}, got: ${result.error}`,
+    );
   return result.value;
 };
 

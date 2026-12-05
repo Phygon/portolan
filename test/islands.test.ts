@@ -17,7 +17,11 @@ function regions(text: string) {
 function cr(rows: [number, number, string, string?][]): string {
   return rows
     .map(([x, y, terrain, island]) =>
-      [`REGION ${x} ${y}`, `"${terrain}";Terrain`, ...(island ? [`"${island}";Insel`] : [])].join('\n'),
+      [
+        `REGION ${x} ${y}`,
+        `"${terrain}";Terrain`,
+        ...(island ? [`"${island}";Insel`] : []),
+      ].join('\n'),
     )
     .join('\n');
 }
@@ -50,11 +54,11 @@ describe('island labels', () => {
         ]),
       ),
     );
-    expect([islands.nameAt(0, 0), islands.nameAt(1, 0), islands.nameAt(0, 1)]).toEqual([
-      'Ritus',
-      'Ritus',
-      'Ritus',
-    ]);
+    expect([
+      islands.nameAt(0, 0),
+      islands.nameAt(1, 0),
+      islands.nameAt(0, 1),
+    ]).toEqual(['Ritus', 'Ritus', 'Ritus']);
     expect(islands.nameAt(1, 1)).toBeUndefined();
   });
 
@@ -185,7 +189,11 @@ describe('landmasses (what hovering a region marks)', () => {
 
     const here = islands.islandAt(0, 0);
     expect(here).toBeDefined();
-    expect(here!.cells.map((r) => `${r.x},${r.y}`).sort()).toEqual(['0,0', '0,1', '1,0']);
+    expect(here!.cells.map((r) => `${r.x},${r.y}`).sort()).toEqual([
+      '0,0',
+      '0,1',
+      '1,0',
+    ]);
     expect(here!.name).toBeUndefined();
 
     const other = islands.islandAt(3, 0);
@@ -199,7 +207,8 @@ describe('landmasses (what hovering a region marks)', () => {
   it('groups a contiguous block into one landmass and splits at sea', () => {
     const rows: [number, number, string][] = [];
     for (let x = 0; x < 6; x++) {
-      for (let y = 0; y < 6; y++) rows.push([x, y, x === 3 ? 'Ozean' : 'Ebene']);
+      for (let y = 0; y < 6; y++)
+        rows.push([x, y, x === 3 ? 'Ozean' : 'Ebene']);
     }
     const islands = resolveIslands(regions(cr(rows)));
 
@@ -213,15 +222,28 @@ describe('landmasses (what hovering a region marks)', () => {
 
   it('outlines a landmass once around, not along every hex seam', () => {
     const one = resolveIslands(regions(cr([[0, 0, 'Ebene']])));
-    const same = (islands: ReturnType<typeof resolveIslands>, id: number) => (x: number, y: number) =>
-      islands.islandAt(x, y)?.id === id;
+    const same =
+      (islands: ReturnType<typeof resolveIslands>, id: number) =>
+      (x: number, y: number) =>
+        islands.islandAt(x, y)?.id === id;
 
-    expect(landmassEdges(one.landmasses[0]!.cells, same(one, 0))).toHaveLength(6);
+    expect(landmassEdges(one.landmasses[0]!.cells, same(one, 0))).toHaveLength(
+      6,
+    );
 
-    const two = resolveIslands(regions(cr([[0, 0, 'Ebene'], [1, 0, 'Ebene']])));
+    const two = resolveIslands(
+      regions(
+        cr([
+          [0, 0, 'Ebene'],
+          [1, 0, 'Ebene'],
+        ]),
+      ),
+    );
     expect(two.landmasses[0]!.cells).toHaveLength(2);
     // 12 hex edges minus the two halves of the seam they share
-    expect(landmassEdges(two.landmasses[0]!.cells, same(two, 0))).toHaveLength(10);
+    expect(landmassEdges(two.landmasses[0]!.cells, same(two, 0))).toHaveLength(
+      10,
+    );
   });
 
   it('keys cells so that neighbours never collide', () => {

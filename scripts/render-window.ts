@@ -5,10 +5,21 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { decodeCr } from '../src/cr/decode.ts';
 import { parseCr } from '../src/cr/parse.ts';
-import { TERRAIN_COLORS, TERRAIN_LABELS } from '../src/model.ts';
 import type { Region, Terrain } from '../src/model.ts';
-import { HEX_VERTICES, NEIGHBOUR_EDGES, NEIGHBOURS, boundsOf, cellCenter, cellToPixel } from '../src/render/hex.ts';
-import { islandLabels, landmassEdges, resolveIslands } from '../src/render/islands.ts';
+import { TERRAIN_COLORS, TERRAIN_LABELS } from '../src/model.ts';
+import {
+  boundsOf,
+  cellCenter,
+  cellToPixel,
+  HEX_VERTICES,
+  NEIGHBOUR_EDGES,
+  NEIGHBOURS,
+} from '../src/render/hex.ts';
+import {
+  islandLabels,
+  landmassEdges,
+  resolveIslands,
+} from '../src/render/islands.ts';
 
 interface Args {
   file: string;
@@ -46,7 +57,9 @@ function parseArgs(): Args {
     process.exit(1);
   }
   const island = nums(take('--island'), 2) as [number, number] | undefined;
-  const window = nums(take('--window'), 4) as [number, number, number, number] | undefined;
+  const window = nums(take('--window'), 4) as
+    | [number, number, number, number]
+    | undefined;
   const mark = nums(take('--mark'), 2) as [number, number] | undefined;
   if (!island && !window) {
     console.error('give --island x,y or --window x0,y0,x1,y1');
@@ -59,7 +72,9 @@ function parseArgs(): Args {
     rings: Number(take('--rings') ?? '3'),
     ...(window ? { window } : {}),
     ...(island ? { island } : {}),
-    ...(take('--overlay') !== undefined ? { overlay: Number(take('--overlay')) } : {}),
+    ...(take('--overlay') !== undefined
+      ? { overlay: Number(take('--overlay')) }
+      : {}),
     ...(mark ? { mark } : {}),
   };
 }
@@ -67,7 +82,10 @@ function parseArgs(): Args {
 const opts = parseArgs();
 const buffer = readFileSync(opts.file);
 const decoded = decodeCr(
-  buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer,
+  buffer.buffer.slice(
+    buffer.byteOffset,
+    buffer.byteOffset + buffer.byteLength,
+  ) as ArrayBuffer,
 );
 const report = parseCr(decoded.text, decoded.charset);
 
@@ -75,7 +93,8 @@ const byCell = new Map<string, Region>();
 for (const r of report.regions) {
   if (r.plane === opts.plane) byCell.set(`${r.x},${r.y}`, r);
 }
-const at = (x: number, y: number): Region | undefined => byCell.get(`${x},${y}`);
+const at = (x: number, y: number): Region | undefined =>
+  byCell.get(`${x},${y}`);
 
 /** Same land rule as the viewer and csmapfx: everything but Ozean, Mahlstrom, Feuerwand. */
 const islands = resolveIslands([...byCell.values()]);
@@ -94,12 +113,15 @@ let island: Set<string> | undefined;
 
 if (opts.window) {
   const [x0, y0, x1, y1] = opts.window;
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([x, y]);
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) cells.push([x, y]);
 } else {
   const [sx, sy] = opts.island!;
   const start = islandOf(sx, sy);
   if (!start) {
-    console.error(`(${sx},${sy}) is not land (${at(sx, sy)?.terrain ?? 'no region'})`);
+    console.error(
+      `(${sx},${sy}) is not land (${at(sx, sy)?.terrain ?? 'no region'})`,
+    );
     process.exit(1);
   }
   island = new Set(start.cells.map((r) => `${r.x},${r.y}`));
@@ -140,12 +162,18 @@ const shiftX = PAD - bounds.minX;
 const shiftY = PAD + HEADER - bounds.minY;
 
 const esc = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 const readable = (hex: string): string => {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
-  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.55 ? '#12161f' : '#f2f5fa';
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.55
+    ? '#12161f'
+    : '#f2f5fa';
 };
 
 // Labels turn into mush once a window carries thousands of hexes; --labels forces them.
@@ -162,7 +190,9 @@ for (const [x, y] of cells) {
   const region = at(x, y);
   const terrain = region?.terrain;
   const { px, py } = cellToPixel(x, y);
-  const points = HEX_VERTICES.map(([vx, vy]) => `${px + vx},${py + vy}`).join(' ');
+  const points = HEX_VERTICES.map(([vx, vy]) => `${px + vx},${py + vy}`).join(
+    ' ',
+  );
   const fill = terrain ? TERRAIN_COLORS[terrain] : '#20242c';
   if (terrain) counts.set(terrain, (counts.get(terrain) ?? 0) + 1);
   const onIsland = island?.has(`${x},${y}`) ?? false;
@@ -190,7 +220,8 @@ for (const [x, y] of cells) {
     });
   }
 
-  const over = opts.overlay !== undefined ? overlayCell.get(`${x},${y}`) : undefined;
+  const over =
+    opts.overlay !== undefined ? overlayCell.get(`${x},${y}`) : undefined;
   if (over?.terrain) {
     const overColor = TERRAIN_COLORS[over.terrain];
     overlayCounts.set(over.terrain, (overlayCounts.get(over.terrain) ?? 0) + 1);
@@ -229,7 +260,11 @@ const components = visible.size;
 
 // Named landmasses (`Insel` tags), flood rule identical to the viewer.
 const namedIslands = islandLabels([...byCell.values()]).filter(
-  (l) => l.x >= bounds.minX && l.x <= bounds.maxX && l.y >= bounds.minY && l.y <= bounds.maxY,
+  (l) =>
+    l.x >= bounds.minX &&
+    l.x <= bounds.maxX &&
+    l.y >= bounds.minY &&
+    l.y <= bounds.maxY,
 );
 const islandTexts = namedIslands.map(
   (l) =>
@@ -248,10 +283,15 @@ const markEdge: string[] = [];
 if (marked) {
   for (const r of marked.cells) {
     const { px, py } = cellToPixel(r.x, r.y);
-    const points = HEX_VERTICES.map(([vx, vy]) => `${px + vx},${py + vy}`).join(' ');
+    const points = HEX_VERTICES.map(([vx, vy]) => `${px + vx},${py + vy}`).join(
+      ' ',
+    );
     markFill.push(`<polygon points="${points}"/>`);
   }
-  for (const [x1, y1, x2, y2] of landmassEdges(marked.cells, (x, y) => islandOf(x, y)?.id === marked.id)) {
+  for (const [x1, y1, x2, y2] of landmassEdges(
+    marked.cells,
+    (x, y) => islandOf(x, y)?.id === marked.id,
+  )) {
     markEdge.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
   }
 }
@@ -267,7 +307,9 @@ const centerMarker = opts.island
 const legend: string[] = [];
 let lx = PAD;
 const legendEntries = [
-  ...[...counts.entries()].map(([t, n]) => [t, n, ''] as [Terrain, number, string]),
+  ...[...counts.entries()].map(
+    ([t, n]) => [t, n, ''] as [Terrain, number, string],
+  ),
   ...[...overlayCounts.entries()].map(
     ([t, n]) => [t, n, ` (Ebene ${opts.overlay})`] as [Terrain, number, string],
   ),
@@ -277,7 +319,9 @@ for (const [terrain, count, suffix] of legendEntries) {
   legend.push(
     `<rect x="${lx}" y="${height - 28}" width="13" height="13" fill="${TERRAIN_COLORS[terrain]}" stroke="#080a0e" stroke-opacity="0.6"/>`,
   );
-  legend.push(`<text x="${lx + 18}" y="${height - 17}" fill="#c9d4e3" font-size="11">${esc(label)} ${count}</text>`);
+  legend.push(
+    `<text x="${lx + 18}" y="${height - 17}" fill="#c9d4e3" font-size="11">${esc(label)} ${count}</text>`,
+  );
   lx += 18 + (label.length + String(count).length + 1) * 6.6 + 26;
 }
 
@@ -287,7 +331,12 @@ const title = island
 const subtitle =
   `${cells.length - landSet.size} Ozean · ${components} Landmassen im Fenster` +
   (namedIslands.length
-    ? ` · benannte Inseln: ${namedIslands.slice(0, 6).map((l) => l.name).join(', ')}${namedIslands.length > 6 ? ` +${namedIslands.length - 6}` : ''}`
+    ? ` · benannte Inseln: ${namedIslands
+        .slice(0, 6)
+        .map((l) => l.name)
+        .join(
+          ', ',
+        )}${namedIslands.length > 6 ? ` +${namedIslands.length - 6}` : ''}`
     : '') +
   (marked
     ? ` · markiert: ${marked.name ?? 'Insel'} (${marked.cells.length} Hexen)`

@@ -1,7 +1,7 @@
 // Parse off the main thread: a full Eressea CR can be tens of megabytes.
 // (No `webworker` lib reference: tsconfig keeps the DOM lib, mixing both duplicates globals.)
 import { decodeCr } from '../cr/decode.ts';
-import { parseCr, type CrSummary } from '../cr/parse.ts';
+import { type CrSummary, parseCr } from '../cr/parse.ts';
 
 interface Request {
   buffer: ArrayBuffer;
@@ -22,8 +22,17 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
   try {
     const { text, charset } = decodeCr(request.buffer);
     const summary = parseCr(text, charset);
-    post({ ok: true, name: request.name, ms: performance.now() - started, summary });
+    post({
+      ok: true,
+      name: request.name,
+      ms: performance.now() - started,
+      summary,
+    });
   } catch (error) {
-    post({ ok: false, name: request.name, error: error instanceof Error ? error.message : String(error) });
+    post({
+      ok: false,
+      name: request.name,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 });

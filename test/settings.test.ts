@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearIslandNames,
+  clearReport,
   DEFAULT_VIEW,
+  type FlagStore,
   MAX_REPORT_BYTES,
   MAX_REPORT_CHARS,
-  clearReport,
-  clearIslandNames,
   readIslandNames,
   readReport,
   readSession,
@@ -13,7 +14,6 @@ import {
   writeReport,
   writeSession,
   writeView,
-  type FlagStore,
 } from '../src/settings.ts';
 
 /** localStorage stand-in: a Map, plus the two failure modes a browser can hand us. */
@@ -39,7 +39,14 @@ describe('saved view toggles', () => {
   it('round-trips what the checkboxes and the folded panels decided', () => {
     const store = memoryStore();
     writeView(
-      { tiles: false, islands: true, highlight: false, terrainOpen: false, exportOpen: false, regionOpen: true },
+      {
+        tiles: false,
+        islands: true,
+        highlight: false,
+        terrainOpen: false,
+        exportOpen: false,
+        regionOpen: true,
+      },
       store,
     );
     expect(readView(store)).toEqual({
@@ -62,7 +69,10 @@ describe('saved view toggles', () => {
     expect(readView(partial)).toEqual({ ...DEFAULT_VIEW, tiles: false });
 
     const wrongTypes = memoryStore();
-    wrongTypes.setItem('portolan.view.v1', JSON.stringify({ tiles: 'no', highlight: 1 }));
+    wrongTypes.setItem(
+      'portolan.view.v1',
+      JSON.stringify({ tiles: 'no', highlight: 1 }),
+    );
     expect(readView(wrongTypes)).toEqual(DEFAULT_VIEW);
   });
 
@@ -89,7 +99,14 @@ describe('the map that was on screen', () => {
 
   it('round-trips plane, zoom and pan', () => {
     const store = memoryStore();
-    const session = { report: 'OCR.cr#1430', name: 'OCR.cr', plane: 1, scale: 0.34, offsetX: -210.5, offsetY: 88 };
+    const session = {
+      report: 'OCR.cr#1430',
+      name: 'OCR.cr',
+      plane: 1,
+      scale: 0.34,
+      offsetX: -210.5,
+      offsetY: 88,
+    };
     writeSession(session, store);
     expect(readSession(store)).toEqual(session);
   });
@@ -121,7 +138,10 @@ describe('the map that was on screen', () => {
     expect(readSession(store)).toBeNull();
 
     const partial = memoryStore();
-    partial.setItem('portolan.session.v1', JSON.stringify({ report: 'a.cr#1', name: 'a.cr', scale: 0.5 }));
+    partial.setItem(
+      'portolan.session.v1',
+      JSON.stringify({ report: 'a.cr#1', name: 'a.cr', scale: 0.5 }),
+    );
     expect(readSession(partial)).toEqual({
       report: 'a.cr#1',
       name: 'a.cr',
@@ -131,9 +151,17 @@ describe('the map that was on screen', () => {
       offsetY: 0,
     });
 
-    for (const bad of [{ scale: 0 }, { scale: -1 }, { scale: Number.NaN }, { name: '' }]) {
+    for (const bad of [
+      { scale: 0 },
+      { scale: -1 },
+      { scale: Number.NaN },
+      { name: '' },
+    ]) {
       const broken = memoryStore();
-      broken.setItem('portolan.session.v1', JSON.stringify({ report: 'a.cr#1', name: 'a.cr', ...bad }));
+      broken.setItem(
+        'portolan.session.v1',
+        JSON.stringify({ report: 'a.cr#1', name: 'a.cr', ...bad }),
+      );
       expect(readSession(broken)).toBeNull();
     }
   });
@@ -141,7 +169,16 @@ describe('the map that was on screen', () => {
   it('keeps a report and reads it back whole', () => {
     const store = memoryStore();
     expect(
-      writeReport({ report: 'a.cr#7', name: 'a.cr', turn: 7, savedAt: 1234, data: 'eNp==' }, store),
+      writeReport(
+        {
+          report: 'a.cr#7',
+          name: 'a.cr',
+          turn: 7,
+          savedAt: 1234,
+          data: 'eNp==',
+        },
+        store,
+      ),
     ).toBe('stored');
     expect(readReport(store)).toEqual({
       report: 'a.cr#7',
@@ -159,9 +196,12 @@ describe('the map that was on screen', () => {
   it('says no to a packed map bigger than storage', () => {
     const store = memoryStore();
     const huge = 'x'.repeat(MAX_REPORT_CHARS + 1);
-    expect(writeReport({ report: 'big.cr#1', name: 'big.cr', turn: 1, savedAt: 1, data: huge }, store)).toBe(
-      'too-large',
-    );
+    expect(
+      writeReport(
+        { report: 'big.cr#1', name: 'big.cr', turn: 1, savedAt: 1, data: huge },
+        store,
+      ),
+    ).toBe('too-large');
     expect(readReport(store)).toBeNull();
     expect(MAX_REPORT_BYTES).toBeGreaterThan(MAX_REPORT_CHARS); // the raw ceiling comes before packing
   });
@@ -178,11 +218,24 @@ describe('the map that was on screen', () => {
     expect(readSession(hostile)).toBeNull();
     expect(readReport(hostile)).toBeNull();
     expect(
-      writeSession({ report: 'a.cr#1', name: 'a.cr', plane: 0, scale: 1, offsetX: 0, offsetY: 0 }, hostile),
+      writeSession(
+        {
+          report: 'a.cr#1',
+          name: 'a.cr',
+          plane: 0,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+        },
+        hostile,
+      ),
     ).toBeUndefined();
-    expect(writeReport({ report: 'a.cr#1', name: 'a.cr', turn: 1, savedAt: 1, data: 'eNp=' }, hostile)).toBe(
-      'failed',
-    );
+    expect(
+      writeReport(
+        { report: 'a.cr#1', name: 'a.cr', turn: 1, savedAt: 1, data: 'eNp=' },
+        hostile,
+      ),
+    ).toBe('failed');
     expect(() => clearReport(hostile)).not.toThrow();
   });
 });
@@ -191,7 +244,9 @@ describe('typed-in island names', () => {
   it('comes back for the same report', () => {
     const store = memoryStore();
     saveIslandName('Weltkarte.cr#1430', '0|-46,-9', 'Hulrid', store);
-    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(new Map([['0|-46,-9', 'Hulrid']]));
+    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(
+      new Map([['0|-46,-9', 'Hulrid']]),
+    );
   });
 
   it('another report clears them for good', () => {

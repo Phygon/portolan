@@ -9,7 +9,15 @@ import type { IslandLabel } from '../render/islands.ts';
 /** One searchable target: a region hex, or an island's bounding box in world px. */
 export type Place =
   | { kind: 'region'; name: string; region: Region }
-  | { kind: 'island'; name: string; minX: number; minY: number; maxX: number; maxY: number; cells: number };
+  | {
+      kind: 'island';
+      name: string;
+      minX: number;
+      minY: number;
+      maxX: number;
+      maxY: number;
+      cells: number;
+    };
 
 interface Entry {
   place: Place;
@@ -33,7 +41,8 @@ const UMLAUTS: readonly [letter: string, expanded: string, base: string][] = [
 
 function fold(text: string, expand: boolean): string {
   let s = text.toLowerCase().replaceAll('ß', 'ss');
-  for (const [letter, expanded, base] of UMLAUTS) s = s.replaceAll(letter, expand ? expanded : base);
+  for (const [letter, expanded, base] of UMLAUTS)
+    s = s.replaceAll(letter, expand ? expanded : base);
   return s;
 }
 
@@ -43,12 +52,19 @@ function fold(text: string, expand: boolean): string {
  * landmasses of the current plane. Unnamed regions and islands are not
  * searchable — they have no name to type.
  */
-export function buildSearchIndex(regions: readonly Region[], labels: readonly IslandLabel[]): SearchIndex {
+export function buildSearchIndex(
+  regions: readonly Region[],
+  labels: readonly IslandLabel[],
+): SearchIndex {
   const entries: Entry[] = [];
   for (const r of regions) {
     const name = r.name?.trim();
     if (!name) continue;
-    entries.push({ place: { kind: 'region', name, region: r }, folded: fold(name, true), plain: fold(name, false) });
+    entries.push({
+      place: { kind: 'region', name, region: r },
+      folded: fold(name, true),
+      plain: fold(name, false),
+    });
   }
   for (const label of labels) {
     const name = label.name.trim();
@@ -145,7 +161,11 @@ function typoBudget(nameLength: number): number {
  * found fewer than 3 hits (typos must never bury real names), measures against
  * both folded forms and takes the better, and reports its distance.
  */
-export function searchPlaces(index: SearchIndex, query: string, limit = 30): SearchOutcome {
+export function searchPlaces(
+  index: SearchIndex,
+  query: string,
+  limit = 30,
+): SearchOutcome {
   const q = query.trim();
   if (!q || index.entries.length === 0) return { hits: [], total: 0 };
   const qf = fold(q, true);
@@ -155,17 +175,25 @@ export function searchPlaces(index: SearchIndex, query: string, limit = 30): Sea
   const seen = new Set<string>();
   for (const e of index.entries) {
     if (e.folded.includes(qf) || e.plain.includes(qp)) {
-      exact.push({ place: e.place, prefix: e.folded.startsWith(qf) || e.plain.startsWith(qp) });
+      exact.push({
+        place: e.place,
+        prefix: e.folded.startsWith(qf) || e.plain.startsWith(qp),
+      });
       seen.add(hitKey(e.place));
     }
   }
-  exact.sort((a, b) => Number(b.prefix) - Number(a.prefix) || byName(a.place, b.place));
+  exact.sort(
+    (a, b) => Number(b.prefix) - Number(a.prefix) || byName(a.place, b.place),
+  );
 
   const fuzzy: { place: Place; distance: number }[] = [];
   if (exact.length < 3) {
     for (const e of index.entries) {
       const budget = typoBudget(e.place.name.length);
-      const distance = Math.min(damerau(qf, e.folded, budget), damerau(qp, e.plain, budget));
+      const distance = Math.min(
+        damerau(qf, e.folded, budget),
+        damerau(qp, e.plain, budget),
+      );
       if (distance > budget) continue;
       const key = hitKey(e.place);
       if (seen.has(key)) continue;

@@ -1,18 +1,23 @@
-import { decodeCr, encodeCr, type CrCharset } from '../cr/decode.ts';
-import { patchInselNames, type InselPatch } from '../cr/export-cr.ts';
+import { type CrCharset, decodeCr, encodeCr } from '../cr/decode.ts';
+import { type InselPatch, patchInselNames } from '../cr/export-cr.ts';
 import type { Region } from '../model.ts';
-import { boundsOf } from '../render/hex.ts';
-import { cellId, parseIslandKey, resolveIslands, type IslandRenames } from '../render/islands.ts';
-import type { TerrainSprites } from '../render/sprites.ts';
-import type { MapView } from '../render/map-view.ts';
 import {
   canvasBlob,
+  type ExportWindow,
   exportWindow,
   ISLAND_RINGS,
   NATIVE_HEX_PX,
   renderExport,
-  type ExportWindow,
 } from '../render/export-image.ts';
+import { boundsOf } from '../render/hex.ts';
+import {
+  cellId,
+  type IslandRenames,
+  parseIslandKey,
+  resolveIslands,
+} from '../render/islands.ts';
+import type { MapView } from '../render/map-view.ts';
+import type { TerrainSprites } from '../render/sprites.ts';
 
 /** Which window to paint. */
 export type ImageScope = 'view' | 'plane' | 'island';
@@ -47,8 +52,14 @@ export interface ReportExport {
  * again in the report it is being written back into. Only the planes with renames
  * are re-resolved; a 148k-region world map costs one flood pass.
  */
-export function patchesForRenames(regions: Region[], renames: IslandRenames): InselPatch[] {
-  const anchors = new Map<number, { x: number; y: number; plane: number; name: string }[]>();
+export function patchesForRenames(
+  regions: Region[],
+  renames: IslandRenames,
+): InselPatch[] {
+  const anchors = new Map<
+    number,
+    { x: number; y: number; plane: number; name: string }[]
+  >();
   for (const [key, name] of renames) {
     const anchor = parseIslandKey(key);
     if (!anchor) continue;
@@ -86,7 +97,7 @@ export function buildReportExport(
   const encoded = encodeCr(patched.text, charset, { bom });
 
   return {
-    blob: new Blob([encoded.bytes], { type: 'text/plain;charset=' + charset }),
+    blob: new Blob([encoded.bytes], { type: `text/plain;charset=${charset}` }),
     filename,
     charset,
     written: patched.written,
@@ -150,7 +161,10 @@ function windowFor(view: MapView, scope: ImageScope): ExportWindow | undefined {
   if (scope === 'plane') return exportWindow(view.currentBounds);
   const island = view.selectedLandmass;
   return island
-    ? exportWindow(boundsOf(island.cells), { hexPx: NATIVE_HEX_PX, rings: ISLAND_RINGS })
+    ? exportWindow(boundsOf(island.cells), {
+        hexPx: NATIVE_HEX_PX,
+        rings: ISLAND_RINGS,
+      })
     : undefined;
 }
 
@@ -186,8 +200,12 @@ export function exportFilename(
   extension: string,
   extra?: string,
 ): string {
-  const base = reportName.replace(/\.cr2?$/i, '').replace(/[\\/:*?"<>|\s]+/g, '-');
-  const tail = (extra ?? '').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '');
+  const base = reportName
+    .replace(/\.cr2?$/i, '')
+    .replace(/[\\/:*?"<>|\s]+/g, '-');
+  const tail = (extra ?? '')
+    .replace(/[\\/:*?"<>|\s]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   const parts = [base || 'karte', suffix, tail].filter((p) => p.length > 0);
   return `${parts.join('-')}.${extension}`;
 }

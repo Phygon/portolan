@@ -63,11 +63,15 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 }
 
 /** deflate + base64. */
-export async function packReport(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+export async function packReport(
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
   return toBase64(await transform(bytes, new CompressionStream('deflate')));
 }
 
 /** The bytes back out of `packReport`; throws on data that was never packed. */
-export async function unpackReport(data: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function unpackReport(
+  data: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   return transform(fromBase64(data), new DecompressionStream('deflate'));
 }

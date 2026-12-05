@@ -1,25 +1,25 @@
-import { TERRAIN_COLORS, type Region } from '../model.ts';
+import { type Region, TERRAIN_COLORS } from '../model.ts';
+import { ROUTE_DIRS, type Route } from '../route/route.ts';
 import {
-  cellId,
-  landmassEdges,
-  resolveIslands,
-  type IslandMap,
-  type IslandRenames,
-  type Landmass,
-} from './islands.ts';
-import {
+  type Bounds,
   boundsOf,
+  CELL_W,
   cellCenter,
   cellToPixel,
-  CELL_W,
   HEX_TILE_VERTICES,
   HEX_VERTICES,
   pixelToCell,
   ROW_STEP_Y,
-  type Bounds,
 } from './hex.ts';
+import {
+  cellId,
+  type IslandMap,
+  type IslandRenames,
+  type Landmass,
+  landmassEdges,
+  resolveIslands,
+} from './islands.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
-import { ROUTE_DIRS, type Route } from '../route/route.ts';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
@@ -58,7 +58,9 @@ function hexOutline(path: Path2D, px: number, py: number): Path2D {
 }
 
 /** Regions grouped into hex rows, screen top first, each row ordered by x. */
-export function buildRows(regions: Region[]): { y: number; baseX: number; py: number; cells: Region[] }[] {
+export function buildRows(
+  regions: Region[],
+): { y: number; baseX: number; py: number; cells: Region[] }[] {
   const rows = new Map<number, Region[]>();
   for (const region of regions) {
     const row = rows.get(region.y);
@@ -91,7 +93,10 @@ export function chunkShape(tilePx: number): { rows: number; cols: number } {
   // the same extent bakeChunk measures, so a block is never rejected there and
   // falls back to drawing every hex on its own.
   const extent = (rows: number, cols: number): number =>
-    (CELL_W * cols + (CELL_W / 2) * rows + CELL_W) * k * (ROW_STEP_Y * rows + CELL_W) * k;
+    (CELL_W * cols + (CELL_W / 2) * rows + CELL_W) *
+    k *
+    (ROW_STEP_Y * rows + CELL_W) *
+    k;
   let rows = 48;
   let cols = 96;
   while (rows > 4 && cols > 4 && extent(rows, cols) > CHUNK_MAX_AREA) {
@@ -119,18 +124,30 @@ interface Chunk {
   maxPy: number;
 }
 
-export function createCanvas(width: number, height: number): OffscreenCanvas | HTMLCanvasElement | undefined {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+export function createCanvas(
+  width: number,
+  height: number,
+): OffscreenCanvas | HTMLCanvasElement | undefined {
+  if (typeof OffscreenCanvas !== 'undefined')
+    return new OffscreenCanvas(width, height);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   return canvas;
 }
 
-export type HoverListener = (region: Region | null, cell: { x: number; y: number }) => void;
+export type HoverListener = (
+  region: Region | null,
+  cell: { x: number; y: number },
+) => void;
 export type SelectListener = (region: Region | null) => void;
 /** where the map is looking: which plane, how far in, and what part of it is on screen */
-export type Viewport = { plane: number; scale: number; offsetX: number; offsetY: number };
+export type Viewport = {
+  plane: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+};
 
 /** Canvas renderer for the terrain-only hex map, with pan/zoom and hit testing. */
 export class MapView {
@@ -191,7 +208,8 @@ export class MapView {
     this.plane = plane;
     this.regions = regions.filter((r) => r.plane === plane);
     this.byCell = new Map();
-    for (const r of this.regions) this.byCell.set(`${r.x},${r.y},${r.plane}`, r);
+    for (const r of this.regions)
+      this.byCell.set(`${r.x},${r.y},${r.plane}`, r);
     this.bounds = boundsOf(this.regions);
     this.rows = buildRows(this.regions);
     this.rowIndex = new Map(this.rows.map((row) => [row.y, row.cells]));
@@ -211,7 +229,8 @@ export class MapView {
    * in this order is what makes the nearer row overpaint the farther one, like in
    * csmapfx.
    */
-  private rows: { y: number; baseX: number; py: number; cells: Region[] }[] = [];
+  private rows: { y: number; baseX: number; py: number; cells: Region[] }[] =
+    [];
   private rowIndex = new Map<number, Region[]>();
   private chunks = new Map<string, Chunk>();
   private base: Base | null = null;
@@ -237,7 +256,12 @@ export class MapView {
   }
 
   get viewport(): Viewport {
-    return { plane: this.plane, scale: this.scale, offsetX: this.offsetX, offsetY: this.offsetY };
+    return {
+      plane: this.plane,
+      scale: this.scale,
+      offsetX: this.offsetX,
+      offsetY: this.offsetY,
+    };
   }
 
   /** the regions of the plane that is on screen, and the landmasses of that plane */
@@ -318,7 +342,12 @@ export class MapView {
   }
 
   /** Ease the viewport to its target over a few frames; anything the user does cancels it. */
-  private animateTo(scale: number, offsetX: number, offsetY: number, ms = 320): void {
+  private animateTo(
+    scale: number,
+    offsetX: number,
+    offsetY: number,
+    ms = 320,
+  ): void {
     this.stopAnim();
     const s0 = this.scale;
     const x0 = this.offsetX;
@@ -342,18 +371,34 @@ export class MapView {
     const { px, py } = cellCenter(x, y);
     const cw = this.canvas.clientWidth || 1;
     const ch = this.canvas.clientHeight || 1;
-    const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.max(this.scale, minScale)));
+    const s = Math.min(
+      MAX_SCALE,
+      Math.max(MIN_SCALE, Math.max(this.scale, minScale)),
+    );
     this.animateTo(s, cw / 2 - px * s, ch / 2 - py * s);
   }
 
   /** Fit a world-pixel box (an island's bounding box) into the canvas, with margin. */
-  flyToBounds(minX: number, minY: number, maxX: number, maxY: number, pad = 0.85): void {
+  flyToBounds(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    pad = 0.85,
+  ): void {
     const w = Math.max(1, maxX - minX);
     const h = Math.max(1, maxY - minY);
     const cw = this.canvas.clientWidth || 1;
     const ch = this.canvas.clientHeight || 1;
-    const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * pad));
-    this.animateTo(s, cw / 2 - ((minX + maxX) / 2) * s, ch / 2 - ((minY + maxY) / 2) * s);
+    const s = Math.min(
+      MAX_SCALE,
+      Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * pad),
+    );
+    this.animateTo(
+      s,
+      cw / 2 - ((minX + maxX) / 2) * s,
+      ch / 2 - ((minY + maxY) / 2) * s,
+    );
   }
 
   fit(): void {
@@ -363,7 +408,10 @@ export class MapView {
     const h = Math.max(1, maxY - minY);
     const cw = this.canvas.clientWidth || 1;
     const ch = this.canvas.clientHeight || 1;
-    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * 0.97));
+    this.scale = Math.min(
+      MAX_SCALE,
+      Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * 0.97),
+    );
     this.offsetX = (cw - (minX + maxX) * this.scale) / 2;
     this.offsetY = (ch - (minY + maxY) * this.scale) / 2;
     this.draw();
@@ -379,7 +427,10 @@ export class MapView {
     return `${x},${y},${this.plane}`;
   }
 
-  private toWorld(clientX: number, clientY: number): { px: number; py: number } {
+  private toWorld(
+    clientX: number,
+    clientY: number,
+  ): { px: number; py: number } {
     const rect = this.canvas.getBoundingClientRect();
     return {
       px: (clientX - rect.left - this.offsetX) / this.scale,
@@ -411,10 +462,28 @@ export class MapView {
     const sprites = this.showSprites ? this.sprites : null;
     const base = tilePx < DETAIL_MIN_PX ? this.ensureBase() : null;
 
-    if (base && this.scale * dpr <= base.k * BASE_UPSCALE) this.drawBase(base, dpr, viewMinX, viewMinY, viewMaxX, viewMaxY);
-    else this.drawSprites(sprites, dpr, tilePx, detailed, viewMinX, viewMinY, viewMaxX, viewMaxY);
+    if (base && this.scale * dpr <= base.k * BASE_UPSCALE)
+      this.drawBase(base, dpr, viewMinX, viewMinY, viewMaxX, viewMaxY);
+    else
+      this.drawSprites(
+        sprites,
+        dpr,
+        tilePx,
+        detailed,
+        viewMinX,
+        viewMinY,
+        viewMaxX,
+        viewMaxY,
+      );
 
-    ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * this.offsetX, dpr * this.offsetY);
+    ctx.setTransform(
+      dpr * this.scale,
+      0,
+      0,
+      dpr * this.scale,
+      dpr * this.offsetX,
+      dpr * this.offsetY,
+    );
 
     // Island marking is only the coastline, and only where it can be seen.
     if (this.showHighlight) this.drawHighlight();
@@ -430,11 +499,18 @@ export class MapView {
       // − h/6, coords at centre + 5h/6; a lone line sits at centre + h/3.
       const m = ctx.measureText('Mg');
       const h =
-        (m.fontBoundingBoxAscent ?? size * 0.8) + (m.fontBoundingBoxDescent ?? size * 0.2);
+        (m.fontBoundingBoxAscent ?? size * 0.8) +
+        (m.fontBoundingBoxDescent ?? size * 0.2);
       let drawn = 0;
       for (const region of this.regions) {
         const { px, py } = cellToPixel(region.x, region.y);
-        if (px + 64 < viewMinX || px > viewMaxX || py + 64 < viewMinY || py > viewMaxY) continue;
+        if (
+          px + 64 < viewMinX ||
+          px > viewMaxX ||
+          py + 64 < viewMinY ||
+          py > viewMaxY
+        )
+          continue;
         const cx = px + 32;
         const cy = py + 32;
         const coords = `${region.x}:${region.y}`;
@@ -573,21 +649,33 @@ export class MapView {
     if (regions.length === 0) return null;
 
     // boundsOf already returns world pixel bounds including the hex extent.
-    const {minWx, minWy, maxWx, maxWy} = {minWx: bounds.minX, minWy: bounds.minY, maxWx: bounds.maxX, maxWy: bounds.maxY};
+    const { minWx, minWy, maxWx, maxWy } = {
+      minWx: bounds.minX,
+      minWy: bounds.minY,
+      maxWx: bounds.maxX,
+      maxWy: bounds.maxY,
+    };
     const spanX = maxWx - minWx;
     const spanY = maxWy - minWy;
     // Bake about one pixel per world pixel capped by what a screen and the memory
     // budget hold. A fixed "8 px per hex" cap used to bake a small map at a tenth
     // of the screen size, and the blit then upscaled it: blurry hexagons with dark
     // seams, which read as regions that are not hex cells.
-    const k = Math.min(1, BASE_MAX_PX / Math.max(spanX, spanY), Math.sqrt(BASE_MAX_AREA / (spanX * spanY)));
+    const k = Math.min(
+      1,
+      BASE_MAX_PX / Math.max(spanX, spanY),
+      Math.sqrt(BASE_MAX_AREA / (spanX * spanY)),
+    );
 
-    const canvas = createCanvas(Math.ceil((maxWx - minWx) * k), Math.ceil((maxWy - minWy) * k));
+    const canvas = createCanvas(
+      Math.ceil((maxWx - minWx) * k),
+      Math.ceil((maxWy - minWy) * k),
+    );
     const bctx = canvas?.getContext('2d');
     if (!canvas || !bctx) return null;
 
     const hex = (region: Region): void => {
-      const {px, py} = cellToPixel(region.x, region.y);
+      const { px, py } = cellToPixel(region.x, region.y);
       const ox = (px - minWx) * k;
       const oy = (py - minWy) * k;
       bctx.beginPath();
@@ -612,11 +700,18 @@ export class MapView {
       }
     }
 
-    this.base = {canvas, k, minWx, minWy, maxWx, maxWy};
+    this.base = { canvas, k, minWx, minWy, maxWx, maxWy };
     return this.base;
   }
 
-  private drawBase(base: Base, dpr: number, viewMinX: number, viewMinY: number, viewMaxX: number, viewMaxY: number): void {
+  private drawBase(
+    base: Base,
+    dpr: number,
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
     const { ctx } = this;
     const srcX = Math.max(0, (viewMinX - base.minWx) * base.k);
     const srcY = Math.max(0, (viewMinY - base.minWy) * base.k);
@@ -636,8 +731,8 @@ export class MapView {
       srcB - srcY,
       this.offsetX + (srcX / base.k + base.minWx) * this.scale,
       this.offsetY + (srcY / base.k + base.minWy) * this.scale,
-      (srcR - srcX) / base.k * this.scale,
-      (srcB - srcY) / base.k * this.scale,
+      ((srcR - srcX) / base.k) * this.scale,
+      ((srcB - srcY) / base.k) * this.scale,
     );
   }
 
@@ -663,7 +758,16 @@ export class MapView {
     viewMaxY: number,
   ): void {
     if (tilePx < CHUNK_MAX_PX) {
-      this.drawChunks(sprites, dpr, tilePx, detailed, viewMinX, viewMinY, viewMaxX, viewMaxY);
+      this.drawChunks(
+        sprites,
+        dpr,
+        tilePx,
+        detailed,
+        viewMinX,
+        viewMinY,
+        viewMaxX,
+        viewMaxY,
+      );
       return;
     }
     if (!sprites) {
@@ -735,7 +839,11 @@ export class MapView {
         if (px + CELL_W < viewMinX) continue;
         if (px > viewMaxX) break;
         ctx.fillStyle = TERRAIN_COLORS[region.terrain];
-        this.tilePath(this.offsetX + px * this.scale, this.offsetY + row.py * this.scale, k);
+        this.tilePath(
+          this.offsetX + px * this.scale,
+          this.offsetY + row.py * this.scale,
+          k,
+        );
         ctx.fill();
         ctx.stroke();
       }
@@ -788,9 +896,17 @@ export class MapView {
     const yBottom = Math.ceil((CELL_W - viewMaxY) / ROW_STEP_Y);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    for (let cy = Math.floor(yTop / shape.rows); cy >= Math.floor(yBottom / shape.rows); cy--) {
+    for (
+      let cy = Math.floor(yTop / shape.rows);
+      cy >= Math.floor(yBottom / shape.rows);
+      cy--
+    ) {
       const cells: Region[] = [];
-      for (let y = cy * shape.rows + shape.rows - 1; y >= cy * shape.rows; y--) {
+      for (
+        let y = cy * shape.rows + shape.rows - 1;
+        y >= cy * shape.rows;
+        y--
+      ) {
         const row = this.rowIndex.get(y);
         if (row) for (const region of row) cells.push(region);
       }
@@ -813,7 +929,8 @@ export class MapView {
         // Cull before baking: the band covers every hex column of these rows, and
         // baking a band that is off screen is what makes a pan re-bake the map.
         const blockMinX = cx * colSpan + bandMinY * (CELL_W / 2);
-        const blockMaxX = (cx + 1) * colSpan - CELL_W + bandMaxY * (CELL_W / 2) + CELL_W;
+        const blockMaxX =
+          (cx + 1) * colSpan - CELL_W + bandMaxY * (CELL_W / 2) + CELL_W;
         if (blockMaxX < viewMinX || blockMinX > viewMaxX) continue;
 
         const chunk = this.bakeChunk(column, cx, cy, sprites, detailed, bucket);
@@ -900,12 +1017,12 @@ export class MapView {
         bctx.fillStyle = TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
         bctx.moveTo(px, py);
-        for (const [dx, dy] of HEX_VERTICES.slice(1)) bctx.lineTo(px + dx * k, py + dy * k);
+        for (const [dx, dy] of HEX_VERTICES.slice(1))
+          bctx.lineTo(px + dx * k, py + dy * k);
         bctx.closePath();
         bctx.fill();
       }
-    }
-    else {
+    } else {
       // Flat bake: one path per hex. Chrome builds paths with many subpaths
       // quadratically, so nothing here is batched into a single path.
       bctx.lineWidth = Math.max(0.6, k);
@@ -959,7 +1076,8 @@ export class MapView {
       const w = label.width * this.scale;
       const h = label.height * this.scale;
       const warm = label.landmass === highlighted;
-      const size = Math.max(10, Math.min(24, Math.min(w, h) / 6)) + (warm ? 2 : 0);
+      const size =
+        Math.max(10, Math.min(24, Math.min(w, h) / 6)) + (warm ? 2 : 0);
       ctx.font = `600 ${size}px system-ui, sans-serif`;
 
       ctx.lineWidth = Math.max(2, size / 5);
@@ -998,7 +1116,9 @@ export class MapView {
   private highlightId(): number | undefined {
     if (this.hoverId !== undefined) return this.hoverId;
     const selected = this.selectedRegion;
-    return selected ? this.islands.landmassOf.get(cellId(selected.x, selected.y)) : undefined;
+    return selected
+      ? this.islands.landmassOf.get(cellId(selected.x, selected.y))
+      : undefined;
   }
 
   private highlightShape(id: number): Path2D | undefined {
@@ -1077,7 +1197,8 @@ export class MapView {
     const id = this.islands.landmassOf.get(cellId(x, y));
     const islandChanged = id !== this.hoverId;
     this.hoverId = id;
-    if (this.onHover) this.onHover(this.byCell.get(this.keyOf(x, y)) ?? null, { x, y });
+    if (this.onHover)
+      this.onHover(this.byCell.get(this.keyOf(x, y)) ?? null, { x, y });
     // redraw on pan, and when the pointer moves onto or off another island
     if ((islandChanged && this.showHighlight) || this.dragging) this.draw();
   };
@@ -1094,7 +1215,10 @@ export class MapView {
     this.draw();
   };
 
-  private worldCell(clientX: number, clientY: number): { x: number; y: number } {
+  private worldCell(
+    clientX: number,
+    clientY: number,
+  ): { x: number; y: number } {
     const { px, py } = this.toWorld(clientX, clientY);
     return pixelToCell(px, py);
   }

@@ -4,7 +4,7 @@ Browser-only viewer for an Eressea computer report (CR): you pick or drop a `.cr
 file, it is parsed in the browser (Web Worker) and rendered as a hex map of
 terrain types. Nothing is uploaded to a server; there is no backend.
 
-Name: after the *portolani*, the medieval Mediterranean pilot books; the charts
+Name: after the _portolani_, the medieval Mediterranean pilot books; the charts
 used beside them carry the name (coastlines drawn accurately, coastal names written
 perpendicular to the shore, a mesh of rhumb lines, empty interior). Independent project —
 not a fork or a successor of CsMapFx, only its format reader's successor.
@@ -18,11 +18,11 @@ guessing.
 
 Line-oriented text. After optional indentation a line is one of:
 
-| form | example | meaning |
-| --- | --- | --- |
-| block header | `REGION 3 7`, `UNIT 100`, `VERSION 69` | starts `A–Z`, no `"` in the line; text after the first space is the block's info string; `;` truncates the line (comment) |
-| tag | `"Ozean";Terrain`, `1647557959;id`, `6000;Bauern` | starts with `"`, `-` or a digit; `"value";Key` (quoted) or `123;Key` (numeric). The key separator is the **last** `;` that has no `"` after it |
-| comment | `; ...` | ignored |
+| form         | example                                           | meaning                                                                                                                                        |
+| ------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| block header | `REGION 3 7`, `UNIT 100`, `VERSION 69`            | starts `A–Z`, no `"` in the line; text after the first space is the block's info string; `;` truncates the line (comment)                      |
+| tag          | `"Ozean";Terrain`, `1647557959;id`, `6000;Bauern` | starts with `"`, `-` or a digit; `"value";Key` (quoted) or `123;Key` (numeric). The key separator is the **last** `;` that has no `"` after it |
+| comment      | `; ...`                                           | ignored                                                                                                                                        |
 
 Info string of a `REGION` header: `<x> <y> [plane]` (csmapfx: `datablock::infostr`
 parses up to three integers; the third is the plane, `0` = surface). Region name,
@@ -36,12 +36,12 @@ Interesting tags for later features: `Name`, `Terrain`, `Insel`, `id`, `Runde`
 `<redacted>.cr` (a csmapfx export — `"CSMapFX:Map";Konfiguration`,
 `"Hex";Koordinaten`) has four planes, and the parser keeps them separate:
 
-| plane | regions | what it is |
-| --- | --- | --- |
-| 0 | 148,347 | the world map, x −275…250, y −133…516 |
-| 1 | 408 | fog: `Nebel` 360, `Dichter Nebel` 46, `Unbekannt` 2, x −44…20, y −7…47. 406 of them sit on cells that plane 0 also has, so it is an overlay, not extra geography |
-| 2000 | 7 | one hex island `Weihnachtsinsel` (Wald) at exactly (0,0) — on top of Xorlosch — with `"0";Insel` |
-| 59034966 | 171 | private island map (`"210";Insel` …) stored at odd coordinates, x −11…8761, y −3634…11 |
+| plane    | regions | what it is                                                                                                                                                       |
+| -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0        | 148,347 | the world map, x −275…250, y −133…516                                                                                                                            |
+| 1        | 408     | fog: `Nebel` 360, `Dichter Nebel` 46, `Unbekannt` 2, x −44…20, y −7…47. 406 of them sit on cells that plane 0 also has, so it is an overlay, not extra geography |
+| 2000     | 7       | one hex island `Weihnachtsinsel` (Wald) at exactly (0,0) — on top of Xorlosch — with `"0";Insel`                                                                 |
+| 59034966 | 171     | private island map (`"210";Insel` …) stored at odd coordinates, x −11…8761, y −3634…11                                                                           |
 
 So the plane selector is not cosmetic: drawing plane 1 over plane 0 is how the
 "unexplored" layer will be shown later.
@@ -94,7 +94,7 @@ csmapfx calls the string style "Vorlage-style"; integer `Insel` ids plus separat
 flood, `map-view.ts` draws the labels in screen space (10–24 px, cream with a dark
 outline) behind the `Inseln` checkbox in the header.
 
-Because the flood rule *is* the landmass rule, `resolveIslands()` does one flood
+Because the flood rule _is_ the landmass rule, `resolveIslands()` does one flood
 pass over the plane and gets both: every land cell mapped to its landmass
 (`islandAt`, `landmassOf`), and one label per named landmass (`labels`, `nameAt`).
 `landmassEdges()` returns the hex edges with no cell of the same island behind
@@ -182,7 +182,8 @@ north, canvas `y` grows down, hence the sign flip.
 Pixel → cell uses csmapfx's inverse directly:
 
 ```ts
-const fy = py / 48; let row = Math.floor(fy);
+const fy = py / 48;
+let row = Math.floor(fy);
 const fx = px / 64 + row / 2 + 0.5;
 if (fy - row < 0.3 - 0.6 * Math.abs(fx - Math.floor(fx) - 0.5)) row--;
 const y = -row;
@@ -259,11 +260,11 @@ scene, and a UI framework would only own the sidebar. No framework is used.
 Drawing strategy: nothing is repainted per frame at whole-map scale. There are
 three paint paths, picked by the on-screen hex size `tilePx`:
 
-| `tilePx` | what is drawn |
-| --- | --- |
-| `< 12` | one whole-plane overview bake (`ensureBase`), shown as a single scaled blit |
-| `12 … 63` | blocks of hexes baked into chunk canvases (`bakeChunk`), shown as blits |
-| `≥ 64` | tiles drawn per hex, a screenful is only a few hundred hexes |
+| `tilePx`  | what is drawn                                                               |
+| --------- | --------------------------------------------------------------------------- |
+| `< 12`    | one whole-plane overview bake (`ensureBase`), shown as a single scaled blit |
+| `12 … 63` | blocks of hexes baked into chunk canvases (`bakeChunk`), shown as blits     |
+| `≥ 64`    | tiles drawn per hex, a screenful is only a few hundred hexes                |
 
 The overview bake is at most 2048 px on its long side — about 4 px per hex on a
 whole Eressea map, which is what a fitted map needs — so panning and zooming at
@@ -399,7 +400,7 @@ the walk tracks CR LF vs LF per file. `apply` and the REGION header parse are th
 decisions `parse.ts` makes; the two are tested against each other, because a report
 this function writes must be readable by the parser that reads it back.
 
-The bytes are then re-encoded with `encodeCr` in the *report's own* charset: same
+The bytes are then re-encoded with `encodeCr` in the _report's own_ charset: same
 `charset` tag, same BOM, same bytes for `Wüste`. A name with a character that charset
 cannot hold goes out as `?` and is counted in the status line. With no renames the
 output is byte-identical to the input (`Andune.cr`: 33,895 bytes both ways).
@@ -437,15 +438,15 @@ csmapfx's "Taschenrechner" (`calc.cpp`): one input box that either evaluates an 
 
 **Wiring** (`main.ts`): the box is hidden until a map is loaded. Input is debounced 150 ms — the map repaints shortly after typing pauses (routes parse and repaint cheaply, so the old 400 ms only made the chip feel laggy), Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A new click **re-anchors** a drawn route to the new selection — the arrows move with the selection, the typed text staying put. The **typed text is kept** while the map stays the same: a plane switch or a reload of the same report leaves the input alone (the arrows re-anchor once a region on the new plane is picked), and the text travels with the session save (`MapSession.route`) — a page reload restores the same map with the calculator line still in the box. Only a **different report** or `Karte verwerfen` clears it. The input is set in a monospace stack (`ui-monospace` first, on the `.inputwrap` so input and highlight layer inherit the same metrics) — a calculator wants a fixed grid. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
 
-Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes *ganze Karte* and *gewählte Insel* do not paint the route (the *Ansicht* scope goes through the live canvas and includes it).
+Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes _ganze Karte_ and _gewählte Insel_ do not paint the route (the _Ansicht_ scope goes through the live canvas and includes it).
 
 ## 7. Suche (name search)
 
-The sidebar block **Suche** (first block, above *Insel*; the terrain legend is the last sidebar block, behind *Region*) searches every named region of the report and the named islands of the plane on screen.
+The sidebar block **Suche** (first block, above _Insel_; the terrain legend is the last sidebar block, behind _Region_) searches every named region of the report and the named islands of the plane on screen.
 
 **Index & matching** (`src/search/search.ts`, pure): `buildSearchIndex` collects the named regions of **all** planes (a hit on another plane switches to it before the jump) and the `IslandLabel`s of the current plane (named landmasses, with their world-pixel bounding box); unnamed regions and islands are not searchable — they have no name to type. Each entry is stored lower-cased twice: once with umlauts expanded (ü→ue, ß→ss) and once with them reduced to the base letter (ü→u), so „muhl", „muhlheim" and „Mühlheim" all find Mühlheim. `searchPlaces` is a substring match against both forms; prefix hits rank before substring hits, then shorter names, then islands before regions, then alphabetical. **Typo tolerance**: when the substring pass returns fewer than 3 hits, a bounded Damerau (OSA — a transposition counts as one edit) distance runs over every entry against both folded forms and takes the better; the budget follows the name length (≤5 chars: 1 typo, ≤10: 2, beyond: 3) with a length prefilter and a row-minimum abort. Fuzzy hits rank after all exact ones, ordered by distance, and the row marks them with „≈". Capped at 30 rows with a „… und N weitere" overflow line; a few thousand entries scan in well under a millisecond, so the query needs no debounce. Each row leads with an icon: regions carry a **hexagonal terrain swatch** — the map's own cell shape (pointy top, `clip-path`, dark rim via a full hexagon behind the 1px-smaller tile hexagon) filled with the terrain colour and, while the sprites are loaded and the tile toggle is on, the csmapfx tile (`applyTerrainSwatch`/`terrainSwatch` are shared with the legend, whose swatches are the same hexagon, 12 px), islands a mountain glyph tinted land green — island rows set name and kind label in bold so they pop out among the regions of one query. The kind label (`Region · (x,y)` versus `Insel · N Hex`) keeps the colorblind-safe colour coding: land green for islands, accent cyan for regions. Tests: `test/search.test.ts`.
 
-**Jump** (`main.ts` + `MapView`): a row activates by click or ↑/↓ + Enter, Esc clears. Ctrl+F (Cmd+F on macOS) focuses the field instead of the browser's find bar — the map is canvas pixels, not searchable text — but only while a map is loaded; with none the index is empty, so the browser find is left alone. A small `kbd` badge inside the field (⌘F on Apple, Strg+F elsewhere) advertises the shortcut and fades out as soon as you type. A region hit runs through `view.selectRegion()` — the same path a pointer click takes (`selectedRegion`, outline, `onSelect`, so detail panel and route re-anchor follow) — and `view.flyToCell()` eases the viewport over ~320 ms (smoothstep, geometric zoom interpolation, zooming in to at least 1 but never out). A hit on another plane sets `pendingJump` and switches the plane select; the plane handler selects and flies once `setData` has drawn the new plane. An island hit deselects (an island is no region) and frames the landmass with `view.flyToBounds()`. Any wheel, pan, `setData` or newer flight cancels a running one. The index is rebuilt when a map opens and on plane switches (the island half belongs to the plane) and cleared by *Karte verwerfen*. Nothing is persisted.
+**Jump** (`main.ts` + `MapView`): a row activates by click or ↑/↓ + Enter, Esc clears. Ctrl+F (Cmd+F on macOS) focuses the field instead of the browser's find bar — the map is canvas pixels, not searchable text — but only while a map is loaded; with none the index is empty, so the browser find is left alone. A small `kbd` badge inside the field (⌘F on Apple, Strg+F elsewhere) advertises the shortcut and fades out as soon as you type. A region hit runs through `view.selectRegion()` — the same path a pointer click takes (`selectedRegion`, outline, `onSelect`, so detail panel and route re-anchor follow) — and `view.flyToCell()` eases the viewport over ~320 ms (smoothstep, geometric zoom interpolation, zooming in to at least 1 but never out). A hit on another plane sets `pendingJump` and switches the plane select; the plane handler selects and flies once `setData` has drawn the new plane. An island hit deselects (an island is no region) and frames the landmass with `view.flyToBounds()`. Any wheel, pan, `setData` or newer flight cancels a running one. The index is rebuilt when a map opens and on plane switches (the island half belongs to the plane) and cleared by _Karte verwerfen_. Nothing is persisted.
 
 ## 8. Known gaps / next decisions
 
