@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 /**
  * src/assets/ghost-map.svg is the map fragment behind the "drop a .cr file here" hint,
  * built by scripts/build-ghost-map.ts from a fixed island seed: Halmos, the same grow
- * island as the committed fixture test/fixtures/synthetic/halmos-grow-9042.cr.
+ * island as the committed fixture test/fixtures/synthetic/halmos-grow-9042.cr, with
+ * its ocean ring cells drawn around it.
  */
 describe('ghost map placeholder', () => {
   const svg = readFileSync('src/assets/ghost-map.svg', 'utf-8');
@@ -16,10 +17,11 @@ describe('ghost map placeholder', () => {
     );
   });
 
-  it('draws land hexes and a cream coastline', () => {
+  it('draws land hexes and the coastal ocean ring, no outline', () => {
     expect((svg.match(/<polygon /g) ?? []).length).toBeGreaterThanOrEqual(100);
-    expect(svg).toContain('stroke="#f6e0a6"');
+    expect(svg).not.toContain('#f6e0a6'); // the cream coastline is gone
     expect(svg).toContain('<title>Halmos');
+    expect(svg).toContain('fill="#687cd9"'); // the ocean ring around the island
     expect(svg.match(/<g fill="#[0-9a-f]{6}"/g)?.length).toBeGreaterThanOrEqual(
       3,
     );

@@ -240,7 +240,8 @@ scripts/render-window.ts CLI: SVG of a map window (--island x,y|--window …, --
                          model.ts colours and the same islands.ts as the canvas
 scripts/make-island.ts   CLI: random island as a .cr (--algo noise|grow), see §4
 scripts/build-ghost-map.ts CLI: the placeholder fragment in the empty view (Halmos,
-                         same flags as test/fixtures/synthetic/halmos-grow-9042.cr)
+                         same flags as test/fixtures/synthetic/halmos-grow-9042.cr,
+                         ocean ring cells included)
 scripts/build-terrain-sprites.py  csmapfx GIF tiles -> public/terrain/*.png + manifest
 scripts/terrain-colors.py         TERRAIN_COLORS measured from those tiles
 ```
