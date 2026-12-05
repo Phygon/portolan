@@ -11,7 +11,9 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
   },
   webServer: {
-    command: `npm run dev -- --port ${PORT} --strictPort`,
+    // --bypass-lock: Vite 8 verweigert einen zweiten Dev-Server, während
+    // einer läuft (command-lock) — für die Tests ist das egal.
+    command: `npm run dev -- --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
   },

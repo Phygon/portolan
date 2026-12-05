@@ -69,6 +69,12 @@ const $ = <T extends Element>(id: string): T => {
   return el as unknown as T;
 };
 
+// Build-Stempel im Info-Card: Compile-Konstante aus vite.config (define),
+// in GitHub Actions die SHA des gebauten Commits, lokal der lokale Stand.
+declare const __BUILD__: { sha: string; date: string };
+$<HTMLSpanElement>('buildsha').textContent = __BUILD__.sha;
+$<HTMLSpanElement>('builddate').textContent = __BUILD__.date;
+
 const canvas = $<HTMLCanvasElement>('map');
 const statusEl = $<HTMLSpanElement>('status');
 const fileInput = $<HTMLInputElement>('file');
