@@ -303,16 +303,42 @@ function rebuildSearchIndex(): void {
   placeIndex = summary ? buildSearchIndex(summary.regions, view.islandMap.labels) : emptySearchIndex();
 }
 
-/** Small type glyph leading each result row: a hexagon for regions (the map's
- *  own cell shape), a mountain for islands. Static markup, tinted by CSS. */
-const TYPE_GLYPH: Record<'region' | 'island', string> = {
-  region:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' +
-    '<polygon points="12,2.5 20.2,7.25 20.2,16.75 12,21.5 3.8,16.75 3.8,7.25"/></svg>',
-  island:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' +
-    '<path d="M2.5 19 L9 6.5 L13 13 L16 8 L21.5 19 Z"/></svg>',
-};
+/** Island glyph leading a result row: a mountain. Regions instead lead with the
+ *  terrain tile icon of the terrain panel, so they have no glyph here. */
+const ISLAND_GLYPH =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' +
+  '<path d="M2.5 19 L9 6.5 L13 13 L16 8 L21.5 19 Z"/></svg>';
+
+/**
+ * Paint an element as a terrain swatch: the terrain colour, with the csmapfx
+ * tile on top when the sprites are loaded and the tile toggle is on — the
+ * terrain panel's look, shared by the legend rows and the search results.
+ */
+function applyTerrainSwatch(el: HTMLElement, terrain: Terrain): void {
+  el.style.background = TERRAIN_COLORS[terrain];
+  const tile = sprites && tilesToggle.checked ? sprites.urlFor(terrain) : undefined;
+  if (tile) {
+    el.style.backgroundImage = `url("${tile}")`;
+    el.style.backgroundSize = 'contain';
+    el.style.backgroundRepeat = 'no-repeat';
+  }
+}
+
+/**
+ * A terrain swatch as a hexagon like the map's own cells: a dark rim hexagon
+ * with the colour+tile hexagon stacked 1px inside (clip-path eats borders).
+ * Paint it with `applyTerrainSwatch` on the returned `fill`.
+ */
+function terrainSwatch(): { root: HTMLElement; fill: HTMLElement } {
+  const root = document.createElement('span');
+  root.className = 'ic swatch';
+  const rim = document.createElement('span');
+  rim.className = 'rim';
+  const fill = document.createElement('span');
+  fill.className = 'fill';
+  root.append(rim, fill);
+  return { root, fill };
+}
 
 function renderSearch(): void {
   const query = searchInput.value;
@@ -333,10 +359,17 @@ function renderSearch(): void {
     const li = document.createElement('li');
     li.classList.add(place.kind); // 'region' or 'island' — drives the type color below
     if (i === searchActive) li.classList.add('active');
-    const ic = document.createElement('span');
-    ic.className = 'ic';
+    let ic: HTMLElement;
+    if (place.kind === 'region') {
+      const sw = terrainSwatch();
+      applyTerrainSwatch(sw.fill, place.region.terrain); // the terrain panel's icon
+      ic = sw.root;
+    } else {
+      ic = document.createElement('span');
+      ic.className = 'ic';
+      ic.innerHTML = ISLAND_GLYPH; // static markup of our own, never the name
+    }
     ic.setAttribute('aria-hidden', 'true');
-    ic.innerHTML = TYPE_GLYPH[place.kind]; // static markup of our own, never the name
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = place.name;
@@ -462,15 +495,10 @@ function renderLegend(s: CrSummary): void {
   legend.innerHTML = '';
   for (const [terrain, count] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
     const li = document.createElement('li');
-    const swatch = document.createElement('i');
-    swatch.style.background = TERRAIN_COLORS[terrain];
-    const tile = sprites && tilesToggle.checked ? sprites.urlFor(terrain) : undefined;
-    if (tile) {
-      swatch.style.backgroundImage = `url("${tile}")`;
-      swatch.style.backgroundSize = 'contain';
-      swatch.style.backgroundRepeat = 'no-repeat';
-    }
-    li.append(swatch, document.createTextNode(`${TERRAIN_LABELS[terrain]} — ${count}`));
+    const sw = terrainSwatch();
+    applyTerrainSwatch(sw.fill, terrain);
+    sw.root.setAttribute('aria-hidden', 'true');
+    li.append(sw.root, document.createTextNode(`${TERRAIN_LABELS[terrain]} — ${count}`));
 
     if (terrain === 'unknown') {
       const raws = [...new Set(s.regions.map((r) => r.terrainRaw).filter((v): v is string => !!v))].slice(0, 4);
@@ -863,6 +891,7 @@ tilesToggle.addEventListener('change', () => {
   view.showSprites = tilesToggle.checked;
   view.draw();
   if (summary) renderLegend(summary); // the legend shows the tile or the colour
+  renderSearch(); // … and so do the region rows of the search results
   persistView();
 });
 
@@ -875,6 +904,7 @@ void TerrainSprites.load()
     sprites = loaded;
     view.sprites = loaded;
     if (summary) renderLegend(summary);
+    renderSearch(); // region rows pick up their terrain tile now that it is loaded
     view.draw();
   })
   .catch(() => {

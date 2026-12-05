@@ -443,13 +443,13 @@ main {
   gap: 4px;
 }
 
-#legend i {
-  display: inline-block;
+/* the legend's hexagon swatch: the shared .ic.swatch, a shade smaller than
+   the search rows and nudged onto the text baseline */
+#legend .ic.swatch {
   width: 12px;
   height: 12px;
   margin-right: 6px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.4);
+  vertical-align: -2px;
 }
 
 /* Island name of the selected region, editable in place. */
@@ -562,13 +562,17 @@ main {
   cursor: pointer;
 }
 
-/* the name is no longer the first child — the type glyph leads the row */
+/* the name follows the icon, not the space-between centre: the auto margin
+   eats the slack so short names sit close to the icon and only .kind stays right */
 #searchresults li > .name {
   overflow-wrap: anywhere;
+  margin-right: auto;
+  text-align: left;
 }
 
-/* Type glyph leading the row: hexagon for regions, mountain for islands.
-   Tinted like the kind label; decorative, so the text stays the fallback. */
+/* Icon leading the row: the terrain tile swatch for regions (the terrain
+   panel's look, colour + tile set from JS), a mountain glyph for islands.
+   Decorative, so the text stays the fallback. */
 #searchresults .ic {
   width: 16px;
   height: 16px;
@@ -585,8 +589,28 @@ main {
   color: #9ccc65;
 }
 
-#searchresults li.region .ic {
-  color: var(--accent);
+/* The hexagonal terrain swatch (search rows and terrain panel): a hexagon
+   like the map's own cells (pointy top, the 64×64 art geometry
+   (32,0)(64,16)(64,48)(32,64)(0,48)(0,16)). clip-path eats borders, so the
+   dark rim is a full hexagon and the tile a 1px-smaller one stacked on top
+   (JS: .rim + .fill inside .ic.swatch). */
+.ic.swatch {
+  position: relative;
+  display: inline-block;
+}
+
+.ic.swatch > span {
+  position: absolute;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+
+.ic.swatch > .rim {
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.ic.swatch > .fill {
+  inset: 1px;
 }
 
 #searchresults .kind {
@@ -598,6 +622,13 @@ main {
 /* Color-code result rows by type so islands and regions can be told apart at a
    glance — land-green for islands, the accent cyan for regions. The kind text
    itself stays as the colorblind-safe fallback. */
+/* Island rows speak louder: name and kind label in bold, so a named island
+   pops out among the regions of one query. */
+#searchresults li.island > .name,
+#searchresults li.island > .kind {
+  font-weight: 700;
+}
+
 #searchresults li.island .kind {
   color: #9ccc65;
 }
