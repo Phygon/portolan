@@ -299,6 +299,20 @@ leaves the transform at identity (or sizes a shape in device px while positionin
 it in CSS px) draws the map in the top-left quarter or as overlapping hexes —
 that was the flat-colour mode before this was fixed.
 
+**Küstengewässer und Tiefsee**: Eressea zählt jede Ozean-Region, die Land
+berührt, als Küste (dieselbe Land-Definition wie der Insel-Flood: alles außer
+`Ozean`, `Mahlstrom`, `Feuerwand`). Der CR schreibt sie nicht vor;
+`resolveIslands` leitet sie als `coastal`-Zellenmenge ab (ein 6-Nachbarn-Check
+pro Ozean-Zelle). Küstengewässer zeichnen normal, **Tiefsee** (Ozean ohne
+Land-Nachbarn) wird abgedunkelt — nach csmapfx, das ungesehene Regionen mit
+50 % Schwarz schattet (`overlayPixelColor(0.5, FXRGB(0,0,0))`, `map.cpp`).
+Die Abdunkelung ist eine vorberechnete Schatten-Kachel (`sprites.deepOcean`,
+dasselbe 64×64-GIF mit 50 % Schwarz über den deckenden Pixeln), kein Overlay
+auf dem gezeichneten Hex: ein Overlay-Deckhexagon überschrieb nur das Hex,
+nicht das 16-px-Spill der Nachbarkacheln, und liess helle Kanten stehen.
+Gezeichnet in allen Pfaden (Screen-Kacheln, Chunk-Bake, Export); der
+Flat-Modus nimmt den `DEEP_OCEAN`-Ton (Kachel-Mittel byte-weise halbiert).
+
 Terrain graphics (`Terrain-Bilder`, `src/render/sprites.ts`): the 64×64 tiles
 under `public/terrain/` are pre-scaled into a bucket ladder (`pickBucket`) and
 cached, so a chunk bake blits already-scaled bitmaps instead of resampling the
@@ -459,6 +473,9 @@ when the pixel budget shrinks a chosen zoom. Options:
   screen; an explicit zoom paints whatever is checked — the dialog says which case
   applies. `MAX_LABELS` still caps the walk.
 - **Terrain-Bilder** and **Inselnamen** default to the header toggles.
+- **Tiefsee abdunkeln** (default an) schaltet die Deep-Ocean-Dunklung im
+  Export ab — dann ist der ganze Ozean in einer Farbe; der Comment nennt
+  `Uniform ocean` nur dann. Die Ansicht bleibt immer Tiefsee-Look.
 - **Hintergrund** dunkel (the app's `#12161c`) or weiß — for OCR-friendly files.
 
 No coastline is stroked on the island PNG: the selection mark is a screen affordance,

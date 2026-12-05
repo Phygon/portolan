@@ -275,3 +275,46 @@ describe('landmasses (what hovering a region marks)', () => {
     expect(cellId(1, 0)).not.toBe(cellId(0, 1));
   });
 });
+
+describe('Küstengewässer', () => {
+  const coastalOf = (rows: [number, number, string][]) =>
+    resolveIslands(regions(cr(rows))).coastal;
+
+  it('marks every ocean hex that touches land', () => {
+    const coastal = coastalOf([
+      [0, 0, 'Berge'],
+      [1, 0, 'Ozean'], // Nachbar (0,0) ist Land
+      [0, 1, 'Ozean'], // Nachbar (0,0) ist Land
+      [1, 1, 'Ozean'], // nur Ozean-Nachbarn
+      [5, 5, 'Ozean'], // kein Nachbar vorhanden
+    ]);
+    expect(coastal.has(cellId(1, 0))).toBe(true);
+    expect(coastal.has(cellId(0, 1))).toBe(true);
+    expect(coastal.has(cellId(1, 1))).toBe(false);
+    expect(coastal.has(cellId(5, 5))).toBe(false);
+    expect(coastal.size).toBe(2);
+  });
+
+  it('counts Eisberg and Gang as land, Mahlstrom and Feuerwand not', () => {
+    const coastal = coastalOf([
+      [0, 0, 'Eisberg'],
+      [1, 0, 'Ozean'], // Eisberg berührt -> Küste
+      [-1, 0, 'Gang'],
+      [-1, 1, 'Ozean'], // Gang berührt -> Küste
+      [2, -1, 'Mahlstrom'],
+      [2, -2, 'Ozean'], // nur Mahlstrom-/Ozean-Nachbarschaft -> keine Küste
+    ]);
+    expect(coastal.has(cellId(1, 0))).toBe(true);
+    expect(coastal.has(cellId(-1, 1))).toBe(true);
+    expect(coastal.has(cellId(2, -2))).toBe(false);
+  });
+
+  it('leaves the sea alone when there is no land at all', () => {
+    expect(
+      coastalOf([
+        [0, 0, 'Ozean'],
+        [1, 0, 'Ozean'],
+      ]).size,
+    ).toBe(0);
+  });
+});

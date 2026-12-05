@@ -1,4 +1,9 @@
-import { type Region, TERRAIN_COLORS, type Terrain } from '../model.ts';
+import {
+  DEEP_OCEAN,
+  type Region,
+  TERRAIN_COLORS,
+  type Terrain,
+} from '../model.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
 import {
   type Bounds,
@@ -756,9 +761,14 @@ export class MapView {
     // Fill and stroke on the same path: building each hex path costs more than
     // the paint, and a neighbour strokes the shared edge anyway.
     for (const [terrain, color] of Object.entries(TERRAIN_COLORS)) {
-      bctx.fillStyle = color;
       for (const region of regions) {
         if (region.terrain !== terrain) continue;
+        // Tiefsee wie in den anderen Pfaden: Ozean ohne Land-Nachbarn.
+        bctx.fillStyle =
+          terrain === 'ocean' &&
+          !this.islands.coastal.has(cellId(region.x, region.y))
+            ? DEEP_OCEAN
+            : color;
         hex(region);
         bctx.fill();
         bctx.stroke();
@@ -955,7 +965,12 @@ export class MapView {
   ): void {
     const { ctx } = this;
     const size = tilePx / dpr; // the same box in CSS px
-    const sprite = sprites?.bitmap(this.tileTerrain(region.terrain), tilePx);
+    // Tiefsee: Ozean ohne Land-Nachbarn; Küstengewässer bleiben normal.
+    const deep =
+      region.terrain === 'ocean' &&
+      !this.islands.coastal.has(cellId(region.x, region.y));
+    let sprite = sprites?.bitmap(this.tileTerrain(region.terrain), tilePx);
+    if (deep && sprites) sprite = sprites.deepOcean(tilePx) ?? sprite;
     const sx = this.offsetX + px * this.scale;
     const sy = this.offsetY + py * this.scale;
     if (sprite) {
@@ -964,7 +979,7 @@ export class MapView {
     }
     // No sprite for this terrain: a hexagon in its own box. A square would sit
     // on a 64x48 grid and read as overlapping cubes.
-    ctx.fillStyle = TERRAIN_COLORS[region.terrain];
+    ctx.fillStyle = deep ? DEEP_OCEAN : TERRAIN_COLORS[region.terrain];
     this.hexPath(sx, sy, size / CELL_W);
     ctx.fill();
   }
@@ -993,7 +1008,11 @@ export class MapView {
         const px = row.baseX + region.x * CELL_W;
         if (px + CELL_W < viewMinX) continue;
         if (px > viewMaxX) break;
-        ctx.fillStyle = TERRAIN_COLORS[region.terrain];
+        ctx.fillStyle =
+          region.terrain === 'ocean' &&
+          !this.islands.coastal.has(cellId(region.x, region.y))
+            ? DEEP_OCEAN
+            : TERRAIN_COLORS[region.terrain];
         this.tilePath(
           this.offsetX + px * this.scale,
           this.offsetY + row.py * this.scale,
@@ -1167,14 +1186,18 @@ export class MapView {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
-        const sprite = sprites.bitmap(this.tileTerrain(region.terrain), bucket);
+        const deep =
+          region.terrain === 'ocean' &&
+          !this.islands.coastal.has(cellId(region.x, region.y));
+        let sprite = sprites.bitmap(this.tileTerrain(region.terrain), bucket);
+        if (deep && sprites) sprite = sprites.deepOcean(bucket) ?? sprite;
         if (sprite) {
           bctx.drawImage(sprite, px, py, bucket, bucket);
           continue;
         }
         // Terrain without a tile (an unmapped name): a coloured hexagon. A
         // fillRect here would sit on the 64x48 grid as an overlapping square.
-        bctx.fillStyle = TERRAIN_COLORS[region.terrain];
+        bctx.fillStyle = deep ? DEEP_OCEAN : TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
         bctx.moveTo(px, py);
         for (const [dx, dy] of HEX_VERTICES.slice(1))
@@ -1190,7 +1213,11 @@ export class MapView {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
-        bctx.fillStyle = TERRAIN_COLORS[region.terrain];
+        bctx.fillStyle =
+          region.terrain === 'ocean' &&
+          !this.islands.coastal.has(cellId(region.x, region.y))
+            ? DEEP_OCEAN
+            : TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
         const [first, ...rest] = HEX_VERTICES;
         bctx.moveTo(px + first![0] * k, py + first![1] * k);

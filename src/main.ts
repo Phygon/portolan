@@ -93,6 +93,7 @@ const pngNames = $<HTMLInputElement>('pngnames');
 const pngCoords = $<HTMLInputElement>('pngcoords');
 const pngIslands = $<HTMLInputElement>('pngislands');
 const pngTiles = $<HTMLInputElement>('pngtiles');
+const pngDeep = $<HTMLInputElement>('pngdeep');
 const pngBg = $<HTMLSelectElement>('pngbg');
 const pngSize = $<HTMLParagraphElement>('pngsize');
 const pngSave = $<HTMLButtonElement>('pngsave');
@@ -1068,6 +1069,7 @@ function openPngDialog(): void {
   pngCoords.checked = true;
   pngIslands.checked = islandsToggle.checked;
   pngTiles.checked = tilesToggle.checked;
+  pngDeep.checked = true;
   pngBg.value = 'dark';
   updatePngPlan();
   pngDlg.showModal();
@@ -1123,6 +1125,7 @@ function runPngExport(): void {
           scope,
           sprites: view.sprites,
           tiles: pngTiles.checked,
+          deepOcean: pngDeep.checked,
           islandNames: pngIslands.checked,
           showNames: pngNames.checked,
           showCoords: pngCoords.checked,

@@ -82,6 +82,17 @@ export const TERRAIN_COLORS: Record<Terrain, string> = {
   unknown: '#ece9d8',
 };
 
+/**
+ * Tiefsee wird abgedunkelt, Küstengewässer (siehe `coastal` in islands.ts)
+ * bleiben in normaler Farbe. Der Ton folgt csmapfx, das ungesehene Regionen
+ * mit `overlayPixelColor(0.5, FXRGB(0,0,0))` schattet (`map.cpp:573`): 50 %
+ * Schwarz über dem Kachel-Pixel. Die Abdunkelung sitzt als vorberechnete
+ * Schatten-Kachel auf der Ozean-Kachel (`sprites.deepOcean`), nicht als
+ * Overlay-Deckung — so bleibt das 16-px-Spill-Compositing sauber. Der
+ * Flat-Farbton ist das Ozean-Kachel-Mittel byte-weise halbiert.
+ */
+export const DEEP_OCEAN = '#343e6c';
+
 export const TERRAIN_LABELS: Record<Terrain, string> = {
   ocean: 'Ozean',
   swamp: 'Sumpf',

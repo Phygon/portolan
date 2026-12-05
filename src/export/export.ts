@@ -123,6 +123,8 @@ export interface ImageOptions {
   scope: ImageScope;
   sprites: TerrainSprites | null;
   tiles: boolean;
+  /** Tiefsee Abdunkelung abschaltbar; die Ansicht ist ohnehin Bildschirm-Look */
+  deepOcean: boolean;
   islandNames: boolean;
   showNames: boolean;
   showCoords: boolean;
@@ -179,6 +181,7 @@ export async function buildImageExport(
     window: box,
     sprites: options.sprites,
     tiles: options.tiles,
+    deepOcean: options.deepOcean,
     showNames: options.showNames,
     showCoords: options.showCoords,
     islandNames: options.islandNames,
@@ -272,6 +275,7 @@ function exportComment(
     parts.push(`Zoom auto (~${Math.round(zoom.autoHexPx)} px/hex)`);
   }
   if (options.tiles) parts.push('Terrain images');
+  if (scope !== 'view' && !options.deepOcean) parts.push('Uniform ocean');
   if (options.showNames) parts.push('Region names');
   if (options.showCoords) parts.push('Coordinates');
   if (scope !== 'view')

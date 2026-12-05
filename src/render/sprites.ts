@@ -74,6 +74,8 @@ export class TerrainSprites {
   private readonly tiles = new Map<Terrain, TerrainTile>();
   private readonly bitmaps = new Map<Terrain, ImageBitmap>();
   private readonly mips = new Map<string, SpriteSource>();
+  /** Ocean tile with 50 % black over it — csmap's terrainShadow trick. */
+  private deepSource: ImageBitmap | null = null;
 
   private constructor(manifest: TerrainManifest) {
     this.width = manifest.width;
@@ -106,6 +108,8 @@ export class TerrainSprites {
         sprites.bitmaps.set(tile.terrain, await createImageBitmap(blob));
       }),
     );
+    const ocean = sprites.bitmaps.get('ocean');
+    if (ocean) sprites.deepSource = await darkenHalf(ocean);
     return sprites;
   }
 
@@ -124,18 +128,48 @@ export class TerrainSprites {
   /** The tile for `terrain`, pre-scaled to the bucket nearest `tilePx` device px. */
   bitmap(terrain: Terrain, tilePx: number): SpriteSource | undefined {
     const source = this.bitmaps.get(terrain);
-    if (!source) return undefined;
+    return source ? this.scaled(source, terrain, tilePx) : undefined;
+  }
 
+  /**
+   * The darkened ocean tile for deep sea. Baking the darkening into the tile
+   * (instead of tinting an overlay hexagon on top) keeps the spill compositing
+   * clean: the neighbours' overlapping bevels carry the darkening with them.
+   */
+  deepOcean(tilePx: number): SpriteSource | undefined {
+    return this.deepSource
+      ? this.scaled(this.deepSource, 'deep', tilePx)
+      : undefined;
+  }
+
+  private scaled(
+    source: SpriteSource,
+    key: string,
+    tilePx: number,
+  ): SpriteSource {
     const bucket = pickBucket(tilePx);
-    const key = `${terrain}:${bucket}`;
-    const cached = this.mips.get(key);
+    const cacheKey = `${key}:${bucket}`;
+    const cached = this.mips.get(cacheKey);
     if (cached) return cached;
 
     if (this.mips.size >= MIP_CACHE) this.mips.clear();
-    const scaled = bucket === this.width ? source : scaleTo(source, bucket);
-    this.mips.set(key, scaled);
+    const scaled =
+      bucket === this.width ? source : scaleTo(source as ImageBitmap, bucket);
+    this.mips.set(cacheKey, scaled);
     return scaled;
   }
+}
+
+/** The same tile with 50 % black over the opaque pixels — csmap's shadow tiles. */
+async function darkenHalf(source: ImageBitmap): Promise<ImageBitmap> {
+  const canvas = new OffscreenCanvas(source.width, source.height);
+  const dc = canvas.getContext('2d');
+  if (!dc) return source;
+  dc.drawImage(source, 0, 0);
+  dc.globalCompositeOperation = 'source-atop';
+  dc.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  dc.fillRect(0, 0, source.width, source.height);
+  return createImageBitmap(canvas);
 }
 
 /**

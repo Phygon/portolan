@@ -128,6 +128,12 @@ export interface IslandMap {
   landmasses: Landmass[];
   /** `cellId(x, y)` -> landmass id, for every land cell */
   landmassOf: Map<number, number>;
+  /**
+   * `cellId(x, y)` of every ocean hex that touches land — the Küstengewässer.
+   * "Land" is the flood's own definition: everything that is not Ozean,
+   * Mahlstrom or Feuerwand, so Eisberg and Gang count as coast-adjacent too.
+   */
+  coastal: Set<number>;
   /** landmass a cell belongs to (`undefined` for sea and firewall) */
   islandAt(x: number, y: number): Landmass | undefined;
   /** name of that landmass after the `Insel` tag flood */
@@ -183,6 +189,20 @@ export function resolveIslands(
     }
 
     landmasses.push({ id, cells });
+  }
+
+  // Küstengewässer: ein Ozean-Hex mit mindestens einem Land-Nachbarn. Der
+  // Nachbar gilt als Land, wenn er nicht selbst FLOOD_STOP ist — dieselbe
+  // Definition, die auch die Landmassen trägt.
+  const coastal = new Set<number>();
+  for (const r of regions) {
+    if (r.terrain !== 'ocean') continue;
+    for (const [dx, dy] of NEIGHBOURS) {
+      if (landmassOf.has(cellId(r.x + dx, r.y + dy))) {
+        coastal.add(cellId(r.x, r.y));
+        break;
+      }
+    }
   }
 
   // A tag names its whole landmass; the first tag to reach it wins. A tag on a
@@ -255,6 +275,7 @@ export function resolveIslands(
     labels,
     landmasses,
     landmassOf,
+    coastal,
     islandAt,
     nameAt: (x, y) => islandAt(x, y)?.name,
   };
