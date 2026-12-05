@@ -1,3 +1,16 @@
+@import 'tailwindcss';
+
+/* Tailwind theme: the app palette, so utilities like bg-panel / text-muted
+   work. The hand-written CSS below keeps using the same custom properties. */
+@theme {
+  --color-bg: #12161c;
+  --color-panel: #1b2129;
+  --color-line: #2b333e;
+  --color-text: #dfe5ec;
+  --color-muted: #93a1b0;
+  --color-accent: #22d3ee;
+}
+
 :root {
   --bg: #12161c;
   --panel: #1b2129;
@@ -10,13 +23,11 @@
   --route-red: #ff6257;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* box-sizing, margin/padding resets, form-control font/color inheritance,
+   [hidden]{display:none} etc. come from Tailwind's preflight — not repeated here. */
 
 html,
 body {
-  margin: 0;
   height: 100%;
   background: var(--bg);
   color: var(--text);
@@ -110,10 +121,6 @@ body {
   font-size: 13px;
 }
 
-.brandcard p {
-  margin: 0;
-}
-
 .brandcard strong {
   font-weight: 700;
 }
@@ -135,7 +142,6 @@ body {
    image). 208px keeps the whole card under the header without scrolling on a laptop
    window and gives 284x208, so a 600px-wide file is enough for a retina display. */
 .brandimg {
-  display: block;
   /* the card is a column flex container: without this, stretch makes width:auto
      fill the card and the chart is painted wider than its aspect ratio allows */
   align-self: center;
@@ -224,17 +230,11 @@ main {
 #map {
   width: 100%;
   height: 100%;
-  display: block;
   cursor: crosshair;
   touch-action: none;
 }
 
-/* `hidden` must win over display:grid, or the hint stays on top of a loaded map. */
-/* Loading indicator (read → parse → draw). `[hidden]` needs the explicit rule:
-   our own display beats the UA rule, same trap as #drop. */
-#loading[hidden] {
-  display: none;
-}
+/* Loading indicator (read → parse → draw). */
 #loading {
   position: absolute;
   inset: 0;
@@ -268,10 +268,6 @@ main {
     animation: none;
   }
 }
-#drop[hidden] {
-  display: none;
-}
-
 #drop {
   position: absolute;
   inset: 16px;
@@ -305,9 +301,6 @@ main {
 }
 
 /* Taschenrechner: the prompt-input box floating at the bottom centre of the map. */
-#promptbox[hidden] {
-  display: none;
-}
 #promptbox {
   position: absolute;
   left: 50%;
@@ -317,7 +310,6 @@ main {
   align-items: center;
   gap: 8px;
   width: min(640px, calc(100% - 32px));
-  box-sizing: border-box;
   padding: 7px 8px 7px 16px;
   /* transparent until hovered or focused: at rest only a faint dashed outline
      and the muted route icon mark the slot, so the pill never covers the map.
@@ -372,17 +364,14 @@ main {
   border-radius: 4px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--route-red) 55%, transparent);
 }
+/* border:0, padding:0 and font:inherit come from preflight — the input must
+   keep them so its glyphs stay in sync with the mirror layer above. */
 #routeinput {
   position: relative;
   display: block;
   width: 100%;
-  box-sizing: border-box;
-  border: 0;
-  padding: 0; /* the UA's 1px/2px would desync the glyphs from the mirror layer */
   outline: 0;
-  background: transparent;
   color: var(--text);
-  font: inherit;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
 }
 #routeinput::placeholder {
@@ -483,9 +472,6 @@ main {
 }
 
 #legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: grid;
   gap: 4px;
 }
@@ -508,8 +494,6 @@ main {
 #islandname {
   width: 100%;
   padding: 5px 8px;
-  font: inherit;
-  color: inherit;
   background: var(--panel-deep, rgba(0, 0, 0, 0.25));
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -544,8 +528,6 @@ main {
 #searchinput {
   width: 100%;
   padding: 5px 8px;
-  font: inherit;
-  color: inherit;
   background: var(--panel-deep, rgba(0, 0, 0, 0.25));
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -622,18 +604,10 @@ main {
 }
 
 #searchresults {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: grid;
   gap: 2px;
   max-height: 300px;
   overflow: auto;
-}
-
-/* the id rule above outranks the UA's [hidden] — say it again */
-#searchresults[hidden] {
-  display: none;
 }
 
 #searchresults li {
@@ -666,7 +640,6 @@ main {
 #searchresults .ic svg {
   width: 100%;
   height: 100%;
-  display: block;
 }
 
 #searchresults li.island .ic {
@@ -743,7 +716,6 @@ main {
   align-items: center;
   justify-content: center;
   width: 38px;
-  padding: 0;
   color: var(--text);
   background: #222a34;
   border: 1px solid var(--line);
@@ -791,7 +763,6 @@ main {
   display: grid;
   grid-template-columns: 70px 1fr;
   gap: 2px 8px;
-  margin: 0;
 }
 
 #detail dt {
@@ -799,6 +770,5 @@ main {
 }
 
 #detail dd {
-  margin: 0;
   overflow-wrap: anywhere;
 }

@@ -21,8 +21,10 @@
     "ghost": "node scripts/build-ghost-map.ts"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/strictest": "^2.0.9",
     "@types/node": "^26.6.11",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^7.1.7",
     "vitest": "^3.2.4"
