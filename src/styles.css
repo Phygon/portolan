@@ -1,7 +1,9 @@
 @import 'tailwindcss';
 
-/* Tailwind theme: the app palette, so utilities like bg-panel / text-muted
-   work. The hand-written CSS below keeps using the same custom properties. */
+/* The one palette: @theme is the only place colors are defined. Tailwind
+   emits the --color-* custom properties on :root, so both the utilities
+   (bg-panel, text-muted) and the hand-written CSS below (var(--color-line))
+   read the same values. */
 @theme {
   --color-bg: #12161c;
   --color-panel: #1b2129;
@@ -11,18 +13,9 @@
   --color-accent: #22d3ee;
   /* the raised control background (buttons, selects, toggles) */
   --color-control: #222a34;
-}
-
-:root {
-  --bg: #12161c;
-  --panel: #1b2129;
-  --line: #2b333e;
-  --text: #dfe5ec;
-  --muted: #93a1b0;
-  --accent: #22d3ee;
   /* the route red — same value as ROUTE_ARROW in render/map-view.ts, so the
      warning pills and the drawn route never drift apart */
-  --route-red: #ff6257;
+  --color-route-red: #ff6257;
 }
 
 /* box-sizing, margin/padding resets, form-control font/color inheritance,
@@ -31,8 +24,8 @@
 html,
 body {
   height: 100%;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--color-bg);
+  color: var(--color-text);
   font: 14px/1.4 system-ui, sans-serif;
 }
 
@@ -52,8 +45,8 @@ body {
   flex-wrap: wrap;
   gap: 10px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-panel);
 }
 
 /* Long status text must not push the bar wider than the window. flex-basis 0
@@ -99,11 +92,11 @@ body {
   max-height: calc(100dvh - 58px);
   overflow: auto;
   padding: 16px 12px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--color-panel);
   box-shadow: 0 10px 24px rgb(0 0 0 / 0.45);
-  color: var(--text);
+  color: var(--color-text);
   font-weight: 400;
   font-size: 14px; /* Wikipedia body: 14px / 1.6 system sans */
   line-height: 1.6;
@@ -150,19 +143,19 @@ body {
   width: auto;
   height: 208px;
   max-width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: 4px;
 }
 
 .brandcard small {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 
 
 #status {
-  color: var(--muted);
+  color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -186,7 +179,7 @@ main {
 }
 
 #canvaswrap.dragging {
-  outline: 2px dashed var(--muted);
+  outline: 2px dashed var(--color-muted);
   outline-offset: -10px;
 }
 
@@ -212,13 +205,13 @@ main {
 #loading .spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid var(--line);
+  border: 3px solid var(--color-line);
   border-top-color: #f6e0a6;
   border-radius: 50%;
   animation: portolan-spin 0.8s linear infinite;
 }
 #loadingtext {
-  color: var(--text);
+  color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
 @keyframes portolan-spin {
@@ -239,7 +232,7 @@ main {
   align-content: center; /* otherwise the two auto rows stretch to the box and the lines sit far apart */
   row-gap: 6px;
   text-align: center;
-  border: 2px dashed var(--muted);
+  border: 2px dashed var(--color-muted);
   border-radius: 8px;
   background: rgba(11, 14, 19, 0.42); /* thin enough that the ghost map behind the text reads */
   font-size: 20px;
@@ -288,13 +281,13 @@ main {
 #promptbox:hover,
 #promptbox:focus-within {
   border-style: solid;
-  border-color: var(--line);
+  border-color: var(--color-line);
   background: rgba(18, 22, 28, 0.82);
   backdrop-filter: blur(8px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
 #promptbox:focus-within {
-  border-color: var(--accent);
+  border-color: var(--color-accent);
 }
 /* the input sits in a wrapper so the highlight layer can mirror its box:
    #routehl paints a red pill behind an unknown route token (the input's
@@ -323,9 +316,9 @@ main {
   color: transparent;
 }
 #routehl .bad {
-  background: color-mix(in srgb, var(--route-red) 28%, transparent);
+  background: color-mix(in srgb, var(--color-route-red) 28%, transparent);
   border-radius: 4px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--route-red) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-route-red) 55%, transparent);
 }
 /* border:0, padding:0 and font:inherit come from preflight — the input must
    keep them so its glyphs stay in sync with the mirror layer above. */
@@ -334,11 +327,11 @@ main {
   display: block;
   width: 100%;
   outline: 0;
-  color: var(--text);
+  color: var(--color-text);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
 }
 #routeinput::placeholder {
-  color: var(--muted);
+  color: var(--color-muted);
   /* the placeholder belongs to the pill: transparent while the pill is, and
      fades in with it on hover or focus */
   opacity: 0;
@@ -354,7 +347,7 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   /* the pill's padding, border and one text line are always reserved (the
@@ -371,32 +364,32 @@ main {
     border-color 0.15s ease;
 }
 #routelab:not(:empty) {
-  color: var(--text);
+  color: var(--color-text);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
 }
 /* unknown route token: the chip and the in-field highlight are the route red */
 #routelab.warn {
-  color: var(--route-red);
+  color: var(--color-route-red);
 }
 
 /* the chip's background follows the promptbox: solid only while the pill is */
 #promptbox:hover #routelab:not(:empty),
 #promptbox:focus-within #routelab:not(:empty) {
-  border-color: var(--line);
-  background: var(--panel);
+  border-color: var(--color-line);
+  background: var(--color-panel);
   text-shadow: none;
 }
 
 #drop small {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 #side {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--color-line);
   padding: 12px;
   overflow: auto;
-  background: var(--panel);
+  background: var(--color-panel);
 }
 
 #side h2,
@@ -405,7 +398,7 @@ main {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 /* The legend is the long block, and the last one in the sidebar, so it folds. */
@@ -470,67 +463,12 @@ main {
 
 /* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
    it. The badge sits at the right edge and fades out as soon as the user types,
-   so it never competes with the query. */
+   so it never competes with the query. Both shortcut badges (search field and
+   prompt box) are styled as Tailwind utilities in the markup: peer-/group-has-
+   variants drive their fade, group-hover/group-focus-within the prompt box's
+   chip-like border. */
 .search-field {
   position: relative;
-}
-
-/* the prompt box's shortcut badge: like the search field's, but tuned to sit
-   over the map (no solid panel background, readable via a text shadow) and
-   round like the pill it lives in */
-.prompt-kbd {
-  position: absolute;
-  right: 8px; /* the box's end: over the (empty) chip area, and it fades out
-                 as soon as anything is typed, so they never collide */
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 1px 7px;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--muted);
-  background: transparent;
-  /* the chip's styling: no visible outline at rest, and border + panel
-     background appear together once the box is hovered or focused */
-  border: 1px solid transparent;
-  border-radius: 999px;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the box is transparent */
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-#promptbox:hover .prompt-kbd,
-#promptbox:focus-within .prompt-kbd {
-  border-color: var(--line);
-  background: var(--panel);
-  text-shadow: none;
-}
-
-/* fade once the user types, like the search badge */
-#promptbox:has(#routeinput:not(:placeholder-shown)) .prompt-kbd {
-  opacity: 0;
-}
-
-.search-kbd {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 1px 5px;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--muted);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-/* Fade the hint away once there is a query (placeholder no longer shown). */
-#searchinput:not(:placeholder-shown) + .search-kbd {
-  opacity: 0;
 }
 
 #searchresults {
@@ -602,7 +540,7 @@ main {
 
 #searchresults .kind {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--color-muted);
   white-space: nowrap;
 }
 
@@ -621,17 +559,17 @@ main {
 }
 
 #searchresults li.region .kind {
-  color: var(--accent);
+  color: var(--color-accent);
 }
 
 #searchresults li:hover,
 #searchresults li.active {
-  background: var(--line);
+  background: var(--color-line);
 }
 
 #searchresults li.none,
 #searchresults li.more {
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 12px;
   cursor: default;
 }
@@ -646,7 +584,7 @@ main {
   display: block;
   margin-top: 6px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--color-muted);
   overflow-wrap: anywhere;
 }
 
@@ -665,7 +603,7 @@ main {
 }
 
 #detail dt {
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 #detail dd {

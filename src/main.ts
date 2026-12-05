@@ -523,14 +523,13 @@ window.addEventListener('keydown', (event) => {
 });
 
 // The badges advertise the shortcut with the platform's modifier: ⌘ on Apple,
-// Strg elsewhere (the handlers accept both). Queried by class, so the badges
-// need no id of their own.
+// Strg elsewhere (the handlers accept both). Each field hosts exactly one kbd.
 const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-const searchKbd = document.querySelector<HTMLElement>('.search-kbd');
+const searchKbd = document.querySelector<HTMLElement>('.search-field kbd');
 if (searchKbd && isApple) {
   searchKbd.textContent = '⌘F';
 }
-const promptKbd = document.querySelector<HTMLElement>('.prompt-kbd');
+const promptKbd = document.querySelector<HTMLElement>('#promptbox kbd');
 if (promptKbd && isApple) {
   promptKbd.textContent = '⌘/';
 }

@@ -181,7 +181,7 @@
           <span><code>.cr</code>-Datei hier ablegen</span>
           <small>Die Daten bleiben im Browser.</small>
         </div>
-        <form id="promptbox" hidden>
+        <form id="promptbox" class="group" hidden>
           <div class="inputwrap">
             <div id="routehl" aria-hidden="true"></div>
             <input
@@ -195,7 +195,11 @@
             />
           </div>
           <output id="routelab" for="routeinput" aria-live="polite"></output>
-          <kbd class="prompt-kbd" aria-hidden="true">Strg+/</kbd>
+          <kbd
+            class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-transparent px-[7px] py-[1px] text-[11px] text-muted [font-family:inherit] [text-shadow:0_1px_8px_rgba(0,0,0,0.9)] transition-[opacity,background-color,border-color] duration-150 group-hover:border-line group-hover:bg-panel group-hover:[text-shadow:none] group-focus-within:border-line group-focus-within:bg-panel group-focus-within:[text-shadow:none] group-has-[#routeinput:not(:placeholder-shown)]:opacity-0"
+            aria-hidden="true"
+            >Strg+/</kbd
+          >
         </form>
       </div>
       <aside id="side">
@@ -205,13 +209,17 @@
             <input
               id="searchinput"
               type="text"
-              class="w-full rounded border border-line bg-black/25 px-2 py-[5px] focus:border-accent focus:outline focus:outline-1 focus:outline-accent"
+              class="peer w-full rounded border border-line bg-black/25 px-2 py-[5px] focus:border-accent focus:outline focus:outline-1 focus:outline-accent"
               placeholder="Region oder Insel"
               title="Nach Regions- und Inselnamen suchen; Enter springt hin"
               autocomplete="off"
               spellcheck="false"
             />
-            <kbd class="search-kbd" aria-hidden="true">Strg+F</kbd>
+            <kbd
+              class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-line bg-panel px-[5px] py-[1px] text-[11px] text-muted [font-family:inherit] transition-opacity duration-150 peer-[&:not(:placeholder-shown)]:opacity-0"
+              aria-hidden="true"
+              >Strg+F</kbd
+            >
           </div>
           <ul id="searchresults" hidden></ul>
         </div>
