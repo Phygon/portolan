@@ -174,10 +174,21 @@
         </form>
       </div>
       <aside id="side">
-        <details id="legendbox" open>
-          <summary title="Legende ein- und ausklappen">Terrain</summary>
-          <ul id="legend"></ul>
-        </details>
+        <h2>Suche</h2>
+        <div id="searchedit">
+          <div class="search-field">
+            <input
+              id="searchinput"
+              type="text"
+              placeholder="Region oder Insel"
+              title="Nach Regions- und Inselnamen suchen; Enter springt hin"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <kbd class="search-kbd" aria-hidden="true">Strg+F</kbd>
+          </div>
+          <ul id="searchresults" hidden></ul>
+        </div>
         <h2>Insel</h2>
         <div id="islandedit">
           <div id="islandrow">
@@ -221,6 +232,10 @@
         <span id="exhint"></span>
         <h2>Region</h2>
         <dl id="detail"><dt>—</dt><dd>Hex anklicken</dd></dl>
+        <details id="legendbox" open>
+          <summary title="Legende ein- und ausklappen">Terrain</summary>
+          <ul id="legend"></ul>
+        </details>
       </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>

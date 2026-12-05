@@ -406,7 +406,7 @@ main {
   color: var(--muted);
 }
 
-/* The legend is the long block in the sidebar, so it folds. */
+/* The legend is the long block, and the last one in the sidebar, so it folds. */
 #legendbox > summary {
   display: flex;
   align-items: center;
@@ -481,6 +481,143 @@ main {
   min-width: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+/* Name search: the field, then the ranked hits. A row shows the name and a
+   muted hint (coordinates, or the island's size); the keyboard cursor is
+   .active, set by the arrow keys. */
+#searchedit {
+  display: grid;
+  gap: 6px;
+}
+
+#searchinput {
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--panel-deep, rgba(0, 0, 0, 0.25));
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+#searchinput:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+/* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
+   it. The badge sits at the right edge and fades out as soon as the user types,
+   so it never competes with the query. */
+.search-field {
+  position: relative;
+}
+
+.search-kbd {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* Fade the hint away once there is a query (placeholder no longer shown). */
+#searchinput:not(:placeholder-shown) + .search-kbd {
+  opacity: 0;
+}
+
+#searchresults {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+/* the id rule above outranks the UA's [hidden] — say it again */
+#searchresults[hidden] {
+  display: none;
+}
+
+#searchresults li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* the name is no longer the first child — the type glyph leads the row */
+#searchresults li > .name {
+  overflow-wrap: anywhere;
+}
+
+/* Type glyph leading the row: hexagon for regions, mountain for islands.
+   Tinted like the kind label; decorative, so the text stays the fallback. */
+#searchresults .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+#searchresults .ic svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#searchresults li.island .ic {
+  color: #9ccc65;
+}
+
+#searchresults li.region .ic {
+  color: var(--accent);
+}
+
+#searchresults .kind {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Color-code result rows by type so islands and regions can be told apart at a
+   glance — land-green for islands, the accent cyan for regions. The kind text
+   itself stays as the colorblind-safe fallback. */
+#searchresults li.island .kind {
+  color: #9ccc65;
+}
+
+#searchresults li.region .kind {
+  color: var(--accent);
+}
+
+#searchresults li:hover,
+#searchresults li.active {
+  background: var(--line);
+}
+
+#searchresults li.none,
+#searchresults li.more {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: default;
+}
+
+#searchresults li.none:hover,
+#searchresults li.more:hover {
+  background: none;
 }
 
 #islandsave {

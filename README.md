@@ -11,7 +11,7 @@ Küste, ein Netz aus Peilungen, leeres Binnenland. Dieselbe Geste wie diese Kart
 Eigenes Projekt; CsMapFx ist nur die Format-Referenz, kein Fork.
 
 Status: MVP skeleton — parser, geometry, canvas renderer with the CsMapFx region
-graphics, pan/zoom, hover/click inspect, legend, plane selector, island labels,
+graphics, pan/zoom, hover/click inspect, name search, legend, plane selector, island labels,
 and hovering a region marks its whole island. Format and hex math are ported
 from CsMapFx.
 
@@ -31,8 +31,10 @@ while the pointer is elsewhere). `Insel-Markierung` switches that outline off,
 `Inseln` switches island names off, `Terrain-Bilder` switches the region graphics
 off (flat terrain colours instead). The three checkboxes are remembered across
 reloads (`localStorage`, key `portolan.view.v1`). In the sidebar, the **Terrain** heading
-folds the legend away, and so does the app remember (`terrainOpen` in the same key). The
-**Insel** field between the terrain legend and the selected region shows the name of that
+(the last block, behind the region detail) folds the legend away, and so does the app
+remember (`terrainOpen` in the same key). The **Suche** field at the top of the sidebar finds any named region or
+island — umlaut- and typo-tolerant, Enter or click jumps to it and the map flies there. The
+**Insel** field below it shows the name of that
 region's island and can be edited: the disk button at the end of the field (or Enter)
 renames the whole landmass on the map
 and remembers it for this map (`localStorage`, key `portolan.island-names.v2`, keyed by

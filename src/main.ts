@@ -8,6 +8,14 @@ import {
   type ImageScope,
 } from './export/export.ts';
 import { MapView } from './render/map-view.ts';
+import {
+  buildSearchIndex,
+  emptySearchIndex,
+  searchPlaces,
+  type Place,
+  type SearchHit,
+  type SearchIndex,
+} from './search/search.ts';
 import { parseRoute } from './route/route.ts';
 import { evaluateExpression } from './route/expr.ts';
 import { TerrainSprites } from './render/sprites.ts';
@@ -70,6 +78,8 @@ const wrap = $<HTMLDivElement>('canvaswrap');
 const promptBox = $<HTMLFormElement>('promptbox');
 const routeInput = $<HTMLInputElement>('routeinput');
 const routeLab = $<HTMLOutputElement>('routelab');
+const searchInput = $<HTMLInputElement>('searchinput');
+const searchResults = $<HTMLUListElement>('searchresults');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
@@ -276,6 +286,158 @@ promptBox.addEventListener('submit', (event) => {
   applyRouteInput();
 });
 
+/**
+ * The sidebar search: every named region of the report plus the named islands
+ * of the plane on screen. The index is rebuilt when a map opens or the plane
+ * changes; the query itself runs over a few thousand entries, so it needs no
+ * debounce.
+ */
+let placeIndex: SearchIndex = emptySearchIndex();
+/** the hits of the query as it stands, in rank order — what Enter and clicks pick from */
+let searchHits: SearchHit[] = [];
+let searchActive = -1;
+/** a search hit on another plane: the plane handler jumps here once it is drawn */
+let pendingJump: Region | null = null;
+
+function rebuildSearchIndex(): void {
+  placeIndex = summary ? buildSearchIndex(summary.regions, view.islandMap.labels) : emptySearchIndex();
+}
+
+/** Small type glyph leading each result row: a hexagon for regions (the map's
+ *  own cell shape), a mountain for islands. Static markup, tinted by CSS. */
+const TYPE_GLYPH: Record<'region' | 'island', string> = {
+  region:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' +
+    '<polygon points="12,2.5 20.2,7.25 20.2,16.75 12,21.5 3.8,16.75 3.8,7.25"/></svg>',
+  island:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' +
+    '<path d="M2.5 19 L9 6.5 L13 13 L16 8 L21.5 19 Z"/></svg>',
+};
+
+function renderSearch(): void {
+  const query = searchInput.value;
+  searchResults.innerHTML = '';
+  searchResults.hidden = !query.trim();
+  if (!query.trim()) {
+    searchHits = [];
+    searchActive = -1;
+    return;
+  }
+
+  const { hits, total } = searchPlaces(placeIndex, query, 30);
+  searchHits = hits;
+  searchActive = hits.length ? 0 : -1;
+
+  for (const [i, hit] of hits.entries()) {
+    const place = hit.place;
+    const li = document.createElement('li');
+    li.classList.add(place.kind); // 'region' or 'island' — drives the type color below
+    if (i === searchActive) li.classList.add('active');
+    const ic = document.createElement('span');
+    ic.className = 'ic';
+    ic.setAttribute('aria-hidden', 'true');
+    ic.innerHTML = TYPE_GLYPH[place.kind]; // static markup of our own, never the name
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = place.name;
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    if (place.kind === 'region') {
+      const r = place.region;
+      kind.textContent =
+        (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) + ` · (${r.x},${r.y})`;
+    } else {
+      kind.textContent = `Insel · ${place.cells} Hex`;
+    }
+    // typo-tolerant hits are marked, so a fuzzy match never looks like a real name
+    if (hit.distance !== undefined) kind.textContent = `≈ ${kind.textContent}`;
+    li.append(ic, name, kind);
+    li.addEventListener('click', () => gotoPlace(place));
+    searchResults.append(li);
+  }
+
+  if (!hits.length) {
+    const none = document.createElement('li');
+    none.className = 'none';
+    none.textContent = 'keine Treffer';
+    searchResults.append(none);
+  } else if (total > hits.length) {
+    const more = document.createElement('li');
+    more.className = 'more';
+    more.textContent = `… und ${total - hits.length} weitere`;
+    searchResults.append(more);
+  }
+}
+
+function markSearchActive(): void {
+  const rows = searchResults.children;
+  for (let i = 0; i < rows.length; i++) rows[i]?.classList.toggle('active', i === searchActive);
+  rows[searchActive]?.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Jump to a hit: a region gets selected (and its plane switched first when the
+ * hit is on another one), an island only frames its landmass — an island is no
+ * region, so the selection is dropped rather than faked.
+ */
+function gotoPlace(place: Place): void {
+  searchResults.hidden = true;
+  if (place.kind === 'region') {
+    const r = place.region;
+    if (r.plane !== view.currentPlane) {
+      pendingJump = r;
+      planeSelect.value = String(r.plane);
+      planeSelect.dispatchEvent(new Event('change'));
+      return; // the plane handler selects and flies once the new plane is drawn
+    }
+    view.selectRegion(r);
+    view.flyToCell(r.x, r.y);
+    statusEl.textContent = `${r.name} (${r.x},${r.y}) · Ebene ${r.plane}`;
+  } else {
+    view.selectRegion(null);
+    view.flyToBounds(place.minX, place.minY, place.maxX, place.maxY);
+    statusEl.textContent = `Insel ${place.name} · ${place.cells} Hex`;
+  }
+}
+
+searchInput.addEventListener('input', renderSearch);
+searchInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!searchHits.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    searchActive = (searchActive + step + searchHits.length) % searchHits.length;
+    markSearchActive();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const place = searchHits[searchActive]?.place;
+    if (place) gotoPlace(place);
+  } else if (event.key === 'Escape') {
+    searchInput.value = '';
+    renderSearch();
+  }
+});
+
+// Ctrl+F (Cmd+F on macOS) jumps to the name search instead of the browser's
+// find bar: the map is canvas pixels, not searchable text, so "find" should
+// reach the app's own search. Skipped with no map loaded — the index would be
+// empty, so the browser find is left to do its thing.
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+  if (summary === null) return;
+  event.preventDefault();
+  searchInput.focus();
+  searchInput.select();
+});
+
+// The badge advertises the shortcut with the platform's modifier: ⌘ on Apple,
+// Strg elsewhere (the handler accepts both). Queried by class, so the badge
+// needs no id of its own.
+const searchKbd = document.querySelector<HTMLElement>('.search-kbd');
+if (searchKbd && /Mac|iPhone|iPad|iPod/.test(navigator.platform)) {
+  searchKbd.textContent = '⌘F';
+}
+
 function stage(text: string): void {
   loading.hidden = false;
   drop.hidden = true; // an empty viewer would otherwise show the hint through the spinner
@@ -374,6 +536,9 @@ function show(s: CrSummary, name: string, ms: number): void {
     renderDetail(null);
     promptBox.hidden = false;
     clearRoutePrompt();
+    rebuildSearchIndex();
+    searchInput.value = '';
+    renderSearch();
     loading.hidden = true;
     statusEl.textContent = reportLine(s, Boolean(restore), ms);
   });
@@ -536,6 +701,14 @@ planeSelect.addEventListener('change', () => {
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
     clearRoutePrompt(); // the route belonged to the old plane's selection
+    rebuildSearchIndex(); // the island half of the index belongs to the old plane
+    const jump = pendingJump;
+    pendingJump = null;
+    if (jump) {
+      view.selectRegion(jump); // a search hit from another plane: land on it
+      view.flyToCell(jump.x, jump.y);
+      statusEl.textContent = `${jump.name} (${jump.x},${jump.y}) · Ebene ${jump.plane}`;
+    }
     scheduleSession();
   });
 });
@@ -574,6 +747,9 @@ function forgetMap(): void {
   drop.hidden = false; // the hint is for an empty viewer
   promptBox.hidden = true;
   clearRoutePrompt();
+  placeIndex = emptySearchIndex();
+  searchInput.value = '';
+  renderSearch();
   updateForget();
 }
 

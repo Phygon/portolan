@@ -106,7 +106,7 @@ firewall cells belong to no island. The `Insel-Markierung` checkbox
 status line alone. Cost: ~170 ms for a 148k-region plane, once per plane switch;
 highlight paths are built on first use and cached.
 
-Renaming an island happens in the sidebar: the **Insel** block under *terrain* holds the
+Renaming an island happens in the sidebar: the **Insel** block at the top of the sidebar holds the
 name of the landmass the **selected** region belongs to (not the hovered one, which
 would keep resetting the field) in a plain text input, and `speichern` or Enter applies
 it. A typed-in name is keyed by `islandKey()` — the anchor hex of that landmass (leftmost
@@ -211,6 +211,8 @@ src/route/route.ts       Taschenrechner route grammar (csmapfx sendRouteCmds): p
 src/route/expr.ts        the calculator half: a small arithmetic parser instead of TinyJS
 src/render/islands.ts    landmasses + Insel names (csmapfx flood rule): islandAt, nameAt,
                          labels, landmassEdges (coastline), islandKey (rename anchor)
+src/search/search.ts     name search: buildSearchIndex over named regions + island labels,
+                         umlaut-folded substring match (pure, unit-tested)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
 src/settings.ts          header checkboxes + typed-in island names, read from / written to
@@ -220,7 +222,8 @@ src/export/export.ts     the way out: renames → patches → patched .cr, windo
 src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resolution
 src/worker/parse-worker.ts  decode + parse off the main thread
 src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, island
-                         name editor, detail panel, loading indicator, export buttons
+                         name editor, name search, detail panel, loading indicator,
+                         export buttons
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
@@ -427,7 +430,15 @@ csmapfx's "Taschenrechner" (`calc.cpp`): one input box that either evaluates an 
 
 Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes *ganze Karte* and *gewählte Insel* do not paint the route (the *Ansicht* scope goes through the live canvas and includes it).
 
-## 7. Known gaps / next decisions
+## 7. Suche (name search)
+
+The sidebar block **Suche** (first block, above *Insel*; the terrain legend is the last sidebar block, behind *Region*) searches every named region of the report and the named islands of the plane on screen.
+
+**Index & matching** (`src/search/search.ts`, pure): `buildSearchIndex` collects the named regions of **all** planes (a hit on another plane switches to it before the jump) and the `IslandLabel`s of the current plane (named landmasses, with their world-pixel bounding box); unnamed regions and islands are not searchable — they have no name to type. Each entry is stored lower-cased twice: once with umlauts expanded (ü→ue, ß→ss) and once with them reduced to the base letter (ü→u), so „muhl", „muhlheim" and „Mühlheim" all find Mühlheim. `searchPlaces` is a substring match against both forms; prefix hits rank before substring hits, then shorter names, then islands before regions, then alphabetical. **Typo tolerance**: when the substring pass returns fewer than 3 hits, a bounded Damerau (OSA — a transposition counts as one edit) distance runs over every entry against both folded forms and takes the better; the budget follows the name length (≤5 chars: 1 typo, ≤10: 2, beyond: 3) with a length prefilter and a row-minimum abort. Fuzzy hits rank after all exact ones, ordered by distance, and the row marks them with „≈". Capped at 30 rows with a „… und N weitere" overflow line; a few thousand entries scan in well under a millisecond, so the query needs no debounce. Each row leads with a type glyph — a hexagon for regions, a mountain for islands — tinted like the row's kind label (`Region · (x,y)` versus `Insel · N Hex`): land green for islands, accent cyan for regions, so the two are tellable apart at a glance; the label text stays the colorblind-safe fallback. Tests: `test/search.test.ts`.
+
+**Jump** (`main.ts` + `MapView`): a row activates by click or ↑/↓ + Enter, Esc clears. Ctrl+F (Cmd+F on macOS) focuses the field instead of the browser's find bar — the map is canvas pixels, not searchable text — but only while a map is loaded; with none the index is empty, so the browser find is left alone. A small `kbd` badge inside the field (⌘F on Apple, Strg+F elsewhere) advertises the shortcut and fades out as soon as you type. A region hit runs through `view.selectRegion()` — the same path a pointer click takes (`selectedRegion`, outline, `onSelect`, so detail panel and route re-anchor follow) — and `view.flyToCell()` eases the viewport over ~320 ms (smoothstep, geometric zoom interpolation, zooming in to at least 1 but never out). A hit on another plane sets `pendingJump` and switches the plane select; the plane handler selects and flies once `setData` has drawn the new plane. An island hit deselects (an island is no region) and frames the landmass with `view.flyToBounds()`. Any wheel, pan, `setData` or newer flight cancels a running one. The index is rebuilt when a map opens and on plane switches (the island half belongs to the plane) and cleared by *Karte verwerfen*. Nothing is persisted.
+
+## 8. Known gaps / next decisions
 
 - **`*.cr.bz2`**: many players get bz2-compressed reports. Browsers cannot
   decompress bzip2 natively; needs a WASM decoder (or ask users to unpack).
@@ -439,7 +450,7 @@ Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; 
   wins for hit testing. Real scale: the 1474 full-map report has 111 such cells.
 - Later milestones: region names at zoom (done), island labels (done, from `Insel`
   tags — unnamed islands have no name to show) and hover marking of a whole
-  island (done), travel arrows from the Rechnerleiste (done, §6 — streets still open), unexplored shading, unit/faction
+  island (done), travel arrows from the Rechnerleiste (done, §6 — streets still open), name search (done, §7 — automatic routing to the target is the open half), unexplored shading, unit/faction
   overlays, minimap, region detail panel reading raw tags, order export (out of
   scope for a viewer).
 - Export: no SVG (a whole map is 148k polygons), no clip of an arbitrary rectangle,

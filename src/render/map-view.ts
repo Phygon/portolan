@@ -187,6 +187,7 @@ export class MapView {
   }
 
   setData(regions: Region[], plane: number): void {
+    this.stopAnim();
     this.plane = plane;
     this.regions = regions.filter((r) => r.plane === plane);
     this.byCell = new Map();
@@ -284,6 +285,7 @@ export class MapView {
    * is under and anything unusable is ignored.
    */
   setView(view: { scale: number; offsetX: number; offsetY: number }): void {
+    this.stopAnim();
     if (!Number.isFinite(view.scale) || view.scale <= 0) return;
     this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale));
     if (Number.isFinite(view.offsetX)) this.offsetX = view.offsetX;
@@ -295,7 +297,67 @@ export class MapView {
     if (this.onView) this.onView(this.viewport);
   }
 
+  /**
+   * Select a region without a click — the sidebar search jumps to a result
+   * this way. Same path as a pointer click: the selection is set, the outline
+   * paints, and `onSelect` fires so the sidebar follows.
+   */
+  selectRegion(region: Region | null): void {
+    this.selectedRegion = region;
+    this.draw();
+    if (this.onSelect) this.onSelect(region);
+  }
+
+  private animFrame: number | null = null;
+
+  private stopAnim(): void {
+    if (this.animFrame !== null) {
+      cancelAnimationFrame(this.animFrame);
+      this.animFrame = null;
+    }
+  }
+
+  /** Ease the viewport to its target over a few frames; anything the user does cancels it. */
+  private animateTo(scale: number, offsetX: number, offsetY: number, ms = 320): void {
+    this.stopAnim();
+    const s0 = this.scale;
+    const x0 = this.offsetX;
+    const y0 = this.offsetY;
+    const start = performance.now();
+    const step = (now: number): void => {
+      const t = Math.min(1, (now - start) / ms);
+      const k = t * t * (3 - 2 * t); // smoothstep: slow in, slow out
+      this.scale = s0 * (scale / s0) ** k; // zoom interpolates geometrically, not linearly
+      this.offsetX = x0 + (offsetX - x0) * k;
+      this.offsetY = y0 + (offsetY - y0) * k;
+      this.draw();
+      this.animFrame = t < 1 ? requestAnimationFrame(step) : null;
+      if (t >= 1) this.notifyView();
+    };
+    this.animFrame = requestAnimationFrame(step);
+  }
+
+  /** Centre a hex and zoom in to at least `minScale` — never zoom out to get there. */
+  flyToCell(x: number, y: number, minScale = 1): void {
+    const { px, py } = cellCenter(x, y);
+    const cw = this.canvas.clientWidth || 1;
+    const ch = this.canvas.clientHeight || 1;
+    const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.max(this.scale, minScale)));
+    this.animateTo(s, cw / 2 - px * s, ch / 2 - py * s);
+  }
+
+  /** Fit a world-pixel box (an island's bounding box) into the canvas, with margin. */
+  flyToBounds(minX: number, minY: number, maxX: number, maxY: number, pad = 0.85): void {
+    const w = Math.max(1, maxX - minX);
+    const h = Math.max(1, maxY - minY);
+    const cw = this.canvas.clientWidth || 1;
+    const ch = this.canvas.clientHeight || 1;
+    const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * pad));
+    this.animateTo(s, cw / 2 - ((minX + maxX) / 2) * s, ch / 2 - ((minY + maxY) / 2) * s);
+  }
+
   fit(): void {
+    this.stopAnim();
     const { minX, minY, maxX, maxY } = this.bounds;
     const w = Math.max(1, maxX - minX);
     const h = Math.max(1, maxY - minY);
@@ -962,6 +1024,7 @@ export class MapView {
 
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    this.stopAnim();
     const factor = Math.exp(-e.deltaY * 0.0015);
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale * factor));
     const rect = this.canvas.getBoundingClientRect();
@@ -977,6 +1040,7 @@ export class MapView {
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
+    this.stopAnim();
     this.dragging = true;
     this.dragged = false;
     this.lastX = e.clientX;
