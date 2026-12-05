@@ -187,17 +187,27 @@ function drawRegionNames(
   const size = 11 * (box.k < 1 ? box.k : Math.sqrt(box.k));
   ctx.font = `${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.textBaseline = 'alphabetic'; // baseline anchors, like on screen and in csmap
   ctx.fillStyle = 'rgba(12,14,18,0.85)';
+  const m = ctx.measureText('Mg');
+  const h =
+    (m.fontBoundingBoxAscent ?? size * 0.8) + (m.fontBoundingBoxDescent ?? size * 0.2);
 
   let drawn = 0;
   for (const region of regions) {
-    if (!region.name) continue;
     const { px, py } = cellCenter(region.x, region.y);
     const sx = (px - box.minX) * box.k;
     const sy = (py - box.minY) * box.k;
     if (sx < 0 || sx > box.width || sy < 0 || sy > box.height) continue;
-    ctx.fillText(region.name, sx, sy);
+    // Same two-line rule as on screen: baselines h apart (csmap's font height),
+    // name at −h/6, coords at +5h/6, a lone line at +h/3.
+    const coords = `${region.x}:${region.y}`;
+    if (region.name) {
+      ctx.fillText(region.name, sx, sy - h / 6);
+      ctx.fillText(coords, sx, sy + (h * 5) / 6);
+    } else {
+      ctx.fillText(coords, sx, sy + h / 3);
+    }
     if (++drawn >= MAX_LABELS) break;
   }
 }

@@ -281,6 +281,15 @@ viewport-culled per frame and are capped at `MAX_LABELS` (4000). `MIN_SCALE` is
 0.01 because a whole Eressea map is about 525 × 650 cells ≈ 31,000 × 31,000
 world px and needs ~0.02 to fit a laptop window.
 
+Region labels follow csmap's `show_names` + `show_koords` (both default on): only
+at `scale ≥ 0.5`, matching csmapfx's `regionSize < 30` skip — name with the
+`x:y` coordinates beneath it (`paintRegion` in `map.cpp`). Both y values are
+**baselines** (`textBaseline: 'alphabetic'` — FOX's `FXDC::drawText` anchors on
+the baseline), spaced by the font height h = ascent + descent (`measureText`
+`fontBoundingBox*`, ≈ 1.2× the font size): name at centre − h/6, coords at
+centre + 5h/6; a nameless region shows just its coords at centre + h/3. The font is `11 / √scale` world px (≈ 11 CSS px on screen), and
+`export-image.ts` re-paints the same two-line rule at export resolution.
+
 Coordinate convention, because it has bitten once: `scale`/`offsetX`/`offsetY` are
 **CSS px** per world px, the canvas is `dpr` times bigger in device px, and every
 paint path sets `setTransform(dpr, …)` so it can use CSS numbers. A path that
@@ -448,7 +457,7 @@ The sidebar block **Suche** (first block, above *Insel*; the terrain legend is t
 - Region **ids** are base36 in some dialects; we keep the tag value verbatim.
 - Duplicate (x,y,plane) regions (merged reports) currently both draw; last one
   wins for hit testing. Real scale: the 1474 full-map report has 111 such cells.
-- Later milestones: region names at zoom (done), island labels (done, from `Insel`
+- Later milestones: region names and `x:y` coordinates at zoom (done), island labels (done, from `Insel`
   tags — unnamed islands have no name to show) and hover marking of a whole
   island (done), travel arrows from the Rechnerleiste (done, §6 — streets still open), name search (done, §7 — automatic routing to the target is the open half), unexplored shading, unit/faction
   overlays, minimap, region detail panel reading raw tags, order export (out of

@@ -423,14 +423,27 @@ export class MapView {
       const size = 11 / Math.max(1, Math.sqrt(this.scale));
       ctx.font = `${size}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textBaseline = 'alphabetic'; // csmap anchors on the baseline (FXDC::drawText)
       ctx.fillStyle = 'rgba(12,14,18,0.85)';
+      // csmap spaces its two lines by the font height h = ascent + descent
+      // (FXFont::getTextHeight, ≈ 1.2× the font size): name baseline at centre
+      // − h/6, coords at centre + 5h/6; a lone line sits at centre + h/3.
+      const m = ctx.measureText('Mg');
+      const h =
+        (m.fontBoundingBoxAscent ?? size * 0.8) + (m.fontBoundingBoxDescent ?? size * 0.2);
       let drawn = 0;
       for (const region of this.regions) {
-        if (!region.name) continue;
         const { px, py } = cellToPixel(region.x, region.y);
         if (px + 64 < viewMinX || px > viewMaxX || py + 64 < viewMinY || py > viewMaxY) continue;
-        ctx.fillText(region.name, px + 32, py + 32);
+        const cx = px + 32;
+        const cy = py + 32;
+        const coords = `${region.x}:${region.y}`;
+        if (region.name) {
+          ctx.fillText(region.name, cx, cy - h / 6);
+          ctx.fillText(coords, cx, cy + (h * 5) / 6);
+        } else {
+          ctx.fillText(coords, cx, cy + h / 3);
+        }
         if (++drawn >= MAX_LABELS) break;
       }
     }
