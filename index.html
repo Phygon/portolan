@@ -150,8 +150,32 @@
       <div id="canvaswrap">
         <canvas id="map" width="1200" height="800"></canvas>
         <div id="loading" hidden>
-          <span class="spinner" aria-hidden="true"></span>
-          <span id="loadingtext"></span>
+          <!-- Die Karte als Panel: Export und Parse lassen den Schleier nicht
+               erahnen, sondern lesen sich wie ein Dialog über der Karte. -->
+          <div
+            class="flex flex-col items-center gap-3 rounded-lg border border-line bg-panel/70 px-7 py-5 shadow-[0_10px_24px_rgb(0_0_0/0.45)] backdrop-blur-sm"
+          >
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="loadingtext"></span>
+            <!-- Der Fortschrittsbalken läuft nur bei Exporten (Streifen-Rendering
+                 meldet pro Band), sonst bleibt der Lader versteckt. -->
+            <div
+              id="progressbar"
+              role="progressbar"
+              aria-label="Fortschritt"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              class="h-1.5 w-56 overflow-hidden rounded-full bg-white/15"
+              hidden
+            >
+              <div
+                id="progressfill"
+                class="h-full w-0 rounded-full bg-accent transition-[width] duration-150 ease-linear"
+              ></div>
+            </div>
+            <span id="loadinghint" class="text-[11px] text-muted" hidden>Esc bricht ab.</span>
+          </div>
         </div>
         <div id="drop">
           <span><code class="rounded bg-white/10 px-1.5">.cr</code>-Datei hier ablegen</span>
@@ -244,17 +268,8 @@
             >
               Als PNG
             </button>
-            <select
-              id="exportscope"
-              class="grow basis-full cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
-              title="Was als PNG gespeichert wird"
-            >
-              <option value="plane">ganze Karte</option>
-              <option value="view">Ansicht</option>
-              <option value="island" name="island">gewählte Insel</option>
-            </select>
           </div>
-          <span id="exhint" class="mt-1.5 block text-[11px] text-muted wrap-anywhere"></span>
+          <span id="exhint" class="mt-1.5 block text-[11px] text-muted wrap-anywhere">Der PNG-Dialog wählt Bereich, Zoomstufe und Overlay-Optionen.</span>
         </details>
         <details id="regionbox" class="fold" open>
           <summary title="Regiondetails ein- und ausklappen">Region</summary>
@@ -284,6 +299,97 @@
         /* storage blocked or unreadable: the markup fallbacks stay */
       }
     </script>
+    <!-- PNG-Export-Dialog (Gegenstück zu csmapfx' FXExportDlg): Bereich, Zoomstufe,
+         was gezeichnet wird, Hintergrund — und die echte Größe vor dem Speichern. -->
+    <dialog
+      id="pngdlg"
+      aria-labelledby="pngdlgtitle"
+      class="m-auto w-[min(380px,calc(100vw-24px))] rounded-md border border-line bg-panel p-0 text-text shadow-[0_10px_24px_rgb(0_0_0/0.45)] backdrop:bg-black/55"
+    >
+      <h2
+        id="pngdlgtitle"
+        class="border-b border-line px-4 py-2.5 text-sm font-semibold"
+      >
+        Karte exportieren…
+      </h2>
+      <div class="grid gap-2.5 px-4 py-3">
+        <label class="grid gap-1 text-sm">
+          Bereich
+          <select
+            id="pngscope"
+            class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text"
+          >
+            <option value="plane">ganze Karte</option>
+            <option value="view">Ansicht (1:1 vom Bildschirm)</option>
+            <option value="island" name="island">gewählte Insel</option>
+          </select>
+        </label>
+        <div id="pngopts" class="grid gap-2.5">
+          <label class="grid gap-1 text-sm">
+            Zoomstufe (Pixel pro Hex)
+            <select
+              id="pngzoom"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text"
+            >
+              <option value="auto">automatisch (an Bildgröße anpassen)</option>
+              <option value="8">8</option>
+              <option value="16">16</option>
+              <option value="32">32</option>
+              <option value="64">64 — native Kachelgröße</option>
+              <option value="128">128 — doppelte Kachelgröße</option>
+            </select>
+          </label>
+          <div class="grid gap-1.5 text-sm">
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngnames" class="accent-accent" type="checkbox" checked />
+              <span>Regionsnamen anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngcoords" class="accent-accent" type="checkbox" checked />
+              <span>Koordinaten anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngislands" class="accent-accent" type="checkbox" checked />
+              <span>Inselnamen anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngtiles" class="accent-accent" type="checkbox" checked />
+              <span>Terrain-Bilder</span>
+            </label>
+          </div>
+          <label class="grid gap-1 text-sm">
+            Hintergrund
+            <select
+              id="pngbg"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text"
+            >
+              <option value="dark">dunkel</option>
+              <option value="white">weiß</option>
+            </select>
+          </label>
+        </div>
+        <p
+          id="pngsize"
+          class="min-h-[3.3em] whitespace-pre-line text-[12px] leading-relaxed text-muted tabular-nums"
+        ></p>
+      </div>
+      <div class="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <button
+          id="pngcancel"
+          type="button"
+          class="cursor-pointer rounded border border-line bg-control px-3 py-[5px] text-text hover:bg-line"
+        >
+          Abbrechen
+        </button>
+        <button
+          id="pngsave"
+          type="button"
+          class="cursor-pointer rounded border border-accent bg-accent px-3 py-[5px] font-medium text-[#080a0e] hover:brightness-110 disabled:cursor-default disabled:opacity-45"
+        >
+          Als PNG speichern
+        </button>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -2,12 +2,17 @@ import { type CrCharset, decodeCr, encodeCr } from '../cr/decode.ts';
 import { type InselPatch, patchInselNames } from '../cr/export-cr.ts';
 import type { Region } from '../model.ts';
 import {
+  bandRanges,
   canvasBlob,
+  EXPORT_MAX_PIXELS,
+  EXPORT_MAX_SIDE,
+  type ExportRequest,
   type ExportWindow,
   exportWindow,
   ISLAND_RINGS,
   NATIVE_HEX_PX,
   renderExport,
+  renderSlice,
 } from '../render/export-image.ts';
 import { boundsOf } from '../render/hex.ts';
 import {
@@ -18,6 +23,7 @@ import {
 } from '../render/islands.ts';
 import type { MapView } from '../render/map-view.ts';
 import type { TerrainSprites } from '../render/sprites.ts';
+import { PngEncoder } from './png-stream.ts';
 
 /** Which window to paint. */
 export type ImageScope = 'view' | 'plane' | 'island';
@@ -113,6 +119,24 @@ export interface ImageExport {
   height: number;
 }
 
+/** The options the export dialog collects, on top of the window itself. */
+export interface ImageOptions {
+  scope: ImageScope;
+  sprites: TerrainSprites | null;
+  tiles: boolean;
+  islandNames: boolean;
+  showNames: boolean;
+  showCoords: boolean;
+  /** canvas background for the painted scopes: unset is the app's dark */
+  background?: string | undefined;
+  /** the chosen zoom in canvas px per hex; unset is the scope's automatic size */
+  hexPx?: number | undefined;
+  /** 0…1 as the painted scopes advance — the banded path reports every band */
+  onProgress?: ((fraction: number) => void) | undefined;
+  /** Escape or whatever: the banded path checks it between bands and throws */
+  signal?: AbortSignal | undefined;
+}
+
 /**
  * One picture of the map, from one of three windows:
  *  - `view`: the canvas as it is, device pixels and all — no re-paint at all
@@ -123,12 +147,7 @@ export interface ImageExport {
 export async function buildImageExport(
   view: MapView,
   filename: string,
-  options: {
-    scope: ImageScope;
-    sprites: TerrainSprites | null;
-    tiles: boolean;
-    islandNames: boolean;
-  },
+  options: ImageOptions,
 ): Promise<ImageExport | undefined> {
   if (options.scope === 'view') {
     const blob = await view.captureView();
@@ -138,43 +157,124 @@ export async function buildImageExport(
   }
 
   const island = options.scope === 'island' ? view.selectedLandmass : undefined;
-  const box = windowFor(view, options.scope);
+  // A chosen zoom is honoured exactly — the pixel budget no longer shrinks it,
+  // it decides instead *how* the file is painted (one canvas or bands).
+  const box = windowFor(view, options.scope, options.hexPx);
   if (!box || (options.scope === 'island' && !island)) return undefined;
 
-  const canvas = renderExport({
+  const request: ExportRequest = {
     regions: view.currentRegions,
     islands: view.islandMap,
     window: box,
     sprites: options.sprites,
     tiles: options.tiles,
+    showNames: options.showNames,
+    showCoords: options.showCoords,
     islandNames: options.islandNames,
-  });
+    explicitZoom: options.hexPx !== undefined,
+    background: options.background,
+  };
+
+  if (
+    options.hexPx !== undefined &&
+    (box.width > EXPORT_MAX_SIDE || box.width * box.height > EXPORT_MAX_PIXELS)
+  ) {
+    const blob = await renderExportChunked(
+      request,
+      options.onProgress,
+      options.signal,
+    );
+    if (!blob) return undefined;
+    return { blob, filename, width: box.width, height: box.height };
+  }
+
+  options.onProgress?.(0);
+  const canvas = renderExport(request);
   if (!canvas) return undefined;
 
   const blob = await canvasBlob(canvas);
+  options.onProgress?.(1);
   if (!blob) return undefined;
   return { blob, filename, width: box.width, height: box.height };
 }
 
-/** The window a scope paints, or nothing when it has no subject yet. */
-function windowFor(view: MapView, scope: ImageScope): ExportWindow | undefined {
-  if (scope === 'plane') return exportWindow(view.currentBounds);
+/**
+ * Paint the window in horizontal bands and stream them into a PNG — the way
+ * `csmap_savePNG` writes csmapfx's maps, and the only way a world map at a
+ * chosen zoom gets out of a browser whose canvas tops out well below it.
+ */
+async function renderExportChunked(
+  request: ExportRequest,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<Blob | undefined> {
+  const { width, height } = request.window;
+  const encoder = new PngEncoder(width, height);
+  onProgress?.(0);
+  for (const { y0, y1 } of bandRanges(height, width)) {
+    // The only seam a cancel can happen at: between bands, where nothing is
+    // half-painted and the file just stays unwritten.
+    if (signal?.aborted)
+      throw new DOMException('PNG-Export abgebrochen', 'AbortError');
+    const canvas = renderSlice(request, y0, y1);
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return undefined;
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    encoder.push(data);
+    onProgress?.(y1 / height);
+    // Let the UI breathe between bands: the spinner has to keep spinning
+    // through a minute of painting and deflating.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return encoder.finish();
+}
+
+/**
+ * The window a scope paints, or nothing when it has no subject yet. `hexPx`
+ * undefined is the automatic size — the pixel-budget fit for the whole plane,
+ * the native tile size for an island — and the only size the budget may
+ * shrink. A chosen zoom is not shrunk: what does not fit one canvas is
+ * painted in bands instead.
+ */
+function windowFor(
+  view: MapView,
+  scope: ImageScope,
+  hexPx?: number,
+): ExportWindow | undefined {
+  const budget =
+    hexPx === undefined
+      ? {}
+      : {
+          maxPixels: Number.POSITIVE_INFINITY,
+          maxSide: Number.POSITIVE_INFINITY,
+        };
+  if (scope === 'plane')
+    return exportWindow(view.currentBounds, {
+      ...budget,
+      ...(hexPx === undefined ? {} : { hexPx }),
+    });
   const island = view.selectedLandmass;
   return island
     ? exportWindow(boundsOf(island.cells), {
-        hexPx: NATIVE_HEX_PX,
+        ...budget,
+        hexPx: hexPx ?? NATIVE_HEX_PX,
         rings: ISLAND_RINGS,
       })
     : undefined;
 }
 
-/** Size the PNG of this scope would get, in pixels, without painting it. */
+/**
+ * Size the PNG of this scope would get, in pixels, without painting it. The
+ * painted scopes also carry the `hexPx` the budget left; the view scope is
+ * the canvas as it stands and has no zoom of its own.
+ */
 export function planImage(
   view: MapView,
   scope: ImageScope,
-): { width: number; height: number } | undefined {
+  hexPx?: number,
+): { width: number; height: number; hexPx?: number } | undefined {
   if (scope === 'view') return view.viewSize;
-  return windowFor(view, scope);
+  return windowFor(view, scope, hexPx);
 }
 
 /**

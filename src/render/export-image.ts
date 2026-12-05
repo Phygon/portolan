@@ -25,9 +25,16 @@ export const EXPORT_MAX_SIDE = 12_000;
 export const NATIVE_HEX_PX = 64;
 /** Ocean around a single island, in hex rings. */
 export const ISLAND_RINGS = 3;
-/** Below this an exported hex cannot hold a readable tile or name. */
-const TILE_MIN_PX = 12;
-const LABEL_MIN_PX = 32;
+/**
+ * Below this an exported hex cannot hold a readable tile or name — but only
+ * for the automatic sizing: an explicitly chosen zoom paints its tiles and
+ * labels whatever they come out as (csmap does the same).
+ */
+export const TILE_MIN_PX = 12;
+/** The automatic sizing keeps labels off below this; an explicit zoom keeps them. */
+export const LABEL_MIN_PX = 32;
+/** The zoom ladder tops out at twice the art's own size, like csmap's 1…128. */
+export const EXPORT_MAX_HEX_PX = 128;
 const MAX_LABELS = 4000;
 
 /** The window to paint, in world pixels, and the scale that fits it in the budget. */
@@ -46,8 +53,9 @@ export interface ExportWindow {
 
 /**
  * Fit a window into the pixel budget. `hexPx` is the wish (canvas pixels per hex);
- * a big window gets shrunk to the budget instead, and nothing is ever magnified
- * past the art's own size.
+ * a big window gets shrunk to the budget instead. An explicit wish may magnify
+ * up to `EXPORT_MAX_HEX_PX` (the screen zooms to 8×, and csmap's export ladder
+ * runs to 128 px per region); automatic sizing never magnifies past 64.
  */
 export function exportWindow(
   bounds: Bounds,
@@ -73,8 +81,11 @@ export function exportWindow(
   const byArea = Math.sqrt(maxPixels / (spanX * spanY));
   const bySide = maxSide / Math.max(spanX, spanY);
   const wanted =
-    options.hexPx === undefined ? Infinity : options.hexPx / CELL_W;
-  let k = Math.min(wanted, byArea, bySide, 1);
+    options.hexPx === undefined
+      ? Infinity
+      : Math.min(options.hexPx, EXPORT_MAX_HEX_PX) / CELL_W;
+  const autoCap = options.hexPx === undefined ? 1 : EXPORT_MAX_HEX_PX / CELL_W;
+  let k = Math.min(wanted, byArea, bySide, autoCap);
 
   let width = Math.max(1, Math.ceil(spanX * k));
   let height = Math.max(1, Math.ceil(spanY * k));
@@ -103,30 +114,83 @@ export interface ExportRequest {
   sprites: TerrainSprites | null;
   /** the Terrain-Bilder toggle: without it the export is flat colours */
   tiles: boolean;
+  showNames: boolean;
+  showCoords: boolean;
   islandNames: boolean;
-  background?: string;
+  /** an explicitly chosen zoom paints its labels at any size; automatic ones only above `LABEL_MIN_PX` */
+  explicitZoom?: boolean | undefined;
+  background?: string | undefined;
 }
 
-/** Paint the window. Returns nothing if the browser cannot give a canvas. */
+/** Paint the whole window. Returns nothing if the browser cannot give a canvas. */
 export function renderExport(
   request: ExportRequest,
 ): OffscreenCanvas | HTMLCanvasElement | undefined {
+  const { window: box } = request;
+  const canvas = createCanvas(box.width, box.height);
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return undefined;
+  paintWindow(ctx, request, 0, box.height);
+  return canvas;
+}
+
+/**
+ * Paint one horizontal slice `[y0, y1)` of the window — csmapfx's export
+ * paints the map in 500-row bands the same way (`csmap_savePNG`). The caller
+ * stitches the slices into a file (see `png-stream.ts`), so a map too big for
+ * one canvas never needs one.
+ */
+export function renderSlice(
+  request: ExportRequest,
+  y0: number,
+  y1: number,
+): OffscreenCanvas | HTMLCanvasElement | undefined {
+  const { window: box } = request;
+  const canvas = createCanvas(box.width, y1 - y0);
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return undefined;
+  ctx.translate(0, -y0); // paint in window coordinates, clipped to the band
+  paintWindow(ctx, request, y0, y1);
+  return canvas;
+}
+
+/** The band heights that keep a slice canvas inside a few megabytes. */
+export function bandRanges(
+  height: number,
+  width: number,
+  maxArea = 4_000_000,
+): { y0: number; y1: number }[] {
+  const band = Math.max(
+    1,
+    Math.min(512, Math.floor(maxArea / Math.max(1, width))),
+  );
+  const ranges: { y0: number; y1: number }[] = [];
+  for (let y0 = 0; y0 < height; y0 += band)
+    ranges.push({ y0, y1: Math.min(height, y0 + band) });
+  return ranges;
+}
+
+function paintWindow(
+  ctx: Ctx,
+  request: ExportRequest,
+  y0: number,
+  y1: number,
+): void {
   const {
     regions,
     islands,
     window: box,
     sprites,
     tiles,
+    showNames,
+    showCoords,
     islandNames,
   } = request;
-  const canvas = createCanvas(box.width, box.height);
-  const ctx = canvas?.getContext('2d');
-  if (!canvas || !ctx) return undefined;
 
   const { k, minX, minY } = box;
 
   ctx.fillStyle = request.background ?? '#12161c';
-  ctx.fillRect(0, 0, box.width, box.height);
+  ctx.fillRect(0, y0, box.width, y1 - y0);
 
   const useTiles = tiles && sprites !== null && box.hexPx >= TILE_MIN_PX;
   const bucket = pickBucket(box.hexPx);
@@ -135,6 +199,10 @@ export function renderExport(
 
   for (const row of rowsInWindow(buildRows(regions), box, hexPx)) {
     const py = (row.py - minY) * k;
+    // Rows come top-first, so the band decides both ends: everything above it
+    // is painted, everything below is not yet.
+    if (py >= y1) break;
+    if (py + hexPx < y0) continue;
     for (const region of row.cells) {
       const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minX) * k;
       if (px > box.width + hexPx || px + hexPx < 0) continue;
@@ -162,10 +230,10 @@ export function renderExport(
     }
   }
 
-  if (box.hexPx >= LABEL_MIN_PX) drawRegionNames(ctx, regions, box);
-  if (islandNames) drawIslandNames(ctx, islands, box);
-
-  return canvas;
+  const labels = request.explicitZoom === true || box.hexPx >= LABEL_MIN_PX;
+  if (labels && (showNames || showCoords))
+    drawRegionNames(ctx, regions, box, showNames, showCoords, y0, y1);
+  if (islandNames) drawIslandNames(ctx, islands, box, y0, y1);
 }
 
 /**
@@ -192,7 +260,15 @@ export function rowsInWindow<T extends { py: number }>(
   return visible;
 }
 
-function drawRegionNames(ctx: Ctx, regions: Region[], box: ExportWindow): void {
+function drawRegionNames(
+  ctx: Ctx,
+  regions: Region[],
+  box: ExportWindow,
+  showNames: boolean,
+  showCoords: boolean,
+  y0: number,
+  y1: number,
+): void {
   // Same rule as on screen: the map view draws `11 / max(1, sqrt(scale))` world
   // px under a `scale` transform, so the apparent size is 11·scale CSS px below
   // zoom 1 and 11·sqrt(scale) above it. Here scale === box.k.
@@ -211,15 +287,21 @@ function drawRegionNames(ctx: Ctx, regions: Region[], box: ExportWindow): void {
     const { px, py } = cellCenter(region.x, region.y);
     const sx = (px - box.minX) * box.k;
     const sy = (py - box.minY) * box.k;
-    if (sx < 0 || sx > box.width || sy < 0 || sy > box.height) continue;
-    // Same two-line rule as on screen: baselines h apart (csmap's font height),
-    // name at −h/6, coords at +5h/6, a lone line at +h/3.
-    const coords = `${region.x}:${region.y}`;
-    if (region.name) {
-      ctx.fillText(region.name, sx, sy - h / 6);
+    // A slice paints only its band; a label belongs to the band it starts in.
+    if (sx < 0 || sx > box.width || sy < y0 || sy >= y1) continue;
+    // Two checked lines keep the on-screen layout: baselines h apart (csmap's
+    // font height), name at −h/6, coords at +5h/6. A lone line sits at +h/3.
+    const name = showNames ? region.name : undefined;
+    const coords = showCoords ? `${region.x}:${region.y}` : undefined;
+    if (name && coords) {
+      ctx.fillText(name, sx, sy - h / 6);
       ctx.fillText(coords, sx, sy + (h * 5) / 6);
-    } else {
+    } else if (name) {
+      ctx.fillText(name, sx, sy + h / 3);
+    } else if (coords) {
       ctx.fillText(coords, sx, sy + h / 3);
+    } else {
+      continue;
     }
     if (++drawn >= MAX_LABELS) break;
   }
@@ -230,6 +312,8 @@ function drawIslandNames(
   ctx: Ctx,
   islands: IslandMap,
   box: ExportWindow,
+  y0: number,
+  y1: number,
 ): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -238,7 +322,7 @@ function drawIslandNames(
   for (const label of islands.labels) {
     const sx = (label.x - box.minX) * box.k;
     const sy = (label.y - box.minY) * box.k;
-    if (sx < 0 || sx > box.width || sy < 0 || sy > box.height) continue;
+    if (sx < 0 || sx > box.width || sy < y0 || sy >= y1) continue;
 
     const w = label.width * box.k;
     const h = label.height * box.k;

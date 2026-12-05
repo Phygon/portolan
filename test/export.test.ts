@@ -11,6 +11,7 @@ import {
   type ReportExport,
 } from '../src/export/export.ts';
 import {
+  EXPORT_MAX_HEX_PX,
   EXPORT_MAX_PIXELS,
   EXPORT_MAX_SIDE,
   exportWindow,
@@ -245,9 +246,18 @@ describe('exportWindow', () => {
     expect(box.height).toBe(160);
   });
 
-  it('never magnifies past the size the terrain art is drawn at', () => {
-    const box = exportWindow(boundsOf(cells(4, 2)), { hexPx: 4000 });
-    expect(box.hexPx).toBe(NATIVE_HEX_PX);
+  it('caps an explicit zoom at the top of the ladder and the automatic one at the art size', () => {
+    // csmap's ladder runs to 128 px per region: the zoom may magnify past the
+    // 64 px art, but no further — and only when a zoom was chosen at all.
+    const asked = exportWindow(boundsOf(cells(4, 2)), { hexPx: 4000 });
+    expect(asked.hexPx).toBe(EXPORT_MAX_HEX_PX);
+    const auto = exportWindow(boundsOf(cells(4, 2)));
+    expect(auto.hexPx).toBe(NATIVE_HEX_PX);
+  });
+
+  it('honours a chosen zoom below the art size', () => {
+    const box = exportWindow(boundsOf(cells(4, 2)), { hexPx: 16 });
+    expect(box.hexPx).toBe(16);
   });
 
   it('stays inside the pixel budget for a world-sized map', () => {

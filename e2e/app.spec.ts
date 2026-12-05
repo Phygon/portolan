@@ -33,6 +33,38 @@ test('lädt eine CR-Datei und rendert die Karte', async ({ page }) => {
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('PNG-Export-Dialog wählt Zoom und Optionen und speichert', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  await page.locator('#exportpng').click();
+  const dlg = page.locator('#pngdlg');
+  await expect(dlg).toBeVisible();
+  // Ohne gewählte Insel ist der Insel-Scope deaktiviert, die Karte exportiert.
+  await expect(page.locator('#pngscope option[name=island]')).toBeDisabled();
+  await expect(page.locator('#pngsize')).toContainText('ganze Karte');
+  await expect(page.locator('#pngsize')).toContainText('px/Hex');
+
+  // Eine feste Zoomstufe ändert die angesagte Größe.
+  const auto = await page.locator('#pngsize').textContent();
+  await page.locator('#pngzoom').selectOption('16');
+  await expect(page.locator('#pngsize')).not.toHaveText(auto!);
+  await expect(page.locator('#pngsize')).toContainText('16 px/Hex');
+
+  // Speichern lädt eine PNG-Datei herunter und schließt den Dialog.
+  const download = page.waitForEvent('download');
+  await page.locator('#pngsave').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.png$/);
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('#status')).toContainText('PNG gespeichert', {
+    timeout: 15_000,
+  });
+});
+
 test('verwirft die Karte wieder', async ({ page }) => {
   await page.goto('/');
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));

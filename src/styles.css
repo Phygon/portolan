@@ -64,9 +64,9 @@ body {
 
 
 /* Buttons, Selects und Toggles tragen ihre Gestaltung als Tailwind-Utilities
-   im Markup; nur die disabled-Option im PNG-Scope bleibt hier (option-Pseudo
+   im Markup; nur die disabled-Option im PNG-Dialog bleibt hier (option-Pseudo
    ist kein Attribut-Zustand, den Utilities sehen). */
-#exportscope option:disabled {
+#pngscope option:disabled {
   opacity: 0.45;
 }
 

@@ -437,19 +437,47 @@ The bytes are then re-encoded with `encodeCr` in the _report's own_ charset: sam
 cannot hold goes out as `?` and is counted in the status line. With no renames the
 output is byte-identical to the input (`Andune.cr`: 33,895 bytes both ways).
 
-**PNG** (`src/render/export-image.ts` + `buildImageExport`). Three windows: the canvas
-as it is (`Ansicht`, `captureView`, device pixels included), the whole plane on screen
-(`ganze Karte`), or the selected island at `NATIVE_HEX_PX` = 64 px per hex plus
-`ISLAND_RINGS` = 3 rings of ocean. No coastline is stroked on the island PNG: the
-selection mark is a screen affordance, not part of the picture.
-`exportWindow` fits a window into `EXPORT_MAX_PIXELS` (25 M px) and `EXPORT_MAX_SIDE`
-(12,000 px) and never magnifies past the size the terrain art is drawn at; the whole
-148,518-region map lands at 4975 × 5024 px. The re-paint does not touch the visible
-canvas or its pan/zoom: it builds its own row index (y descending, then x ascending —
-the order tiles overlap in), reuses the already-resolved island map for labels, and
-paints at `k = min(1, hexPx/64, budget)` so labels use the same 32 px rule as the
-screen and the same `MAX_LABELS` cap. The pixel budget is checked after rounding, so
-the canvas that is painted is the one the sidebar promised.
+**PNG** (`src/render/export-image.ts` + `buildImageExport`), from the export dialog
+(`#pngdlg`, the web form of csmapfx's `FXExportDlg`: Regionsgröße-Ladder 1…128, Namen/
+Koordinaten/Inselnamen an/aus, schwarzer oder weißer Hintergrund). The dialog adds the
+scope csmapfx does not have — the canvas as it is (`Ansicht`, `captureView`, device
+pixels included, everything else disabled), the whole plane (`ganze Karte`), or the
+selected island — and answers every choice with the size it really produces, including
+when the pixel budget shrinks a chosen zoom. Options:
+
+- **Zoomstufe**: `automatisch` (the budget fit; an island's automatic size is
+  `NATIVE_HEX_PX` = 64 plus `ISLAND_RINGS` = 3 rings of ocean) or a fixed 8…128 px
+  per hex. An explicit zoom may magnify past the 64 px art up to
+  `EXPORT_MAX_HEX_PX` = 128 (the screen zooms to 8×); the automatic one never
+  does — and only the automatic size is ever shrunk by the budget. A chosen
+  zoom that does not fit one canvas is painted in bands instead (below).
+- **Regionsnamen / Koordinaten** as separate checkboxes (csmap splits them too);
+  one checked line sits at +h/3, both keep the on-screen two-line layout.
+  The automatic sizing keeps labels off below `LABEL_MIN_PX` = 32 px/hex like the
+  screen; an explicit zoom paints whatever is checked — the dialog says which case
+  applies. `MAX_LABELS` still caps the walk.
+- **Terrain-Bilder** and **Inselnamen** default to the header toggles.
+- **Hintergrund** dunkel (the app's `#12161c`) or weiß — for OCR-friendly files.
+
+No coastline is stroked on the island PNG: the selection mark is a screen affordance,
+not part of the picture. `exportWindow` fits the automatic size into
+`EXPORT_MAX_PIXELS` (25 M px) and `EXPORT_MAX_SIDE` (12,000 px); the whole
+148,518-region map lands at 4975 × 5024 px, i.e. ~10 px/hex — under the tile and
+label thresholds, so an automatic export of a world map is flat and unlabeled no
+matter the toggles. A chosen zoom skips the budget and may need more canvas than
+a browser will allocate (the whole map at 16 px/hex is 7 728 × 7 804 = 60 M px):
+that file is painted **in bands** — `renderSlice` paints `[y0, y1)` into a canvas
+of a few M px (`bandRanges`), and `png-stream.ts` (`PngEncoder`) wraps the rows
+into a PNG itself: IHDR, one IDAT per `CompressionStream('deflate')` piece, IEND,
+with hand-rolled CRC-32 and unfiltered rows. This is csmapfx's own export shape
+(`imageio.cpp`: a 500-row `FXImage`, `png_write_rows` streaming into the file),
+so the limit moves from the browser's canvas to the file. Measured: the whole OCR
+map at 16 px/hex in ~4 s / 12 MB, tiles and names included.
+The re-paint does not touch the visible canvas or its pan/zoom: it builds its own row
+index (y descending, then x ascending — the order tiles overlap in), reuses the
+already-resolved island map for labels, and paints at `k = min(wish, budget, cap)`.
+The pixel budget is checked after rounding, so the canvas that is painted is the one
+the dialog promised.
 
 Measured in the browser (`Andune.cr`, then `Karte_1474.cr`): plane PNG 544 × 832 px /
 514 KB, island PNG 800 × 1120 px, view PNG 2040 × 1444 px /
