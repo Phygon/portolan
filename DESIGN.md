@@ -316,21 +316,23 @@ transparent 64×64 frames played over terrain tiles. Two of them:
   that pop into rings. The 3-fold symmetry makes the last frame wrap into the
   first seamlessly.
 - **Active volcano** (`public/terrain/volcano-flipbook.png`, loop per 6 s):
-  based on the *dormant* volcano tile — `tileTerrain()` swaps
-  `volcanoActive`→`volcano` while the overlay is loaded — and the glow follows
-  the tile's real lava rifts (blur of its orange mask, breathing with the
+  plays directly over the active tile — no swap; the tile's bright lava keeps
+  the terrain obvious at map scale (a user report said the calm dormant base
+  made active volcanoes harder to spot). The glow follows the tile's own
+  molten zones (soft mask of its yellow/orange, breathing white-gold with the
   loop). ParticleFX-style local events on top: crack bubbles swell white-hot
   and pop into a ring with two arcing droplets (twice per loop), embers sway
-  up from the rift spots (pale gold → deep red), and dark smoke puffs rise
-  from the three densest rift spots.
+  up (pale gold → deep red), and soft light steam wisps rise from the three
+  densest hot spots.
 
 Each hex takes a frame offset from a coordinate hash so a field does not pulse
 in lockstep, and the ~30 fps loop only runs while such a hex is on screen. The
 flipbooks are no manifest tiles: their content fades out radially before the
 hexagon rim (same curve as the static mahlstrom tile), so the tile edge stays
-visible. `tileTerrain()` swaps to the calm base tile only while the matching
-overlay is loaded — without it the static tile carries the whole effect, and
-the PNG export always shows that static tile. The static mahlstrom tile is
+visible. `tileTerrain()` swaps mahlstrom to the ocean base only while its
+overlay is loaded — the volcano overlay just plays over its own tile. Without
+an overlay the static tile carries the whole effect, and the PNG export always
+shows that static tile. The static mahlstrom tile is
 generated in the same style (flipbook bowl + streaks + core over the ocean
 tile, no bubbles or clumps) and inherits ocean.png's pixel-hard edge by
 copying its alpha channel back after compositing.

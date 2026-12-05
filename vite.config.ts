@@ -1,5 +1,5 @@
-import tailwindcss from '@tailwindcss/vite';
 import { execFileSync } from 'node:child_process';
+import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 // vitest/config re-exportiert vite's defineConfig und bringt die Typen für das `test`-Feld mit.
 import { defineConfig } from 'vitest/config';
@@ -67,7 +67,12 @@ export default defineConfig({
   // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest. Vitest 5 ersetzt
   // damit die Default-Excludes, also sind die hier mitgelistet.
   test: {
-    exclude: ['e2e/**', '**/node_modules/**', '**/dist/**', '.{pnpm-store,cache}/**'],
+    exclude: [
+      'e2e/**',
+      '**/node_modules/**',
+      '**/dist/**',
+      '.{pnpm-store,cache}/**',
+    ],
   },
   define: {
     __BUILD__: JSON.stringify(buildInfo()),

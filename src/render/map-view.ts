@@ -855,9 +855,10 @@ export class MapView {
 
   /**
    * Whether an animated overlay is on for its terrain: loaded, terrain
-   * graphics on, and the „Animationen“ toggle on. With it the tile bake
-   * swaps to the calm base tile and the flipbook plays over it; without it
-   * the static tile carries the whole picture.
+   * graphics on, and the „Animationen“ toggle on. Mahlstrom bakes to the
+   * ocean base and plays its flipbook over it; the volcano flipbook plays
+   * directly over the active tile. Without the overlay the static tile
+   * carries the whole picture.
    */
   private overlayActive(overlay: FlipbookOverlay | null): boolean {
     return overlay !== null && this.showSprites && this.showWhirls;
@@ -866,8 +867,6 @@ export class MapView {
   private tileTerrain(terrain: Terrain): Terrain {
     if (terrain === 'mahlstrom' && this.overlayActive(this.whirl))
       return 'ocean';
-    if (terrain === 'volcanoActive' && this.overlayActive(this.volcano))
-      return 'volcano';
     return terrain;
   }
 

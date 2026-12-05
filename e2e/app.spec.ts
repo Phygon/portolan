@@ -16,7 +16,10 @@ test('lädt eine CR-Datei und rendert die Karte', async ({ page }) => {
   await expect(page.locator('#forget')).toBeDisabled();
   // Lucide hat die <i data-lucide>-Platzhalter in SVGs getauscht.
   await expect(page.locator('#topbar svg.lucide').first()).toBeVisible();
-  expect(await page.locator('i[data-lucide]').count(), 'Platzhalter übrig').toBe(0);
+  expect(
+    await page.locator('i[data-lucide]').count(),
+    'Platzhalter übrig',
+  ).toBe(0);
 
   // tiny.cr über den Datei-Picker laden (derselbe Pfad wie der Drop).
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
