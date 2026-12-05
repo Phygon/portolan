@@ -42,8 +42,7 @@ const island = makeIsland({
 });
 /* Ocean cells that touch land are included on purpose: they draw as
    ocean-coloured hexes so the island sits on water. Deep ocean is dropped so
-   the fragment stays compact. resolveIslands skips ocean (FLOOD_STOP), the
-   coastline stays land-only. */
+   the fragment stays compact. */
 const landKeys = new Set(
   island.regions
     .filter((r) => r.terrain !== 'ocean')

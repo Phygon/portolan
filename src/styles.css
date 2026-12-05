@@ -150,9 +150,9 @@ main {
   position: absolute;
   inset: 0;
   background: url("./assets/ghost-map.svg") center / contain no-repeat;
-  opacity: 0.32;
-  mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 30%, transparent 85%);
-  -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 30%, transparent 85%);
+  opacity: 0.45;
+  mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 8%, transparent 55%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 8%, transparent 55%);
 }
 
 #drop span {
