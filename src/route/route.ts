@@ -52,6 +52,10 @@ export interface Route {
    *  drawn (portolan addition; csmapfx has no such markers). Two pauses in a
    *  row on one hex record a single entry. */
   turnEnds: { x: number; y: number }[];
+  /** Set when an unknown token ended the route (portolan addition: csmapfx
+   *  stops silently, portolan reports it). `token` is as typed, `index` its
+   *  position in the whitespace-split line. */
+  stoppedAt?: { token: string; index: number } | undefined;
   /** the hex the last step lands on; equals `start` when there are no steps */
   end: { x: number; y: number };
 }
@@ -79,6 +83,26 @@ function directionOf(token: string): number {
 }
 
 /**
+ * Every token of a route line that is not part of the grammar, in order —
+ * portolan addition: `parseRoute` stops at the first unknown token (csmapfx),
+ * but the UI highlights every typo in the line, so this classifies all of
+ * them. Empty when the line is not a route.
+ */
+export function unknownTokens(input: string): { token: string; index: number }[] {
+  if (!isRouteInput(input)) return [];
+  const tokens = input.trim().split(/\s+/);
+  const bad: { token: string; index: number }[] = [];
+  for (let i = 1; i < tokens.length; i++) {
+    const token = tokens[i]!.toUpperCase();
+    if ('PAUSE'.startsWith(token)) continue;
+    if (token === 'NACH' || token === 'ROUTE') continue;
+    if (directionOf(token) >= 0) continue;
+    bad.push({ token: tokens[i]!, index: i });
+  }
+  return bad;
+}
+
+/**
  * Parse a route line from `start`. Returns `null` when the line is not a
  * route (not starting with `NACH`/`ROUTE`); a bare `NACH` is a valid route
  * with no steps, as in csmapfx ("Regionen: 0").
@@ -92,6 +116,7 @@ export function parseRoute(input: string, start: { x: number; y: number }): Rout
   let x = start.x;
   let y = start.y;
   let paused = false;
+  let stoppedAt: { token: string; index: number } | undefined;
 
   for (let i = 1; i < tokens.length; i++) {
     const token = tokens[i]!.toUpperCase();
@@ -114,12 +139,16 @@ export function parseRoute(input: string, start: { x: number; y: number }): Rout
     }
 
     const dir = directionOf(token);
-    if (dir < 0) break; // csmapfx: an unknown token ends the route
+    if (dir < 0) {
+      // csmapfx: an unknown token ends the route — portolan also reports it
+      stoppedAt = { token: tokens[i]!, index: i };
+      break;
+    }
 
     steps.push({ x, y, dir, paused });
     x += ROUTE_DIRS[dir]!.dx;
     y += ROUTE_DIRS[dir]!.dy;
   }
 
-  return { start: { ...start }, steps, turnEnds, end: { x, y } };
+  return { start: { ...start }, steps, turnEnds, stoppedAt, end: { x, y } };
 }

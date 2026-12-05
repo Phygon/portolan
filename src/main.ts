@@ -16,7 +16,7 @@ import {
   type SearchHit,
   type SearchIndex,
 } from './search/search.ts';
-import { parseRoute } from './route/route.ts';
+import { parseRoute, unknownTokens } from './route/route.ts';
 import { evaluateExpression } from './route/expr.ts';
 import { TerrainSprites } from './render/sprites.ts';
 import { islandKey } from './render/islands.ts';
@@ -78,6 +78,7 @@ const wrap = $<HTMLDivElement>('canvaswrap');
 const promptBox = $<HTMLFormElement>('promptbox');
 const routeInput = $<HTMLInputElement>('routeinput');
 const routeLab = $<HTMLOutputElement>('routelab');
+const routeHl = $<HTMLDivElement>('routehl');
 const searchInput = $<HTMLInputElement>('searchinput');
 const searchResults = $<HTMLUListElement>('searchresults');
 
@@ -231,13 +232,13 @@ view.onSelect = (region) => {
 /**
  * The Taschenrechner box: routes start at the selected region, equations need
  * no selection. Like the session save, the map is only repainted once the
- * typing pauses (400 ms), not on every keystroke; Enter flushes at once.
+ * typing pauses (150 ms), not on every keystroke; Enter flushes at once.
  */
 let routeTimer: number | undefined;
 
 function scheduleRouteInput(): void {
   window.clearTimeout(routeTimer);
-  routeTimer = window.setTimeout(applyRouteInput, 400);
+  routeTimer = window.setTimeout(applyRouteInput, 150);
 }
 
 function applyRouteInput(): void {
@@ -245,38 +246,84 @@ function applyRouteInput(): void {
   const text = routeInput.value;
   if (!summary || !text.trim()) {
     view.setRoute(null);
-    routeLab.textContent = '';
+    setRouteLab('');
+    renderRouteHighlight('', []);
     return;
   }
 
   const route = parseRoute(text, selected ?? { x: 0, y: 0 });
+  // every typo in the line gets a pill, not just the one that ended the route
+  renderRouteHighlight(text, route ? unknownTokens(text) : []);
   if (route) {
     if (!selected) {
       view.setRoute(null);
-      routeLab.textContent = 'Hex wählen'; // routes need a start region
+      setRouteLab('Hex wählen'); // routes need a start region
       return;
     }
     view.setRoute(route);
-    routeLab.textContent = route.steps.length
-      ? `${route.steps.length} ${route.steps.length === 1 ? 'Region' : 'Regionen'}`
-      : 'keine Schritte';
+    // an unknown token ends the route (csmapfx) — portolan says so, in red
+    const bad = route.stoppedAt;
+    setRouteLab(
+      (route.steps.length
+        ? `${route.steps.length} ${route.steps.length === 1 ? 'Region' : 'Regionen'}`
+        : 'keine Schritte') + (bad ? ` · „${bad.token}" unbekannt` : ''),
+      bad !== undefined,
+    );
     return;
   }
 
   view.setRoute(null);
   const expr = evaluateExpression(text);
   if (expr.ok) {
-    routeLab.textContent = String(Math.round(expr.value * 1e10) / 1e10); // trim float noise
+    setRouteLab(String(Math.round(expr.value * 1e10) / 1e10)); // trim float noise
   } else {
-    routeLab.textContent = expr.error; // neither route nor equation: say why, quietly
+    setRouteLab(expr.error); // neither route nor equation: say why, quietly
   }
 }
+
+/** The result chip's text; `warn` tints it route-red (unknown route token). */
+function setRouteLab(text: string, warn = false): void {
+  routeLab.textContent = text;
+  routeLab.classList.toggle('warn', warn);
+}
+
+/** Mirror the input's text into the highlight layer behind it, wrapping the
+ *  unknown route token in a red pill. The layer is transparent text, so
+ *  the input's own glyphs stay the visible ones; only scroll position and
+ *  the token's character range have to line up. */
+function renderRouteHighlight(text: string, bad: readonly { index: number }[]): void {
+  routeHl.textContent = '';
+  if (bad.length === 0) return;
+  // parseRoute numbers tokens over the trimmed split — the same order and
+  // spans as every `\S+` run in the raw text
+  const spans: { start: number; len: number }[] = [];
+  for (const m of text.matchAll(/\S+/g)) spans.push({ start: m.index, len: m[0].length });
+  let last = 0;
+  for (const { index } of bad) {
+    const s = spans[index];
+    if (!s || s.start < last) continue;
+    routeHl.append(document.createTextNode(text.slice(last, s.start)));
+    const pill = document.createElement('span');
+    pill.className = 'bad';
+    pill.textContent = text.slice(s.start, s.start + s.len);
+    routeHl.append(pill);
+    last = s.start + s.len;
+  }
+  routeHl.append(document.createTextNode(text.slice(last)));
+  routeHl.scrollLeft = routeInput.scrollLeft;
+}
+
+// the highlight layer scrolls with the input when the line is wider than the box
+routeInput.addEventListener('scroll', () => {
+  routeHl.scrollLeft = routeInput.scrollLeft;
+});
 
 /** Drop whatever the prompt box put on the map: plane switches and reloads do it. */
 function clearRoutePrompt(): void {
   window.clearTimeout(routeTimer);
   routeInput.value = '';
-  routeLab.textContent = '';
+  setRouteLab('');
+  renderRouteHighlight('', []);
   view.setRoute(null);
 }
 
@@ -463,12 +510,28 @@ window.addEventListener('keydown', (event) => {
   searchInput.select();
 });
 
-// The badge advertises the shortcut with the platform's modifier: ⌘ on Apple,
-// Strg elsewhere (the handler accepts both). Queried by class, so the badge
-// needs no id of its own.
+// Strg+/ (Cmd+/ on Apple) jumps into the calculator box, the way Strg+F does
+// for the search. Matched by physical key (event.code) so it works on layouts
+// where "/" needs a modifier; skipped with no map loaded — the box is hidden.
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || (event.code !== 'Slash' && event.key !== '/')) return;
+  if (summary === null) return;
+  event.preventDefault();
+  routeInput.focus();
+  routeInput.select();
+});
+
+// The badges advertise the shortcut with the platform's modifier: ⌘ on Apple,
+// Strg elsewhere (the handlers accept both). Queried by class, so the badges
+// need no id of their own.
+const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const searchKbd = document.querySelector<HTMLElement>('.search-kbd');
-if (searchKbd && /Mac|iPhone|iPad|iPod/.test(navigator.platform)) {
+if (searchKbd && isApple) {
   searchKbd.textContent = '⌘F';
+}
+const promptKbd = document.querySelector<HTMLElement>('.prompt-kbd');
+if (promptKbd && isApple) {
+  promptKbd.textContent = '⌘/';
 }
 
 function stage(text: string): void {

@@ -161,16 +161,20 @@
           <small>Die Daten bleiben im Browser.</small>
         </div>
         <form id="promptbox" hidden>
-          <input
-            id="routeinput"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="ROUTE oder 12*(3+4)"
-            title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE) oder Rechenaufgabe"
-            aria-label="Rechner: Route oder Rechenaufgabe"
-          />
+          <div class="inputwrap">
+            <div id="routehl" aria-hidden="true"></div>
+            <input
+              id="routeinput"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="ROUTE oder 12*(3+4)"
+              title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE) oder Rechenaufgabe"
+              aria-label="Rechner: Route oder Rechenaufgabe"
+            />
+          </div>
           <output id="routelab" for="routeinput" aria-live="polite"></output>
+          <kbd class="prompt-kbd" aria-hidden="true">Strg+/</kbd>
         </form>
       </div>
       <aside id="side">

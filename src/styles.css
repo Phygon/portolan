@@ -5,6 +5,9 @@
   --text: #dfe5ec;
   --muted: #93a1b0;
   --accent: #22d3ee;
+  /* the route red — same value as ROUTE_ARROW in render/map-view.ts, so the
+     warning pills and the drawn route never drift apart */
+  --route-red: #ff6257;
 }
 
 * {
@@ -338,10 +341,44 @@ main {
 #promptbox:focus-within {
   border-color: var(--accent);
 }
-#routeinput {
+/* the input sits in a wrapper so the highlight layer can mirror its box:
+   #routehl paints a red pill behind an unknown route token (the input's
+   own text stays on top, since the input is transparent and positioned) */
+.inputwrap {
+  position: relative;
   flex: 1;
   min-width: 0;
+  /* a calculator wants a fixed grid: mono here, inherited by both the input
+     and the highlight layer so their metrics stay identical */
+  font-family:
+    ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+#routehl {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* headroom for the pill's background and ring: overflow clips at the
+     padding box, so padding grows the clip area while the negative margins
+     keep the layer's text exactly over the input's (which has padding 0) */
+  padding: 3px 0;
+  margin: -3px 0;
+  white-space: pre; /* mirror the input's text exactly, spaces included */
+  pointer-events: none;
+  font: inherit;
+  color: transparent;
+}
+#routehl .bad {
+  background: color-mix(in srgb, var(--route-red) 28%, transparent);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--route-red) 55%, transparent);
+}
+#routeinput {
+  position: relative;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
   border: 0;
+  padding: 0; /* the UA's 1px/2px would desync the glyphs from the mirror layer */
   outline: 0;
   background: transparent;
   color: var(--text);
@@ -368,18 +405,28 @@ main {
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-#routelab:not(:empty) {
+  /* the pill's padding, border and one text line are always reserved (the
+     chip is transparent while empty) so text appearing in it never resizes
+     the box; border-box sizing means min-height covers padding+border */
   padding: 2px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
-  color: var(--text);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
+  line-height: 1.4;
+  min-height: calc(1.4em + 6px);
   transition:
     background 0.15s ease,
     border-color 0.15s ease;
 }
+#routelab:not(:empty) {
+  color: var(--text);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the pill is still transparent */
+}
+/* unknown route token: the chip and the in-field highlight are the route red */
+#routelab.warn {
+  color: var(--route-red);
+}
+
 /* the chip's background follows the promptbox: solid only while the pill is */
 #promptbox:hover #routelab:not(:empty),
 #promptbox:focus-within #routelab:not(:empty) {
@@ -514,6 +561,43 @@ main {
    so it never competes with the query. */
 .search-field {
   position: relative;
+}
+
+/* the prompt box's shortcut badge: like the search field's, but tuned to sit
+   over the map (no solid panel background, readable via a text shadow) and
+   round like the pill it lives in */
+.prompt-kbd {
+  position: absolute;
+  right: 8px; /* the box's end: over the (empty) chip area, and it fades out
+                 as soon as anything is typed, so they never collide */
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 7px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  /* the chip's styling: no visible outline at rest, and border + panel
+     background appear together once the box is hovered or focused */
+  border: 1px solid transparent;
+  border-radius: 999px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); /* readable while the box is transparent */
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+#promptbox:hover .prompt-kbd,
+#promptbox:focus-within .prompt-kbd {
+  border-color: var(--line);
+  background: var(--panel);
+  text-shadow: none;
+}
+
+/* fade once the user types, like the search badge */
+#promptbox:has(#routeinput:not(:placeholder-shown)) .prompt-kbd {
+  opacity: 0;
 }
 
 .search-kbd {

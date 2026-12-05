@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRouteInput, parseRoute, ROUTE_DIRS } from '../src/route/route.ts';
+import { isRouteInput, parseRoute, ROUTE_DIRS, unknownTokens } from '../src/route/route.ts';
 
 const START = { x: 10, y: 20 };
 
@@ -66,6 +66,30 @@ describe('route grammar (csmapfx sendRouteCmds)', () => {
     const route = parseRoute('NACH O O X NO W', START);
     expect(route!.steps).toHaveLength(2);
     expect(route!.end).toEqual({ x: 12, y: 20 });
+  });
+
+  it('reports the unknown token that ended the route', () => {
+    expect(parseRoute('NACH O O XQ NO', START)!.stoppedAt).toEqual({ token: 'XQ', index: 3 });
+    // the token is reported as typed — no uppercasing
+    expect(parseRoute('NACH o o xq', START)!.stoppedAt).toEqual({ token: 'xq', index: 3 });
+  });
+
+  it('unknownTokens lists every typo in the line, in order', () => {
+    // parseRoute stops at the first one, the highlighter must see all of them
+    expect(unknownTokens('NACH o xy NO ab')).toEqual([
+      { token: 'xy', index: 2 },
+      { token: 'ab', index: 4 },
+    ]);
+    expect(unknownTokens('NACH O O')).toEqual([]);
+    expect(unknownTokens('NACH PAUSE OSTEN')).toEqual([]); // grammar forms, any case
+    expect(unknownTokens('1+1')).toEqual([]); // not a route line
+    expect(unknownTokens('ROUTE')).toEqual([]);
+  });
+
+  it('a route without an unknown token has no stoppedAt', () => {
+    expect(parseRoute('NACH O O', START)!.stoppedAt).toBeUndefined();
+    expect(parseRoute('NACH', START)!.stoppedAt).toBeUndefined();
+    expect(parseRoute('NACH O PAUSE O', START)!.stoppedAt).toBeUndefined();
   });
 
   it('a bare NACH is a route with no steps', () => {
