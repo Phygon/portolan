@@ -633,7 +633,7 @@ function renderLegend(s: CrSummary): void {
     // numbers form a column instead of trailing each name
     const li = document.createElement('li');
     li.className =
-      'grid grid-cols-[12px_1fr_max-content] items-center gap-x-1.5';
+      'grid grid-cols-[16px_1fr_max-content] items-center gap-x-1.5';
     const sw = terrainSwatch();
     applyTerrainSwatch(sw.fill, terrain);
     sw.root.setAttribute('aria-hidden', 'true');

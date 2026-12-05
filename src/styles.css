@@ -322,12 +322,13 @@ main {
   transform: rotate(90deg);
 }
 
-/* the legend's hexagon swatch: the shared .ic.swatch, a shade smaller than
-   the search rows. The row itself is a grid in the markup (swatch | name |
-   count), so the swatch needs no baseline nudging any more. */
+/* the legend's hexagon swatch: the shared .ic.swatch at the same size as the
+   search rows, so a terrain looks the same in both panels. The row itself is
+   a grid in the markup (swatch | name | count), so the swatch needs no
+   baseline nudging any more. */
 #legend .ic.swatch {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
 }
 
 /* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
