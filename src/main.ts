@@ -63,6 +63,8 @@ const exportPngButton = $<HTMLButtonElement>('exportpng');
 const exportScope = $<HTMLSelectElement>('exportscope');
 const exportHint = $<HTMLSpanElement>('exhint');
 const legendBox = $<HTMLDetailsElement>('legendbox');
+const exportBox = $<HTMLDetailsElement>('exportbox');
+const regionBox = $<HTMLDetailsElement>('regionbox');
 const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
 const tilesToggle = $<HTMLInputElement>('tiles');
@@ -139,6 +141,8 @@ tilesToggle.checked = savedView.tiles;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
 legendBox.open = savedView.terrainOpen;
+exportBox.open = savedView.exportOpen;
+regionBox.open = savedView.regionOpen;
 view.showSprites = savedView.tiles;
 view.showIslands = savedView.islands;
 view.showHighlight = savedView.highlight;
@@ -150,6 +154,8 @@ const persistView = (): void =>
       islands: islandsToggle.checked,
       highlight: highlightToggle.checked,
       terrainOpen: legendBox.open,
+      exportOpen: exportBox.open,
+      regionOpen: regionBox.open,
     },
     store,
   );
@@ -825,7 +831,9 @@ fitButton.addEventListener('click', () => {
   scheduleSession();
 });
 
-legendBox.addEventListener('toggle', persistView);
+for (const box of [legendBox, exportBox, regionBox]) {
+  box.addEventListener('toggle', persistView);
+}
 
 /**
  * Throw the map away: off the screen and out of storage, so the next visit opens empty

@@ -281,45 +281,67 @@
           </div>
           <span id="islandhint" class="mt-1.5 block text-[11px] text-muted wrap-anywhere"></span>
         </div>
-        <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Export</h2>
-        <div id="exportrow" class="flex flex-wrap gap-1.5">
-          <button
-            id="exportcr"
-            type="button"
-            class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
-            title="Karte als .cr speichern"
-            disabled
-          >
-            Als .cr
-          </button>
-          <button
-            id="exportpng"
-            type="button"
-            class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
-            title="Karte als PNG speichern"
-            disabled
-          >
-            Als PNG
-          </button>
-          <select
-            id="exportscope"
-            class="grow basis-full cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
-            title="Was als PNG gespeichert wird"
-          >
-            <option value="plane">ganze Karte</option>
-            <option value="view">Ansicht</option>
-            <option value="island" name="island">gewählte Insel</option>
-          </select>
-        </div>
-        <span id="exhint" class="mt-1.5 block text-[11px] text-muted wrap-anywhere"></span>
-        <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Region</h2>
-        <dl id="detail" class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5"><dt class="text-muted">—</dt><dd class="wrap-anywhere">Hex anklicken</dd></dl>
-        <details id="legendbox" open>
+        <details id="exportbox" class="fold" open>
+          <summary title="Export ein- und ausklappen">Export</summary>
+          <div id="exportrow" class="flex flex-wrap gap-1.5">
+            <button
+              id="exportcr"
+              type="button"
+              class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+              title="Karte als .cr speichern"
+              disabled
+            >
+              Als .cr
+            </button>
+            <button
+              id="exportpng"
+              type="button"
+              class="grow basis-0 cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+              title="Karte als PNG speichern"
+              disabled
+            >
+              Als PNG
+            </button>
+            <select
+              id="exportscope"
+              class="grow basis-full cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
+              title="Was als PNG gespeichert wird"
+            >
+              <option value="plane">ganze Karte</option>
+              <option value="view">Ansicht</option>
+              <option value="island" name="island">gewählte Insel</option>
+            </select>
+          </div>
+          <span id="exhint" class="mt-1.5 block text-[11px] text-muted wrap-anywhere"></span>
+        </details>
+        <details id="regionbox" class="fold" open>
+          <summary title="Regiondetails ein- und ausklappen">Region</summary>
+          <dl id="detail" class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5"><dt class="text-muted">—</dt><dd class="wrap-anywhere">Hex anklicken</dd></dl>
+        </details>
+        <details id="legendbox" class="fold" open>
           <summary title="Legende ein- und ausklappen">Terrain</summary>
           <ul id="legend" class="grid gap-1"></ul>
         </details>
       </aside>
     </main>
+    <script>
+      // The sidebar folds carry `open` as the first-visit fallback only. This applies
+      // the stored fold states synchronously, before the first paint — the deferred
+      // module would otherwise let the panels flash in the wrong state for a frame.
+      // Key and field names mirror settings.ts (portolan.view.v1).
+      try {
+        const v = JSON.parse(localStorage.getItem('portolan.view.v1') || '{}');
+        const fold = (id, key) => {
+          const el = document.getElementById(id);
+          if (el && typeof v[key] === 'boolean') el.open = v[key];
+        };
+        fold('legendbox', 'terrainOpen');
+        fold('exportbox', 'exportOpen');
+        fold('regionbox', 'regionOpen');
+      } catch {
+        /* storage blocked or unreadable: the markup fallbacks stay */
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

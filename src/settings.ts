@@ -15,6 +15,10 @@ export interface ViewSettings {
   highlight: boolean;
   /** the terrain legend in the sidebar, unfolded or folded */
   terrainOpen: boolean;
+  /** the Export panel in the sidebar, unfolded or folded */
+  exportOpen: boolean;
+  /** the Region panel in the sidebar, unfolded or folded */
+  regionOpen: boolean;
 }
 
 export interface FlagStore {
@@ -30,6 +34,8 @@ export const DEFAULT_VIEW: ViewSettings = {
   islands: true,
   highlight: true,
   terrainOpen: true,
+  exportOpen: true,
+  regionOpen: true,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -52,6 +58,8 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
+      exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
+      regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
     };
   } catch {
     return { ...DEFAULT_VIEW };

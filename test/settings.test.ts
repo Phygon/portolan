@@ -36,10 +36,20 @@ describe('saved view toggles', () => {
     expect(readView(undefined)).toEqual(DEFAULT_VIEW);
   });
 
-  it('round-trips what the checkboxes and the folded legend decided', () => {
+  it('round-trips what the checkboxes and the folded panels decided', () => {
     const store = memoryStore();
-    writeView({ tiles: false, islands: true, highlight: false, terrainOpen: false }, store);
-    expect(readView(store)).toEqual({ tiles: false, islands: true, highlight: false, terrainOpen: false });
+    writeView(
+      { tiles: false, islands: true, highlight: false, terrainOpen: false, exportOpen: false, regionOpen: true },
+      store,
+    );
+    expect(readView(store)).toEqual({
+      tiles: false,
+      islands: true,
+      highlight: false,
+      terrainOpen: false,
+      exportOpen: false,
+      regionOpen: true,
+    });
   });
 
   it('falls back to the defaults for unreadable or partial data', () => {
