@@ -24,7 +24,7 @@ import {
 } from './model.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
-import { TerrainSprites, WhirlOverlay } from './render/sprites.ts';
+import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import { evaluateExpression } from './route/expr.ts';
 import { parseRoute, unknownTokens } from './route/route.ts';
 import {
@@ -1091,11 +1091,17 @@ void TerrainSprites.load()
     view.draw();
   });
 
-// The animated Mahlstrom is optional on top: without it the map keeps the
-// static mahlstrom tile, so a missing overlay must not block anything.
-void WhirlOverlay.load()
+// The animated overlays are optional on top: without them the map keeps the
+// static mahlstrom/volcanoActive tiles, so a missing overlay must not block.
+void FlipbookOverlay.load()
   .then((overlay) => {
     view.whirlOverlay = overlay;
+    view.draw();
+  })
+  .catch(() => {});
+void FlipbookOverlay.load('terrain/volcano-flipbook.png')
+  .then((overlay) => {
+    view.volcanoOverlay = overlay;
     view.draw();
   })
   .catch(() => {});

@@ -14,7 +14,7 @@ import { unpackReport } from './cr/persist.ts';
 export interface ViewSettings {
   /** region graphics instead of flat colours */
   tiles: boolean;
-  /** the animated Mahlstrom overlay (off shows the static mahlstrom tile) */
+  /** the animated overlays (off shows the static mahlstrom/volcano tiles) */
   whirls: boolean;
   /** island names and coastlines */
   islands: boolean;
@@ -210,7 +210,9 @@ export async function readReport(
   }
   if (!legacy) return null;
   try {
-    const stored = JSON.parse(legacy) as Partial<StoredReport & { data: string }>;
+    const stored = JSON.parse(legacy) as Partial<
+      StoredReport & { data: string }
+    >;
     const report = text(stored.report);
     const name = text(stored.name);
     if (!report || !name || typeof stored.data !== 'string') return null;

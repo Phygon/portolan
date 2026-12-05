@@ -20,9 +20,9 @@ import {
   resolveIslands,
 } from './islands.ts';
 import {
+  type FlipbookOverlay,
   pickBucket,
   type TerrainSprites,
-  type WhirlOverlay,
 } from './sprites.ts';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
@@ -50,6 +50,7 @@ const CHUNK_MAX_AREA = 600_000;
 // surface speed as the old rigid rotation), frames stepped from the clock and
 // the whole view redrawn at ~30 fps while a whirl is on screen.
 const WHIRL_LOOP_MS = 4_000;
+const VOLCANO_LOOP_MS = 6_000;
 const WHIRL_MIN_FRAME_MS = 33;
 // Overview paint: one coarse bake of the whole plane, blitted instead of
 // re-painting 148k hexes. 2048 px on the long side is ~17 MB and about 4 px per
@@ -192,19 +193,30 @@ export class MapView {
   sprites: TerrainSprites | null = null;
   showSprites = true;
 
-  /** Off shows the static mahlstrom tile instead of the animated overlay. */
+  /** Off shows the static tiles instead of the animated overlays. */
   showWhirls = true;
 
-  private whirl: WhirlOverlay | null = null;
+  private whirl: FlipbookOverlay | null = null;
+  private volcano: FlipbookOverlay | null = null;
 
   /**
    * The animated Mahlstrom layer. With it loaded a `Mahlstrom` hex draws the
-   * plain ocean tile plus a rotating foam swirl; without it the static
-   * mahlstrom tile carries the whole effect. Baked chunks depend on that
-   * choice, so swapping the overlay drops them.
+   * plain ocean tile plus the whirl flipbook; without it the static mahlstrom
+   * tile carries the whole effect. Baked chunks depend on that choice, so
+   * swapping the overlay drops them.
    */
-  set whirlOverlay(overlay: WhirlOverlay | null) {
+  set whirlOverlay(overlay: FlipbookOverlay | null) {
     this.whirl = overlay;
+    this.chunks.clear();
+  }
+
+  /**
+   * The animated active-volcano layer. With it loaded a `volcanoActive` hex
+   * draws the dormant `volcano` tile plus a glow/smoke flipbook over the lava
+   * rifts; without it the static active-volcano tile carries the effect.
+   */
+  set volcanoOverlay(overlay: FlipbookOverlay | null) {
+    this.volcano = overlay;
     this.chunks.clear();
   }
 
@@ -230,7 +242,7 @@ export class MapView {
 
   setData(regions: Region[], plane: number): void {
     this.stopAnim();
-    this.ensureWhirlAnim(false);
+    this.ensureOverlayAnim(false);
     this.plane = plane;
     this.regions = regions.filter((r) => r.plane === plane);
     this.byCell = new Map();
@@ -502,10 +514,31 @@ export class MapView {
         viewMaxY,
       );
 
-    // The whirls run their own frame loop while one is on screen.
-    this.ensureWhirlAnim(
-      this.drawWhirls(dpr, tilePx, viewMinX, viewMinY, viewMaxX, viewMaxY),
+    // The flipbooks run their own frame loop while one is on screen. Both
+    // layers must draw — no `a || b` short-circuit here.
+    const drewWhirl = this.drawFlipbook(
+      this.whirl,
+      'mahlstrom',
+      WHIRL_LOOP_MS,
+      dpr,
+      tilePx,
+      viewMinX,
+      viewMinY,
+      viewMaxX,
+      viewMaxY,
     );
+    const drewVolcano = this.drawFlipbook(
+      this.volcano,
+      'volcanoActive',
+      VOLCANO_LOOP_MS,
+      dpr,
+      tilePx,
+      viewMinX,
+      viewMinY,
+      viewMaxX,
+      viewMaxY,
+    );
+    this.ensureOverlayAnim(drewWhirl || drewVolcano);
 
     ctx.setTransform(
       dpr * this.scale,
@@ -821,25 +854,33 @@ export class MapView {
   }
 
   /**
-   * With the animated overlay loaded the whirl hex shows the plain ocean tile
-   * and `drawWhirls` spins the effect over it; without the overlay the static
-   * mahlstrom tile has to carry the whole picture.
+   * Whether an animated overlay is on for its terrain: loaded, terrain
+   * graphics on, and the „Animationen“ toggle on. With it the tile bake
+   * swaps to the calm base tile and the flipbook plays over it; without it
+   * the static tile carries the whole picture.
    */
-  private whirlActive(): boolean {
-    return this.whirl !== null && this.showWhirls;
+  private overlayActive(overlay: FlipbookOverlay | null): boolean {
+    return overlay !== null && this.showSprites && this.showWhirls;
   }
 
   private tileTerrain(terrain: Terrain): Terrain {
-    return terrain === 'mahlstrom' && this.whirlActive() ? 'ocean' : terrain;
+    if (terrain === 'mahlstrom' && this.overlayActive(this.whirl))
+      return 'ocean';
+    if (terrain === 'volcanoActive' && this.overlayActive(this.volcano))
+      return 'volcano';
+    return terrain;
   }
 
   /**
-   * The animated Mahlstrom: one flipbook frame drawn over each visible
-   * `Mahlstrom` hex, frame offset per hex so a field does not pulse in
-   * lockstep. Returns whether any whirl is on screen, which is what keeps the
-   * frame loop alive.
+   * One flipbook layer: the frame drawn over each visible hex of `terrain`,
+   * with a per-hex frame offset so a field does not pulse in lockstep.
+   * Returns whether anything is on screen, which is what keeps the frame
+   * loop alive.
    */
-  private drawWhirls(
+  private drawFlipbook(
+    overlay: FlipbookOverlay | null,
+    terrain: Terrain,
+    loopMs: number,
     dpr: number,
     tilePx: number,
     viewMinX: number,
@@ -847,15 +888,12 @@ export class MapView {
     viewMaxX: number,
     viewMaxY: number,
   ): boolean {
-    const overlay = this.showSprites && this.showWhirls ? this.whirl : null;
-    if (!overlay || tilePx < DETAIL_MIN_PX) return false;
+    if (!this.overlayActive(overlay) || tilePx < DETAIL_MIN_PX) return false;
 
     const { ctx } = this;
     const size = tilePx / dpr; // the tile box in CSS px, like drawCell
-    const frames = overlay.frames;
-    const step = Math.floor(
-      ((performance.now() % WHIRL_LOOP_MS) / WHIRL_LOOP_MS) * frames,
-    );
+    const frames = overlay!.frames;
+    const step = Math.floor(((performance.now() % loopMs) / loopMs) * frames);
     let drawn = 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const row of this.rows) {
@@ -865,11 +903,11 @@ export class MapView {
         const px = row.baseX + region.x * CELL_W;
         if (px + CELL_W < viewMinX) continue;
         if (px > viewMaxX) break;
-        if (region.terrain !== 'mahlstrom') continue;
-        // Per-hex frame offset so a field of whirls does not pulse in lockstep.
+        if (region.terrain !== terrain) continue;
+        // Per-hex frame offset so a field does not pulse in lockstep.
         const phase =
           (((region.x * 73856093) ^ (region.y * 19349663)) >>> 0) % frames;
-        const sprite = overlay.bitmap(tilePx, (step + phase) % frames);
+        const sprite = overlay!.bitmap(tilePx, (step + phase) % frames);
         ctx.drawImage(
           sprite,
           this.offsetX + px * this.scale,
@@ -883,26 +921,26 @@ export class MapView {
     return drawn > 0;
   }
 
-  private whirlFrame: number | null = null;
-  private lastWhirlDraw = 0;
+  private overlayFrame: number | null = null;
+  private lastOverlayDraw = 0;
 
-  /** Runs the ~30 fps redraw while a whirl is visible, and stops it otherwise. */
-  private ensureWhirlAnim(active: boolean): void {
+  /** Runs the ~30 fps redraw while an overlay is visible, stops otherwise. */
+  private ensureOverlayAnim(active: boolean): void {
     if (active) {
-      if (this.whirlFrame !== null) return;
+      if (this.overlayFrame !== null) return;
       const step = (now: number): void => {
-        this.whirlFrame = null;
-        if (now - this.lastWhirlDraw >= WHIRL_MIN_FRAME_MS) {
-          this.lastWhirlDraw = now;
-          this.draw(); // re-arms the loop while the whirl is still there
+        this.overlayFrame = null;
+        if (now - this.lastOverlayDraw >= WHIRL_MIN_FRAME_MS) {
+          this.lastOverlayDraw = now;
+          this.draw(); // re-arms the loop while the overlay is still there
         } else {
-          this.whirlFrame = requestAnimationFrame(step);
+          this.overlayFrame = requestAnimationFrame(step);
         }
       };
-      this.whirlFrame = requestAnimationFrame(step);
-    } else if (this.whirlFrame !== null) {
-      cancelAnimationFrame(this.whirlFrame);
-      this.whirlFrame = null;
+      this.overlayFrame = requestAnimationFrame(step);
+    } else if (this.overlayFrame !== null) {
+      cancelAnimationFrame(this.overlayFrame);
+      this.overlayFrame = null;
     }
   }
 
@@ -1092,9 +1130,11 @@ export class MapView {
     bucket: number,
   ): Chunk | undefined {
     const tiles = sprites !== null && detailed;
-    // The mahlstrom bake depends on whether the animated overlay is on (ocean
-    // tile vs static whirl tile), so the toggle is part of the cache key.
-    const key = `${this.plane}:${tiles ? 'tiles' : 'flat'}:${this.whirlActive() ? 'whirl' : 'still'}:${bucket}:${cx}:${cy}`;
+    // The mahlstrom/volcanoActive bake depends on whether an animated overlay
+    // is on (calm base tile vs static tile), so the toggle is part of the key.
+    const anim =
+      this.overlayActive(this.whirl) || this.overlayActive(this.volcano);
+    const key = `${this.plane}:${tiles ? 'tiles' : 'flat'}:${anim ? 'anim' : 'still'}:${bucket}:${cx}:${cy}`;
     const cached = this.chunks.get(key);
     if (cached) return cached;
 

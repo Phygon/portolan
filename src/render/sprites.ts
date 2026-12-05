@@ -139,14 +139,13 @@ export class TerrainSprites {
 }
 
 /**
- * The animated Mahlstrom effect: a flipbook of transparent 64×64 frames (a
- * horizontal strip PNG) that the map view plays over the ocean tile of every
- * `Mahlstrom` hex — foam flows inward while the tomoe turns 120° per loop,
- * and the frame count divides that rotation so the loop closes seamlessly.
- * Not part of the manifest: it is a motion layer, not a terrain tile, and its
- * content is circular so it stays inside the hexagon at any frame.
+ * A looping sprite strip (N frames of 64px side by side) drawn over terrain
+ * tiles: the Mahlstrom whirlpool and the active volcano both use one. Not
+ * part of the manifest — it is a motion layer, not a terrain tile. The
+ * content fades out radially before the hexagon rim so the tile edge stays
+ * visible at any frame.
  */
-export class WhirlOverlay {
+export class FlipbookOverlay {
   readonly frames: number;
   private readonly sources: ImageBitmap[];
   private readonly mips = new Map<string, SpriteSource>();
@@ -158,22 +157,22 @@ export class WhirlOverlay {
 
   static async load(
     path = 'terrain/mahlstrom-flipbook.png',
-  ): Promise<WhirlOverlay> {
+  ): Promise<FlipbookOverlay> {
     const url = new URL(path, document.baseURI);
     const response = await fetch(url);
     if (!response.ok)
-      throw new Error(`mahlstrom flipbook: HTTP ${response.status}`);
+      throw new Error(`flipbook ${path}: HTTP ${response.status}`);
     const blob = await response.blob();
     const sheet = await createImageBitmap(blob);
     if (sheet.height !== 64 || sheet.width % 64 !== 0) {
       sheet.close?.();
-      throw new Error('mahlstrom flipbook: expected a strip of 64px frames');
+      throw new Error(`flipbook ${path}: expected a strip of 64px frames`);
     }
     const sources: ImageBitmap[] = [];
     for (let x = 0; x < sheet.width; x += 64)
       sources.push(await createImageBitmap(sheet, x, 0, 64, sheet.height));
     sheet.close?.();
-    return new WhirlOverlay(sources);
+    return new FlipbookOverlay(sources);
   }
 
   /** One frame, pre-scaled to the bucket nearest `tilePx` device px. */
