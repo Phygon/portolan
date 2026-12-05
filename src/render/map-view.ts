@@ -918,9 +918,10 @@ export class MapView {
   }
 
   /**
-   * Island names, drawn in screen space so their size is independent of zoom
-   * (csmapfx does the same with a fixed font): 10 px at whole-map zoom, up to
-   * 24 px when zoomed in, +2 px for the island the pointer is on.
+   * Island names, drawn in screen space so their size is independent of zoom.
+   * Unlike csmapfx (one fixed, zoom-scaled font for all islands, map.cpp),
+   * portolan sizes each label after its island: 10 px minimum, up to 24 px
+   * for large landmasses, +2 px for the island the pointer is on.
    */
   private drawIslandNames(dpr: number): void {
     if (!this.showIslands || this.islands.labels.length === 0) return;
