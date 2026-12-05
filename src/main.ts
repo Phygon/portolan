@@ -243,6 +243,7 @@ function scheduleRouteInput(): void {
 
 function applyRouteInput(): void {
   window.clearTimeout(routeTimer);
+  scheduleSession(); // the typed text is part of the session: it survives a reload with this map
   const text = routeInput.value;
   if (!summary || !text.trim()) {
     view.setRoute(null);
@@ -612,6 +613,8 @@ function show(s: CrSummary, name: string, ms: number): void {
   summary = s;
   currentName = name;
   drop.hidden = true; // the hint is for an empty viewer only
+  // the Taschenrechner keeps its text unless the report on screen changes
+  const sameMap = restore !== null || reportId(name, s.turn) === report;
   report = reportId(name, s.turn);
   renames = readIslandNames(report, store);
   afterPaint(`zeichne ${s.regions.length} Regionen …`, () => {
@@ -626,7 +629,12 @@ function show(s: CrSummary, name: string, ms: number): void {
     selected = null;
     renderDetail(null);
     promptBox.hidden = false;
-    clearRoutePrompt();
+    if (sameMap) {
+      if (restore?.route !== undefined) routeInput.value = restore.route;
+      applyRouteInput(); // repaint the chip, the pills and the arrows for the kept text
+    } else {
+      clearRoutePrompt();
+    }
     rebuildSearchIndex();
     searchInput.value = '';
     renderSearch();
@@ -727,7 +735,7 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
 /** Save where the map is looking: plane, zoom and pan. */
 function persistSession(): void {
   if (!report || !currentName) return;
-  writeSession({ report, name: currentName, ...view.viewport }, store);
+  writeSession({ report, name: currentName, ...view.viewport, route: routeInput.value }, store);
 }
 
 let sessionTimer: number | undefined;
@@ -791,7 +799,7 @@ planeSelect.addEventListener('change', () => {
     view.setData(s.regions, Number(planeSelect.value));
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
-    clearRoutePrompt(); // the route belonged to the old plane's selection
+    applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
     rebuildSearchIndex(); // the island half of the index belongs to the old plane
     const jump = pendingJump;
     pendingJump = null;

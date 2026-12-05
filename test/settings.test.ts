@@ -84,6 +84,27 @@ describe('the map that was on screen', () => {
     expect(readSession(store)).toEqual(session);
   });
 
+  it('keeps the Taschenrechner text, and drops an empty one', () => {
+    const store = memoryStore();
+    const session = {
+      report: 'OCR.cr#1430',
+      name: 'OCR.cr',
+      plane: 1,
+      scale: 0.34,
+      offsetX: -210.5,
+      offsetY: 88,
+      route: 'K3 5 10 + 2',
+    };
+    writeSession(session, store);
+    expect(readSession(store)).toEqual(session);
+
+    const empty = memoryStore();
+    writeSession({ ...session, route: '' }, empty);
+    const back = readSession(empty);
+    expect(back).not.toBeNull();
+    expect(back && 'route' in back).toBe(false);
+  });
+
   it('refuses a view it cannot apply', () => {
     const store = memoryStore();
     store.setItem('portolan.session.v1', 'not json');

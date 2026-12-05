@@ -95,6 +95,8 @@ export interface MapSession {
   scale: number;
   offsetX: number;
   offsetY: number;
+  /** the Taschenrechner text, kept while this report stays the one on screen */
+  route?: string;
 }
 
 export interface StoredReport {
@@ -130,6 +132,7 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
     const name = text(stored.name);
     const scale = number(stored.scale);
     if (!report || !name || !scale || scale <= 0) return null;
+    const route = text(stored.route);
     return {
       report,
       name,
@@ -137,6 +140,7 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
       scale,
       offsetX: number(stored.offsetX) ?? 0,
       offsetY: number(stored.offsetY) ?? 0,
+      ...(route ? { route } : {}),
     };
   } catch {
     return null;
