@@ -327,6 +327,7 @@ function commitIslandName(): void {
   view.setIslandNames(renames);
 
   renderDetail(selected);
+  if (summary) renderLegend(summary); // der Inselname steht auch im Terrain-Panel-Kopf
   if (!loading.hidden) return;
   const where = `Ebene ${key.slice(key.lastIndexOf(',') + 1)}, Hex ${key.slice(0, key.lastIndexOf(','))}`;
   statusEl.textContent = name
@@ -454,6 +455,8 @@ view.onSelect = (region) => {
   const from = selected;
   selected = region;
   renderDetail(region);
+  // das Terrain-Panel folgt der Auswahl: Insel- statt Gesamtstatistik
+  if (summary) renderLegend(summary);
   // a drawn route follows the selection: re-anchor it to the new region
   // instead of dropping it, so the arrows move with what you select
   applyRouteInput();
@@ -1165,9 +1168,23 @@ function afterPaint(text: string, work: () => void): void {
 }
 
 function renderLegend(s: CrSummary): void {
+  // Mit einer Auswahl auf der aktuellen Ebene zählt das Terrain-Panel die
+  // Insel der ausgewählten Region statt der ganzen Karte — die Auswahl ist
+  // der Arbeitskontext. Eine Auswahl von einer anderen Ebene zählt nicht.
+  const land =
+    selected && selected.plane === view.currentPlane
+      ? view.islandAt(selected)
+      : undefined;
+  const cells = land ? land.cells : s.regions;
   const counts = new Map<Terrain, number>();
-  for (const r of s.regions)
+  for (const r of cells)
     counts.set(r.terrain, (counts.get(r.terrain) ?? 0) + 1);
+
+  const title = legendBox.querySelector('summary');
+  if (title)
+    title.textContent = land
+      ? `Terrain · ${land.name ?? `unbenannte Insel (${land.cells.length} Hex)`}`
+      : 'Terrain';
 
   legend.innerHTML = '';
   for (const [terrain, count] of [...counts.entries()].sort(
@@ -1186,7 +1203,7 @@ function renderLegend(s: CrSummary): void {
     if (terrain === 'unknown') {
       const raws = [
         ...new Set(
-          s.regions.map((r) => r.terrainRaw).filter((v): v is string => !!v),
+          cells.map((r) => r.terrainRaw).filter((v): v is string => !!v),
         ),
       ].slice(0, 4);
       if (raws.length)
@@ -1266,7 +1283,6 @@ function show(s: CrSummary, name: string, ms: number): void {
   report = reportId(name, s.turn);
   renames = readIslandNames(report, store);
   afterPaint(`zeichne ${s.regions.length} Regionen …`, () => {
-    renderLegend(s);
     renderPlanes(s);
     view.renames = renames;
     const plane =
@@ -1279,6 +1295,7 @@ function show(s: CrSummary, name: string, ms: number): void {
     persistSession(); // the view as it now stands: here, not from the packing that runs beside it
     selected = null;
     renderDetail(null);
+    renderLegend(s); // nach dem Reset: immer die Gesamtstatistik der neuen Karte
     promptBox.hidden = false;
     if (sameMap) {
       if (restore?.route !== undefined) routeInput.value = restore.route;
@@ -1454,6 +1471,7 @@ function selectPlane(plane: number): void {
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
     view.setPath(null); // a path is computed on one plane's grid — it does not follow the switch
+    if (summary) renderLegend(summary); // die Insel-Zählung gehört zur alten Ebene
     clearPreview();
     rebuildSearchIndex(); // the island half of the index belongs to the old plane
     const jump = pendingJump;
@@ -1501,6 +1519,8 @@ function forgetMap(): void {
   view.renames = renames;
   view.setData([], 0); // empty plane: the paint is just the cleared canvas
   legend.innerHTML = '';
+  const legendTitle = legendBox.querySelector('summary');
+  if (legendTitle) legendTitle.textContent = 'Terrain';
   planePanel.innerHTML = '';
   planeBox.hidden = true;
   renderDetail(null);

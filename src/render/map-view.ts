@@ -1645,7 +1645,17 @@ export class MapView {
       this.notifyView();
       return;
     }
-    this.selectedRegion = this.pick(e.clientX, e.clientY);
+    const picked = this.pick(e.clientX, e.clientY);
+    const current = this.selectedRegion;
+    // Klick auf die schon ausgewählte Region hebt die Selektion wieder auf.
+    this.selectedRegion =
+      picked &&
+      current &&
+      current.plane === picked.plane &&
+      current.x === picked.x &&
+      current.y === picked.y
+        ? null
+        : picked;
     if (this.onSelect) this.onSelect(this.selectedRegion);
     this.draw();
   };
