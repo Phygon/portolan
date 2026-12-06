@@ -225,6 +225,52 @@ main.side-collapsed {
 #promptbox:focus-within {
   border-color: var(--color-accent);
 }
+/* the error flash (blocked Shift+click, Enter on a broken formula, Enter on
+   a route with unknown tokens): the pill pulses twice in route red — the box
+   is what refused the tokens or could not parse them, so it points at itself.
+   Deliberately loud: a red fill, solid border, glow ring and a slight swell,
+   because the only feedback is this and one status or chip line. The animation
+   outranks the hover/focus rules while it runs */
+#promptbox.flash-error {
+  animation: promptbox-flash 0.3s ease-in-out 2;
+}
+/* at rest the pill is a transparent outline: the flash fills it with red so
+   the error is visible even when nobody hovers or focuses the box. The tint
+   rides on background-image so it composites over the dark hover/focus scrim
+   instead of replacing it — and no state-dependent animation name, because a
+   name swap on :hover would restart the flash whenever the pointer passes
+   over the box */
+@keyframes promptbox-flash {
+  50% {
+    border-style: solid;
+    border-color: var(--color-route-red);
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--color-route-red) 55%, transparent),
+      color-mix(in srgb, var(--color-route-red) 55%, transparent)
+    );
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-route-red) 35%, transparent);
+    transform: translateX(-50%) scale(1.03);
+  }
+}
+/* the leading mode glyph: a small Lucide mark at the left of the pill saying
+   which of the three the line currently is — map pin for a route walk,
+   magnifier for a /name query, calculator for a formula. The glyph hides on
+   an empty line, but its slot stays reserved (fixed width) so the line's text
+   never shifts when the icon appears or disappears. Muted so it reads as a
+   mark rather than as input; the drop-shadow keeps it legible while the pill
+   is still transparent over the map. */
+#promptmode {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px; /* the glyph's slot, reserved even while empty */
+  color: var(--color-muted);
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.85));
+}
+#promptmode svg {
+  display: block;
+}
 /* the input sits in a wrapper so the highlight layer can mirror its box:
    #routehl paints a red pill behind an unknown route token (the input's
    own text stays on top, since the input is transparent and positioned) */
@@ -321,6 +367,42 @@ main.side-collapsed {
   text-shadow: none;
 }
 
+/* the answer thread under the pill: „1+2 = 3“ — the last committed line and
+   its value; a click puts the line back into the box for reworking */
+#ansline {
+  /* above the pill — below it the viewport would clip the thread */
+  position: absolute;
+  bottom: 100%;
+  right: 16px;
+  margin-bottom: 5px;
+  padding: 1px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+#promptbox:hover #ansline:not([hidden]),
+#promptbox:focus-within #ansline:not([hidden]) {
+  border-color: var(--color-line);
+  background: var(--color-panel);
+  color: var(--color-text);
+  text-shadow: none;
+}
+/* the search and the `$` help popover own the space above the pill:
+   the thread steps aside */
+#promptbox:has(#promptsearchwrap:not([hidden])) #ansline,
+#promptbox:has(#prompthelpwrap:not([hidden])) #ansline {
+  display: none;
+}
+
 #drop small {
   font-size: 13px;
   color: var(--color-muted);
@@ -388,7 +470,8 @@ main.side-collapsed {
    the form, so it follows the pill's width and position. The wrapper is the
    panel; the list inside it scrolls and the key-hint footer stays pinned
    below, always visible however long the list gets. */
-#promptsearchwrap {
+#promptsearchwrap,
+#prompthelpwrap {
   position: absolute;
   left: 0;
   right: 0;
@@ -401,7 +484,8 @@ main.side-collapsed {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
 
-#promptsearchwrap .hint {
+#promptsearchwrap .hint,
+#prompthelpwrap .hint {
   margin-top: 2px;
   padding: 5px 8px 2px;
   border-top: 1px solid var(--color-line);
@@ -508,6 +592,14 @@ main.side-collapsed {
 .hits .name .hl {
   color: var(--color-accent);
   font-weight: 650;
+}
+
+/* the `$` help popover's rows: signature and value read as code, the hint
+   stays the muted kind label — mono here, the search rows are prose */
+#prompthelp .name {
+  font-family:
+    ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
 }
 
 .hits li.none,

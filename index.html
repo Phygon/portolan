@@ -261,6 +261,17 @@
           <small>Die Daten bleiben im Browser.</small>
         </div>
         <form id="promptbox" class="group" hidden>
+          <span id="promptmode" aria-hidden="true">
+            <span data-mode="route" hidden><i data-lucide="map-pin" width="15" height="15"></i></span>
+            <span data-mode="search" hidden><i data-lucide="search" width="15" height="15"></i></span>
+            <span
+              data-mode="expr"
+              hidden
+              class="cursor-pointer"
+              title="Formelhilfe öffnen ($)"
+              ><i data-lucide="calculator" width="15" height="15"></i
+            ></span>
+          </span>
           <div class="inputwrap">
             <div id="routehl" aria-hidden="true"></div>
             <input
@@ -268,18 +279,28 @@
               type="text"
               autocomplete="off"
               spellcheck="false"
-              placeholder="ROUTE, /Name oder 12*(3+4)"
-              title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE), /Name für die Region-/Insel-Suche — oder Rechenaufgabe"
-              aria-label="Rechner: Route, Rechenaufgabe oder /Namessuche"
+              placeholder="ROUTE · /name · $ · 1+2*3"
+              title="Route: ROUTE/NACH + NW NO O SO SW W, PAUSE — Weg ab der Auswahl&#10;/name: Regions-/Insel-Suche — ⏎ hängt den Weg an, ⇧⏎ springt zur Region&#10;Formel: 1+2*3, sqrt, min, ans — ⏎ rechnet und merkt sich das Ergebnis&#10;$: Liste aller Funktionen &amp; Variablen — ⏎ fügt die Auswahl ein"
+              aria-label="Route, /name-Suche oder Rechenaufgabe"
             />
           </div>
           <output id="routelab" for="routeinput" aria-live="polite"></output>
+          <button
+            id="ansline"
+            type="button"
+            hidden
+            aria-label="Letzte Antwort in die Zeile übernehmen"
+          ></button>
           <div id="promptsearchwrap" hidden>
             <ul id="promptsearch" class="hits"></ul>
-            <div class="hint">↑↓ wählen · ⏎ springen · ⇧⏎ Weg zeichnen · Esc schließen</div>
+            <div class="hint">↑↓ wählen · ⏎ als Weg einfügen · ⇧⏎ springen · Esc schließen</div>
+          </div>
+          <div id="prompthelpwrap" hidden>
+            <ul id="prompthelp" class="hits"></ul>
+            <div class="hint">↑↓ wählen · ⏎ einfügen · Esc schließen</div>
           </div>
           <kbd
-            class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-transparent px-[7px] py-[1px] text-[11px] text-muted [font-family:inherit] [text-shadow:0_1px_8px_rgba(0,0,0,0.9)] transition-[opacity,background-color,border-color] duration-150 group-hover:border-line group-hover:bg-panel group-hover:[text-shadow:none] group-focus-within:border-line group-focus-within:bg-panel group-focus-within:[text-shadow:none] group-has-[#routeinput:not(:placeholder-shown)]:opacity-0"
+            class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-transparent px-[7px] py-[1px] text-[11px] text-muted [font-family:inherit] [text-shadow:0_1px_8px_rgba(0,0,0,0.9)] transition-[opacity,background-color,border-color] duration-150 group-hover:border-line group-hover:bg-panel group-hover:[text-shadow:none] group-focus-within:border-line group-focus-within:bg-panel group-focus-within:[text-shadow:none] group-has-[#routeinput:not(:placeholder-shown)]:opacity-0 group-has-[#routelab:not(:empty)]:opacity-0 group-focus-within:opacity-0"
             aria-hidden="true"
             >Strg+F</kbd
           >

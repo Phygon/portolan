@@ -153,6 +153,55 @@ describe('the map that was on screen', () => {
     expect(back && 'route' in back).toBe(false);
   });
 
+  it('round-trips the selection, and drops a malformed one', () => {
+    const store = memoryStore();
+    const session = {
+      report: 'OCR.cr#1430',
+      name: 'OCR.cr',
+      plane: 1,
+      scale: 0.34,
+      offsetX: 0,
+      offsetY: 0,
+      sel: { x: -3, y: 7, plane: 0 },
+    };
+    writeSession(session, store);
+    expect(readSession(store)).toEqual(session);
+
+    const junk = memoryStore();
+    junk.setItem(
+      'portolan.session.v1',
+      JSON.stringify({ ...session, sel: { x: 'hier', y: 7, plane: 0 } }),
+    );
+    const back = readSession(junk);
+    expect(back).not.toBeNull();
+    expect(back && 'sel' in back).toBe(false);
+  });
+
+  it('round-trips the answer, and drops a half of it', () => {
+    const base = {
+      report: 'OCR.cr#1430',
+      name: 'OCR.cr',
+      plane: 1,
+      scale: 0.34,
+      offsetX: 0,
+      offsetY: 0,
+    };
+    const store = memoryStore();
+    const session = { ...base, ans: 3, ansLine: '1+2' };
+    writeSession(session, store);
+    expect(readSession(store)).toEqual(session);
+
+    // value without its line says nothing: the half is dropped
+    const junk = memoryStore();
+    junk.setItem(
+      'portolan.session.v1',
+      JSON.stringify({ ...session, ansLine: undefined }),
+    );
+    const back = readSession(junk);
+    expect(back).not.toBeNull();
+    expect(back && 'ans' in back).toBe(false);
+  });
+
   it('refuses a view it cannot apply', () => {
     const store = memoryStore();
     store.setItem('portolan.session.v1', 'not json');

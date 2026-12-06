@@ -1,12 +1,15 @@
 import {
+  Calculator,
   Compass,
   createIcons,
   FolderOpen,
   Fullscreen,
   Layers,
+  MapPin,
   PanelRightClose,
   PanelRightOpen,
   Save,
+  Search,
   SlidersHorizontal,
   X,
 } from 'lucide';
@@ -38,8 +41,21 @@ import {
   type RouteMode,
   routeCost,
 } from './route/astar.ts';
-import { evaluateExpression } from './route/expr.ts';
-import { parseRoute, unknownTokens } from './route/route.ts';
+import {
+  EXPR_HELP,
+  VARIABLES as EXPR_VARIABLES,
+  type ExprVars,
+  evaluateExpression,
+  failedTokenRange,
+} from './route/expr.ts';
+import {
+  directionOf,
+  isRouteInput,
+  parseRoute,
+  pathToTokens,
+  ROUTE_DIRS,
+  unknownTokens,
+} from './route/route.ts';
 import {
   buildSearchIndex,
   emptySearchIndex,
@@ -70,13 +86,16 @@ import {
 // sie gegen SVGs und kopiert deren Attribute (class, width, height).
 createIcons({
   icons: {
+    Calculator,
     Compass,
     FolderOpen,
     Fullscreen,
     Layers,
+    MapPin,
     PanelRightClose,
     PanelRightOpen,
     Save,
+    Search,
     SlidersHorizontal,
     X,
   },
@@ -156,9 +175,13 @@ const wrap = $<HTMLDivElement>('canvaswrap');
 const promptBox = $<HTMLFormElement>('promptbox');
 const routeInput = $<HTMLInputElement>('routeinput');
 const routeLab = $<HTMLOutputElement>('routelab');
+const promptMode = $<HTMLSpanElement>('promptmode');
+const ansLineEl = $<HTMLButtonElement>('ansline');
 const routeHl = $<HTMLDivElement>('routehl');
 const promptSearchWrap = $<HTMLDivElement>('promptsearchwrap');
 const promptSearch = $<HTMLUListElement>('promptsearch');
+const promptHelpWrap = $<HTMLDivElement>('prompthelpwrap');
+const promptHelp = $<HTMLUListElement>('prompthelp');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
@@ -171,6 +194,17 @@ let worker: Worker | null = null;
 let renames = new Map<string, string>();
 let report: string | null = null;
 let selected: Region | null = null;
+/**
+ * Where the next route starts — the „Zielmarker“ Shift+clicks chain into one
+ * route. The calculator line is the source of truth: `applyRouteInput`
+ * derives the anchor from the parsed line's end (so a reload continues at
+ * the line's goal, not the selection); commits set it explicitly. An empty
+ * line, a plane switch or _Karte verwerfen_ ends the chain (the next route
+ * starts at the selection).
+ */
+let routeAnchor: HexPos | null = null;
+const routeStart = (): HexPos | null =>
+  routeAnchor ?? (selected ? { x: selected.x, y: selected.y } : null);
 /** the landmass the sidebar editor currently shows */
 let editing: { key: string; name: string } | undefined;
 let sprites: TerrainSprites | null = null;
@@ -339,9 +373,9 @@ function commitIslandName(): void {
  * Hover preview (Shift held): while a region is selected, every hovered
  * region shows its route from the selection as a dashed sketch — recomputed
  * only when the hovered cell changes. Alt held forces the sea route (like
- * Alt+Shift+Enter in the searches), Shift+click commits the sketch. The
- * preview runs on a reduced expansion budget: it is interactive, the
- * committed route keeps the full one.
+ * Alt+Shift+Enter in the searches), Shift+click chains the sketch into the
+ * calculator box. The preview runs on a reduced expansion budget: it is
+ * interactive, the committed route keeps the full one.
  */
 const PREVIEW_MAX_EXPAND = 100_000;
 let shiftHeld = false;
@@ -360,7 +394,51 @@ let previewSuffix = '';
 /** the status line turns route-red while the preview says "kein Weg" */
 let previewWarn = false;
 
+/**
+ * Status lines that outlive the hover line: what a click or Shift+Enter was
+ * about stays on the bar until the pointer moves to another cell — releasing
+ * Shift must not replace it with the hover text of the cell the pointer
+ * happens to rest on. A fresh live preview supersedes the pin explicitly.
+ */
+let pinnedStatus: { text: string; warn: boolean; cell: string } | null = null;
+
+/**
+ * Flashes the pill twice: whenever a commit is refused or fails to parse
+ * (blocked Shift+click, Enter on a broken formula or on a route whose tokens
+ * run out), the box points at itself as the reason.
+ */
+function flashPromptBox(): void {
+  promptBox.classList.remove('flash-error');
+  void promptBox.offsetWidth; // restart the animation if it is still running
+  promptBox.classList.add('flash-error');
+}
+// the class must not linger: a stale one would let any state-dependent rule
+// on #promptbox re-run the flash later (hover used to restart it)
+promptBox.addEventListener('animationend', (e) => {
+  if (e.animationName === 'promptbox-flash')
+    promptBox.classList.remove('flash-error');
+});
+
+function showStatus(text: string, warn: boolean): void {
+  pinnedStatus = {
+    text,
+    warn,
+    cell: lastHover ? `${lastHover.cell.x},${lastHover.cell.y}` : '',
+  };
+  statusEl.textContent = text;
+  statusEl.classList.toggle('warn', warn);
+}
+
 function applyHoverStatus(): void {
+  if (pinnedStatus) {
+    const cell = lastHover ? `${lastHover.cell.x},${lastHover.cell.y}` : '';
+    if (cell === pinnedStatus.cell) {
+      statusEl.textContent = pinnedStatus.text;
+      statusEl.classList.toggle('warn', pinnedStatus.warn);
+      return;
+    }
+    pinnedStatus = null; // the pointer moved on: the hover line is what matters now
+  }
   if (!hoverStatus) return; // before the first hover the line belongs to others
   statusEl.textContent = hoverStatus + previewSuffix;
   statusEl.classList.toggle('warn', previewWarn);
@@ -397,7 +475,10 @@ function updateHoverPreview(force = false): void {
   if (!force && previewCell && previewCell.x === x && previewCell.y === y)
     return; // same cell — nothing new to draw or say
   previewCell = { x, y };
-  if (r.x === selected.x && r.y === selected.y && r.plane === selected.plane) {
+  // the preview leaves from the chain's current start: the last pin, or the
+  // selection — so Shift+clicks keep chaining what you see
+  const start = routeStart() ?? { x: selected.x, y: selected.y };
+  if (r.x === start.x && r.y === start.y) {
     view.setPreview(null); // the route to yourself is a dot
     view.setBlockedCursor(false);
     previewSuffix = '';
@@ -406,12 +487,13 @@ function updateHoverPreview(force = false): void {
     return;
   }
   const res = computeRoute(
-    { x: selected.x, y: selected.y },
+    start,
     { x: r.x, y: r.y },
     altHeld,
     PREVIEW_MAX_EXPAND,
   );
   if (res.ok) {
+    pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.path, res.mode);
     view.setBlockedCursor(false);
     const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
@@ -423,6 +505,7 @@ function updateHoverPreview(force = false): void {
     previewWarn = true;
     view.setBlockedCursor(true);
     if (res.partial) {
+      pinnedStatus = null; // a fresh sketch supersedes the pinned message
       view.setPreview(res.partial.cells, res.partial.mode, res.partial.end);
       previewSuffix = ` · kein Weg — Teilpfad ${res.partial.cells.length - 1} Hex`;
     } else {
@@ -452,29 +535,78 @@ view.onHover = (region, cell) => {
   else applyHoverStatus();
 };
 view.onSelect = (region) => {
-  const from = selected;
   selected = region;
+  routeAnchor = null; // applyRouteInput re-derives it from the box's line
+  view.clearGhost(); // a pinned failure marker does not follow a new selection
+  scheduleSession(); // the selection is part of the session
   renderDetail(region);
   // das Terrain-Panel folgt der Auswahl: Insel- statt Gesamtstatistik
   if (summary) renderLegend(summary);
   // a drawn route follows the selection: re-anchor it to the new region
   // instead of dropping it, so the arrows move with what you select
   applyRouteInput();
-  // Shift+click commits the hover preview: the path runs from the previous
-  // selection to the clicked region (which becomes the selection)
-  if (
-    shiftHeld &&
-    region &&
-    from &&
-    from.plane === view.currentPlane &&
-    !(region.x === from.x && region.y === from.y && region.plane === from.plane)
-  )
-    commitRoute(
-      from,
-      { x: region.x, y: region.y },
-      region.name ?? '(unbenannt)',
-      altHeld,
+};
+
+// Shift+click chains the route into the calculator box — no overlay path:
+// the route shows as `ROUTE O NO …` tokens (arrows drawn from the selection)
+// and in the hover preview. The selection stays; the chain continues from the
+// last token's hex.
+view.onShiftCommit = (from, to) => {
+  view.clearGhost(); // a pinned failure marker belongs to the previous attempt
+  const blocked = blockedBoxMessage(false);
+  if (blocked) {
+    // a box that is not a route line cannot accept the tokens: the click
+    // then does nothing at all — no box write, no marker, no success claim
+    flashPromptBox();
+    showStatus(blocked, true);
+    return;
+  }
+  clearPreview(); // the sketch became part of the line
+  const targetName = to.name ?? '(unbenannt)';
+  const start = routeStart() ?? { x: from.x, y: from.y };
+  // Shift+click on the line's current end — its target — marks a pause there
+  // instead of routing: csmapfx's pause token (`P`, any prefix of PAUSE)
+  // appended once; a second click changes nothing. With no route line in the
+  // box there is no line end to pause on
+  if (start.x === to.x && start.y === to.y) {
+    const text = routeInput.value.trim();
+    const tokens = text.split(/\s+/);
+    const last = (tokens[tokens.length - 1] ?? '').toUpperCase();
+    if (!isRouteInput(text)) {
+      showStatus(`Keine Route-Zeile — ${targetName} hat noch kein Ziel`, false);
+    } else if ('PAUSE'.startsWith(last)) {
+      showStatus(`Pause bei ${targetName} steht schon`, true);
+    } else {
+      routeInput.value = `${text} P`;
+      showStatus(`Pause bei ${targetName}`, false);
+      scheduleRouteInput();
+    }
+    return;
+  }
+  const res = computeRoute(start, { x: to.x, y: to.y }, altHeld);
+  if (!res.ok) {
+    // the attempt stays visible on the map: the partial path pinned, ending
+    // in the red ✕ where the walk stopped
+    if (res.partial)
+      view.setGhost(res.partial.cells, res.partial.mode, res.partial.end);
+    const part = res.partial
+      ? ` — Teilpfad ${res.partial.cells.length - 1} Hex markiert`
+      : '';
+    showStatus(
+      altHeld
+        ? `Kein Seeweg nach ${targetName}${part}`
+        : `Kein Land- oder Seeweg nach ${targetName}${part}`,
+      true,
     );
+    return;
+  }
+  routeAnchor = res.path[res.path.length - 1]!;
+  const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
+  showStatus(
+    `${kind}: ${res.path.length - 1} Hex · ${from.name ?? '(unbenannt)'} → ${targetName}`,
+    false,
+  );
+  writeCommittedRouteToBox(res.path);
 };
 
 // Shift/Alt are tracked globally: the preview reacts to the key, not to the
@@ -511,6 +643,108 @@ window.addEventListener('blur', () => {
  * no selection. Like the session save, the map is only repainted once the
  * typing pauses (150 ms), not on every keystroke; Enter flushes at once.
  */
+/** The committed calculator answer (`ans`): only Enter writes it, so an
+ *  uncommitted edit never re-references a value it just changed. */
+let ansValue: number | undefined;
+/** the line that produced `ansValue` — the answer thread under the pill shows
+ *  „1+2 = 3“ and puts the formula back on a click */
+let ansLine: string | undefined;
+
+/** The shell-style line history: every committed formula or route line (raw
+ *  text, oldest first), capped and deduplicated. ↑/↓ walk it in the
+ *  calculator and route modes — a `/` query keeps its keys for the popover. */
+const history: string[] = [];
+const HISTORY_MAX = 100;
+/** -1 = not browsing; otherwise the index into `history` on screen. */
+let histCursor = -1;
+/** what the box held when browsing started, restored past the newest line */
+let historyDraft = '';
+
+function pushHistory(line: string): void {
+  if (history[history.length - 1] === line) return; // a re-commit duplicates
+  history.push(line);
+  if (history.length > HISTORY_MAX) history.shift();
+}
+
+function showHistoryLine(): void {
+  routeInput.value = history[histCursor] ?? '';
+  routeInput.setSelectionRange(
+    routeInput.value.length,
+    routeInput.value.length,
+  );
+  // a programmatic value change fires no input event: chip, pill and arrows
+  // must follow the browsed line at once, or the previous error's mark lingers
+  applyRouteInput();
+}
+
+// the answer thread: a click puts the committed line back for reworking
+ansLineEl.addEventListener('click', () => {
+  if (ansLine === undefined) return;
+  routeInput.value = ansLine;
+  routeInput.focus();
+  histCursor = -1; // editing what the thread put back ends any browsing
+  applyRouteInput();
+});
+
+/** ↑/↓/Esc while the box is not a search line: the browsing is stateless
+ *  around the box itself — typing ends it, Esc restores the draft. */
+function historyKeys(event: KeyboardEvent): void {
+  if (event.key === 'ArrowUp') {
+    if (!history.length) return;
+    event.preventDefault();
+    if (histCursor === -1) {
+      historyDraft = routeInput.value;
+      histCursor = history.length - 1;
+    } else if (histCursor > 0) histCursor--;
+    showHistoryLine();
+  } else if (event.key === 'ArrowDown') {
+    if (histCursor === -1) return;
+    event.preventDefault();
+    if (histCursor < history.length - 1) {
+      histCursor++;
+      showHistoryLine();
+    } else {
+      histCursor = -1;
+      routeInput.value = historyDraft; // past the newest: the draft returns
+      applyRouteInput();
+    }
+  } else if (event.key === 'Escape' && histCursor !== -1) {
+    event.preventDefault();
+    histCursor = -1;
+    routeInput.value = historyDraft;
+    applyRouteInput();
+  }
+}
+
+/** The answer thread under the pill: the last committed line and its value,
+ *  shown until the next commit replaces them; a click puts the line back. */
+function updateAnsLine(): void {
+  if (ansLine === undefined || ansValue === undefined) {
+    ansLineEl.hidden = true;
+    ansLineEl.textContent = '';
+    return;
+  }
+  ansLineEl.textContent = `${ansLine} = ${formatValue(ansValue)}`;
+  ansLineEl.hidden = false;
+}
+
+/** The formula's variables: `ans` always; the coordinates and plane only
+ *  with a selection — using x/y/plane without one then says so. */
+function exprVars(): ExprVars {
+  const vars: ExprVars = { ans: ansValue };
+  if (selected) {
+    vars.x = selected.x;
+    vars.y = selected.y;
+    vars.plane = selected.plane;
+  }
+  return vars;
+}
+
+/** Chip and committed answer: trim float noise, no exponent games. */
+function formatValue(value: number): string {
+  return String(Math.round(value * 1e10) / 1e10);
+}
+
 let routeTimer: number | undefined;
 
 function scheduleRouteInput(): void {
@@ -522,27 +756,55 @@ function applyRouteInput(): void {
   window.clearTimeout(routeTimer);
   scheduleSession(); // the typed text is part of the session: it survives a reload with this map
   const text = routeInput.value;
+  // the popovers belong to the focused box: a map click re-anchors the
+  // selection and reparses the line, but with the box unfocused (its blur
+  // timer already closed the list) the reparse must not pop it back open
+  const boxFocused = document.activeElement === routeInput;
   if (text.startsWith('/')) {
     // search mode: the line queries names instead of route or equation, so
     // the chip and the highlight layer stand down while the popover runs
+    closePromptHelp();
     view.setRoute(null);
     setRouteLab('');
     renderRouteHighlight('', []);
-    renderPromptSearch();
+    setPromptMode('search');
+    if (!searchPaused && boxFocused) renderPromptSearch();
     return;
   }
-  closePromptSearch();
+  // `$` queries the function/variable cheat sheet — anywhere in the line,
+  // since `$` is no formula character; route lines keep a `$` as the unknown
+  // token it is (the walk stays drawn there, like a mid-line `/name`)
+  const help = isRouteInput(text) ? null : helpToken(text);
+  if (help) {
+    view.setRoute(null);
+    setRouteLab('');
+    renderRouteHighlight('', []);
+    setPromptMode('expr');
+    if (boxFocused) renderPromptHelp();
+    return;
+  }
+  closePromptHelp(); // the line moved off `$`: the cheat sheet goes with it
+  // a `/name` token mid-line opens the same popover list — Enter appends
+  // the picked hit's leg to the line (like a Shift+click does)
+  const nameTok = routeNameToken(text);
+  if (!nameTok) closePromptSearch();
   if (!summary || !text.trim()) {
     view.setRoute(null);
     setRouteLab('');
     renderRouteHighlight('', []);
+    view.clearGhost(); // an empty line ends the chain — and the marker with it
+    routeAnchor = null; // an empty line ends the chain — the next route
+    // starts at the selection again
+    setPromptMode('none');
     return;
   }
 
   const route = parseRoute(text, selected ?? { x: 0, y: 0 });
-  // every typo in the line gets a pill, not just the one that ended the route
-  renderRouteHighlight(text, route ? unknownTokens(text) : []);
   if (route) {
+    setPromptMode('route');
+    // every typo in the line gets a pill, not just the one that ended the route
+    renderRouteHighlight(text, unknownTokens(text));
+    view.clearGhost(); // a route line supersedes the pinned failure marker
     // routes need a start region — on this plane, not a stale one from a
     // plane switch (its coordinates would land elsewhere on this grid)
     if (!selected || selected.plane !== view.currentPlane) {
@@ -551,21 +813,36 @@ function applyRouteInput(): void {
       return;
     }
     view.setRoute(route);
+    // the line is the chain: the next Shift+click continues where it ends —
+    // after a reload that is the ROUTE text's goal, not the selection
+    routeAnchor = route.end;
     // an unknown token ends the route (csmapfx) — portolan says so, in red
-    const bad = route.stoppedAt;
+    // a `/`-token is the name search, not an error: no pill, no red chip —
+    // the popover explains it while the line waits for the pick
+    const bad =
+      route.stoppedAt && !route.stoppedAt.token.startsWith('/')
+        ? route.stoppedAt
+        : undefined;
     setRouteLab(
       (route.steps.length
         ? `${route.steps.length} ${route.steps.length === 1 ? 'Region' : 'Regionen'}`
         : 'keine Schritte') + (bad ? ` · „${bad.token}" unbekannt` : ''),
       bad !== undefined,
     );
+    // the name token being typed gets the popover list like a leading `/`
+    if (nameTok && !searchPaused && boxFocused) renderPromptSearch();
     return;
   }
 
   view.setRoute(null);
-  const expr = evaluateExpression(text);
+  setPromptMode('expr');
+  const expr = evaluateExpression(text, exprVars());
+  // the calculator pills the word it choked on just like route typos do;
+  // semantic errors (division by zero) have no token to mark
+  const bad = failedTokenRange(text, expr);
+  renderHighlight(text, bad ? [bad] : []);
   if (expr.ok) {
-    setRouteLab(String(Math.round(expr.value * 1e10) / 1e10)); // trim float noise
+    setRouteLab(formatValue(expr.value));
   } else {
     setRouteLab(expr.error); // neither route nor equation: say why, quietly
   }
@@ -577,6 +854,18 @@ function setRouteLab(text: string, warn = false): void {
   routeLab.classList.toggle('warn', warn);
 }
 
+/** The leading mode glyph: a map pin while the line walks a route, a
+ *  magnifier while it queries names, a calculator while it computes. Hidden
+ *  on an empty line — there is no mode to point at yet. Same span+hidden
+ *  pattern as the sidebar toggle, so createIcons' SVGs just sit inside. */
+function setPromptMode(mode: 'none' | 'route' | 'search' | 'expr'): void {
+  // only the glyph toggles — the container keeps its slot even with none
+  // showing, so the line's text never shifts when the icon appears
+  for (const el of promptMode.children) {
+    (el as HTMLElement).hidden = el.getAttribute('data-mode') !== mode;
+  }
+}
+
 /** Mirror the input's text into the highlight layer behind it, wrapping the
  *  unknown route token in a red pill. The layer is transparent text, so
  *  the input's own glyphs stay the visible ones; only scroll position and
@@ -585,23 +874,36 @@ function renderRouteHighlight(
   text: string,
   bad: readonly { index: number }[],
 ): void {
-  routeHl.textContent = '';
-  if (bad.length === 0) return;
   // parseRoute numbers tokens over the trimmed split — the same order and
   // spans as every `\S+` run in the raw text
   const spans: { start: number; len: number }[] = [];
   for (const m of text.matchAll(/\S+/g))
     spans.push({ start: m.index, len: m[0].length });
+  const ranges = bad
+    .map(({ index }) => spans[index])
+    .filter((s): s is { start: number; len: number } => s !== undefined);
+  renderHighlight(text, ranges);
+}
+
+/** Mirror the input's text into the highlight layer behind it, wrapping the
+ *  marked character ranges in a route-red pill. The layer is transparent
+ *  text, so the input's own glyphs stay the visible ones; only scroll
+ *  position and the ranges have to line up. */
+function renderHighlight(
+  text: string,
+  bad: readonly { start: number; len: number }[],
+): void {
+  routeHl.textContent = '';
+  if (bad.length === 0) return;
   let last = 0;
-  for (const { index } of bad) {
-    const s = spans[index];
-    if (!s || s.start < last) continue;
-    routeHl.append(document.createTextNode(text.slice(last, s.start)));
+  for (const { start, len } of bad) {
+    if (start < last) continue;
+    routeHl.append(document.createTextNode(text.slice(last, start)));
     const pill = document.createElement('span');
     pill.className = 'bad';
-    pill.textContent = text.slice(s.start, s.start + s.len);
+    pill.textContent = text.slice(start, start + len);
     routeHl.append(pill);
-    last = s.start + s.len;
+    last = start + len;
   }
   routeHl.append(document.createTextNode(text.slice(last)));
   routeHl.scrollLeft = routeInput.scrollLeft;
@@ -617,28 +919,112 @@ function clearRoutePrompt(): void {
   window.clearTimeout(routeTimer);
   routeInput.value = '';
   closePromptSearch();
+  closePromptHelp();
   setRouteLab('');
   renderRouteHighlight('', []);
   view.setRoute(null);
 }
 
 routeInput.addEventListener('input', () => {
+  // typing ends the browsing: the edited line becomes the new draft base
+  histCursor = -1;
+  searchPaused = false; // … and resumes the search list
   // the search mode answers at once (the index scan is a fraction of a
   // millisecond); route and equation stay debounced
   if (routeInput.value.startsWith('/')) {
     scheduleSession();
     // a former equation's error must not linger over the search ("dagus"
     // shows its parse error, "/dagus" opens the popover — the label steps aside)
+    closePromptHelp();
     setRouteLab('');
     renderRouteHighlight('', []);
+    setPromptMode('search'); // this branch returns before the debounced applyRouteInput
     renderPromptSearch();
     return;
   }
+  // `$` opens the formula cheat sheet at once, like the search does — the
+  // name list is a scan, not a parse, so it needs no debounce either
+  if (!isRouteInput(routeInput.value) && helpToken(routeInput.value)) {
+    scheduleSession();
+    setRouteLab('');
+    renderRouteHighlight('', []);
+    setPromptMode('expr');
+    renderPromptHelp();
+    return;
+  }
+  closePromptHelp(); // typing moved the line off `$`
+  // a `/name` token mid-line opens the list at once too — the index scan is
+  // a fraction of a millisecond, and a debounced open would let Enter pick
+  // from a stale list (the line itself still draws debounced)
+  if (routeNameToken(routeInput.value)) renderPromptSearch();
   scheduleRouteInput();
 });
 promptBox.addEventListener('submit', (event) => {
   event.preventDefault();
-  applyRouteInput();
+  window.clearTimeout(routeTimer); // the pending tick must not land after the commit
+  const text = routeInput.value;
+  // search lines keep their Enter (jump); the calculator's and the route
+  // line's Enter are commits: the answer becomes `ans` and the line
+  // clears, so the next formula starts clean
+  if (!text.trim()) {
+    // Enter on the empty line clears the saved answer: the thread goes with
+    // it, and an empty line is no mistake — nothing flashes
+    ansValue = undefined;
+    ansLine = undefined;
+    updateAnsLine();
+    applyRouteInput(); // chip, highlight and chain reset with the empty line
+    scheduleSession(); // … and the cleared answer is what a reload restores
+    return;
+  }
+  if (text.startsWith('/')) {
+    applyRouteInput();
+    return;
+  }
+  if (!isRouteInput(text) && helpToken(text)) {
+    // `$` is the help token, not a formula: Enter (re)opens the list — with
+    // the popover open the keydown handler took this Enter already
+    renderPromptHelp();
+    return;
+  }
+  if (isRouteInput(text)) {
+    const route = parseRoute(text, selected ?? { x: 0, y: 0 });
+    // a `/`-token is the search, not an error: Enter neither commits nor flashes
+    if (route?.stoppedAt && route.stoppedAt.token.startsWith('/')) return;
+    if (route?.stoppedAt) {
+      // an unknown token ends the route: Enter refuses to commit a line it
+      // cannot read to the end — nothing clears, the flash says why
+      flashPromptBox();
+      return;
+    }
+    if (route) {
+      // a route's answer is its length: `route o o` commits ans = 2
+      ansValue = route.steps.length;
+      routeInput.value = '';
+      applyRouteInput(); // the empty line takes the arrows and the chain with it
+      // the chip empties with the line — the answer thread carries the answer
+      scheduleSession();
+      pushHistory(text);
+      histCursor = -1;
+      ansLine = text;
+      updateAnsLine();
+      return;
+    }
+  }
+  const expr = evaluateExpression(text, exprVars());
+  if (!expr.ok) {
+    flashPromptBox(); // the chip says why, the flash says where
+    applyRouteInput(); // a typo stays in the box until it is fixed
+    return;
+  }
+  ansValue = expr.value;
+  routeInput.value = '';
+  applyRouteInput(); // the empty line resets chip, highlight and chain
+  // the chip empties with the line — the answer thread carries the answer
+  scheduleSession(); // … and the empty box is what a reload restores
+  pushHistory(text);
+  histCursor = -1;
+  ansLine = text;
+  updateAnsLine();
 });
 
 /**
@@ -818,14 +1204,23 @@ function gotoPlace(place: Place): void {
  * The prompt box's name search (T3-style): a line that starts with `/` turns
  * the box into a search — the text after the slash runs over the name index
  * and the result box (`#promptsearch`) opens above the
- * pill. ↑/↓ selects, Enter jumps (`gotoPlace`, so other planes switch and
- * islands frame), Esc clears the line; losing the leading `/`, a blur or a
- * `Schließen` closes the box. `/` collides with nothing: routes start
- * with `NACH`/`ROUTE`, and a `/` inside an equation (`12/2`) is no trigger —
- * only a leading one is.
+ * pill. A `/name` token **inside** a route line (`ROUTE O /Festland`) opens
+ * the same list for the token being typed. ↑/↓ selects, **Enter appends the
+ * hit's route leg to the line** (`insertHitLeg`, the way a Shift+click
+ * does; with no selection the hit is jumped to instead), **Shift+Enter
+ * jumps to the region** (`jumpToHit`), Esc clears the query — or, mid-line,
+ * drops just the token; losing the `/`, a blur or a `Schließen` closes the
+ * box. `/` collides with nothing: routes start with `NACH`/`ROUTE`, and a
+ * `/` inside an equation (`12/2`) is no trigger.
  */
 let promptSearchHits: SearchHit[] = [];
 let promptSearchActive = -1;
+/** the box text the open list was rendered for — Enter refuses a stale list */
+let promptSearchFor = '';
+/** a jump keeps the line but pauses the list: the new selection re-parses
+ *  the line, and the popover must not pop back up over the map the user
+ *  just jumped to — the next keystroke (or ⌘/) resumes it */
+let searchPaused = false;
 
 function closePromptSearch(): void {
   promptSearchWrap.hidden = true;
@@ -835,7 +1230,11 @@ function closePromptSearch(): void {
 }
 
 function renderPromptSearch(): void {
-  const query = routeInput.value.slice(1);
+  const text = routeInput.value;
+  promptSearchFor = text;
+  const query = text.startsWith('/')
+    ? text.slice(1)
+    : (routeNameToken(text)?.slice(1) ?? '');
   promptSearch.innerHTML = '';
   promptSearchWrap.hidden = !query.trim(); // a lone `/` shows no box yet
   if (promptSearchWrap.hidden) {
@@ -849,7 +1248,7 @@ function renderPromptSearch(): void {
   promptSearchActive = hits.length ? 0 : -1;
   for (const [i, hit] of hits.entries())
     promptSearch.append(
-      hitRow(hit, i === promptSearchActive, query, pickPromptHit),
+      hitRow(hit, i === promptSearchActive, query, insertHitLeg),
     );
   appendSearchTail(promptSearch, hits.length, total);
   // the key-hint footer is static markup below the scrolling list (#promptsearchwrap)
@@ -866,9 +1265,8 @@ function markPromptSearchActive(): void {
 /**
  * Live preview inside the `/` popover: while the box is open and a region on
  * this plane is selected, the active hit draws its route like the hover
- * preview does — ↑/↓ redraws it, Alt redraws it in sea mode, and
- * (Alt+)Shift+Enter pins it (`pathToPlace`). While the popover is open the
- * search owns the preview; the map hover stands down.
+ * preview does — ↑/↓ redraws it, Alt redraws it in sea mode. While the
+ * popover is open the search owns the preview; the map hover stands down.
  */
 let searchPreviewOn = false;
 
@@ -889,17 +1287,19 @@ function updateSearchPreview(): void {
   const res =
     resolved?.ok && selected
       ? computeRoute(
-          { x: selected.x, y: selected.y },
+          routeStart() ?? { x: selected.x, y: selected.y },
           resolved.goal,
           altHeld,
           PREVIEW_MAX_EXPAND,
         )
       : null;
   if (res?.ok) {
+    pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.path, res.mode);
     searchPreviewOn = true;
   } else if (res?.partial) {
     // no way through — show how far the closest mode got (red ✕ at the end)
+    pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.partial.cells, res.partial.mode, res.partial.end);
     searchPreviewOn = true;
   } else {
@@ -908,19 +1308,15 @@ function updateSearchPreview(): void {
   }
 }
 
-/** Pick a hit from the popover: the line is the query, not the answer, so it
- *  clears and the jump (`gotoPlace`) is what stays behind. */
-function pickPromptHit(place: Place): void {
-  closePromptSearch();
-  routeInput.value = '';
-  setRouteLab('');
-  renderRouteHighlight('', []);
-  scheduleSession();
-  gotoPlace(place);
-}
-
 routeInput.addEventListener('keydown', (event) => {
-  if (!routeInput.value.startsWith('/')) return; // route/equation mode: leave keys alone
+  if (!promptHelpWrap.hidden) {
+    helpKeys(event); // the `$` cheat sheet keeps the arrows and Enter for itself
+    return;
+  }
+  if (promptSearchWrap.hidden) {
+    historyKeys(event); // calculator/route mode: ↑/↓ walk the committed lines
+    return;
+  }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     if (!promptSearchHits.length) return;
@@ -932,27 +1328,277 @@ routeInput.addEventListener('keydown', (event) => {
     updateSearchPreview();
   } else if (event.key === 'Enter') {
     event.preventDefault(); // pick the hit — the form must not submit
+    // a list rendered for an older line must not feed the pick: refresh and
+    // let the next Enter do the work
+    if (routeInput.value !== promptSearchFor) {
+      renderPromptSearch();
+      return;
+    }
     const place = promptSearchHits[promptSearchActive]?.place;
-    if (place) {
-      if (event.shiftKey) pathToPlace(place, event.altKey);
-      // the query stays until a plain Enter or Esc — a path keeps the box open
-      else pickPromptHit(place);
+    if (event.shiftKey) {
+      // Shift+Enter is the explicit jump to a region — with or without a
+      // selection
+      if (place) jumpToHit(place);
+    } else if (place) {
+      // a plain Enter appends the hit's leg to the line — the box is the
+      // answer; insertHitLeg flashes when no selection anchors the leg
+      insertHitLeg(place);
+    } else if (!selected || selected.plane !== view.currentPlane) {
+      // no hit to pick and no selection to anchor on: the box flashes so
+      // the dead Enter is not silent — jumping is Shift+Enter's job now
+      flashPromptBox();
     }
   } else if (event.key === 'Escape') {
     event.preventDefault();
-    routeInput.value = '';
-    renderPromptSearch(); // closes the box (the query is gone)
+    const text = routeInput.value;
+    if (text.trimStart().startsWith('/')) {
+      routeInput.value = '';
+    } else {
+      // mid-line: drop the name token being typed, keep the route line
+      const tokens = text.trim().split(/\s+/);
+      for (let i = tokens.length - 1; i >= 1; i--)
+        if (tokens[i]!.startsWith('/') && tokens[i]!.length > 1) {
+          tokens.splice(i, 1);
+          break;
+        }
+      routeInput.value = tokens.join(' ');
+    }
+    renderPromptSearch(); // closes the box (the token is gone)
+    scheduleRouteInput(); // reparse the line without it
     scheduleSession();
   }
 });
 
-// clicking into the map blurs the input: close the popover shortly after —
+// clicking into the map blurs the input: close the popovers shortly after —
 // but late enough that a row click still lands.
 routeInput.addEventListener('blur', () => {
   window.setTimeout(() => {
-    if (document.activeElement !== routeInput) closePromptSearch();
+    if (document.activeElement !== routeInput) {
+      closePromptSearch();
+      closePromptHelp();
+    }
   }, 150);
 });
+
+/**
+ * The `$` cheat sheet: a `$` anywhere in a non-route line turns the box into
+ * a query over the formula's own vocabulary — every function (signature +
+ * hint), the constants `pi` and `e`, and the variables `ans`/`x`/`y`/`plane`
+ * **with a gloss and their current values** — so discoverability is the list
+ * itself. The token is the **last** `$` in the line (the one being typed):
+ * `1+$sq` queries `sq` and Enter replaces just that token, so `sqrt(` lands
+ * mid-formula (`1+sqrt(`) and the rest of the line stays. The rows share the
+ * search popover's `.hits` look; ↑/↓ selects, **Enter replaces the `$` token
+ * with the pick** (a function as `name(`, the caret inside the parens; a
+ * constant or variable as its name), Esc drops the token and keeps whatever
+ * follows it. The calculator glyph in the mode slot opens the same list over
+ * the untouched line (browse mode): there Enter inserts at the cursor
+ * instead, and any typing closes it again. `$` collides with nothing — it is
+ * no grammar character; a route line keeps its `$` as the unknown token it
+ * is (the walk stays drawn there).
+ */
+type HelpRow = { label: string; detail: string; insert: string };
+
+/**
+ * The `$` token the sheet is open for: the **last** `$` in the line plus the
+ * word behind it — leading spaces skipped, so `$ ans` queries `ans` like
+ * `/ ritus` does. `end` is where the word ends (the replace range for the
+ * pick, Esc's cut). `null` when the line holds no `$` — the glyph's browse
+ * mode. Route lines never get here (the caller checks `isRouteInput` first).
+ */
+function helpToken(
+  text: string,
+): { start: number; end: number; query: string } | null {
+  const start = text.lastIndexOf('$');
+  if (start < 0) return null;
+  const m = /^[ \t]*(\S*)/.exec(text.slice(start + 1)) ?? [];
+  return {
+    start,
+    end: start + 1 + (m[0]?.length ?? 0),
+    query: m[1] ?? '',
+  };
+}
+
+let promptHelpRows: HelpRow[] = [];
+let promptHelpActive = -1;
+/** the box text the open list was rendered for — Enter refuses a stale list */
+let promptHelpFor = '';
+
+function closePromptHelp(): void {
+  promptHelpWrap.hidden = true;
+  promptHelpRows = [];
+  promptHelpActive = -1;
+}
+
+/** The rows for a `$` query: variables first — they are the ones worth
+ *  seeing *with* their value — then the catalog from `expr.ts`, the same
+ *  table the parser's function list derives from. The filter runs over the
+ *  signature (variables over their name alone) and over the hint from three
+ *  characters on, so „wurzel“ finds sqrt while a lone „e“ matches only
+ *  names. */
+function helpRowsFor(query: string): HelpRow[] {
+  const vars = exprVars();
+  const rows: HelpRow[] = [];
+  const push = (
+    label: string,
+    detail: string,
+    insert: string,
+    matchDetail = true,
+  ): void => {
+    if (query) {
+      const hit =
+        label.toLowerCase().includes(query) ||
+        (matchDetail &&
+          query.length >= 3 &&
+          detail.toLowerCase().includes(query));
+      if (!hit) return;
+    }
+    rows.push({ label, detail, insert });
+  };
+  // the variables lead with a short gloss, then their live value — the list
+  // teaches what they are, not just that they exist
+  const varGloss: Record<string, string> = {
+    ans: 'letzte Antwort',
+    x: 'X der Auswahl',
+    y: 'Y der Auswahl',
+    plane: 'Ebene der Auswahl',
+  };
+  for (const name of EXPR_VARIABLES) {
+    const v = vars[name as keyof ExprVars];
+    push(
+      name,
+      v === undefined
+        ? `${varGloss[name] ?? name} — ${name === 'ans' ? 'nicht gesetzt' : 'ohne Auswahl'}`
+        : `${varGloss[name] ?? name} = ${formatValue(v)}`,
+      name,
+      false,
+    );
+  }
+  for (const entry of EXPR_HELP)
+    push(
+      entry.sig,
+      entry.hint,
+      entry.kind === 'function' ? `${entry.name}(` : entry.name,
+    );
+  return rows;
+}
+
+function renderPromptHelp(): void {
+  const text = routeInput.value;
+  promptHelpFor = text;
+  // a bare `$` shows the whole sheet — that is the discoverability point;
+  // unlike the search's lone `/` it has nothing to hide
+  const query = (helpToken(text)?.query ?? '').trim().toLowerCase();
+  promptHelpWrap.hidden = false;
+  promptHelp.innerHTML = '';
+  const rows = helpRowsFor(query);
+  promptHelpRows = rows;
+  promptHelpActive = rows.length ? 0 : -1;
+  for (const [i, row] of rows.entries())
+    promptHelp.append(helpRow(row, i === promptHelpActive));
+  if (!rows.length) appendSearchTail(promptHelp, 0, 0);
+}
+
+/** One cheat-sheet row: the signature (mono, via `#prompthelp .name`) and
+ *  the hint or live value as the muted kind label. */
+function helpRow(row: HelpRow, active: boolean): HTMLLIElement {
+  const li = document.createElement('li');
+  if (active) li.classList.add('active');
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = row.label;
+  const kind = document.createElement('span');
+  kind.className = 'kind';
+  kind.textContent = row.detail;
+  li.append(name, kind);
+  li.addEventListener('click', () => {
+    promptHelpActive = promptHelpRows.indexOf(row);
+    insertHelpEntry();
+  });
+  return li;
+}
+
+function markPromptHelpActive(): void {
+  const rows = promptHelp.children;
+  for (let i = 0; i < rows.length; i++)
+    rows[i]?.classList.toggle('active', i === promptHelpActive);
+  rows[promptHelpActive]?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Enter/click on a row: the `$` token is the query, so the pick replaces
+ *  it (a function arrives as `name(`, the caret inside the parens); in
+ *  browse mode the pick inserts at the cursor and the line stays. */
+function insertHelpEntry(): void {
+  const row = promptHelpRows[promptHelpActive];
+  if (!row) return;
+  const text = routeInput.value;
+  const help = helpToken(text);
+  let caret: number;
+  if (help) {
+    // the `$token` is the query — the pick replaces it in place, mid-formula
+    // or at the line's start, and the rest of the line stays behind
+    const rest = text.slice(help.end).replace(/^[ \t]+/, '');
+    routeInput.value =
+      text.slice(0, help.start) + row.insert + (rest ? ` ${rest}` : '');
+    caret = help.start + row.insert.length;
+  } else {
+    const at = routeInput.selectionStart ?? text.length;
+    routeInput.value =
+      text.slice(0, at) +
+      row.insert +
+      text.slice(routeInput.selectionEnd ?? at);
+    caret = at + row.insert.length;
+  }
+  closePromptHelp();
+  applyRouteInput();
+  scheduleSession();
+  routeInput.focus();
+  routeInput.setSelectionRange(caret, caret);
+}
+
+function helpKeys(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!promptHelpRows.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    promptHelpActive =
+      (promptHelpActive + step + promptHelpRows.length) % promptHelpRows.length;
+    markPromptHelpActive();
+  } else if (event.key === 'Enter') {
+    event.preventDefault(); // pick — the form must not submit
+    // a list rendered for an older line must not feed the pick
+    if (routeInput.value !== promptHelpFor) {
+      renderPromptHelp();
+      return;
+    }
+    if (promptHelpRows.length) insertHelpEntry();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    // drop the `$` token, keep the line around it — it survives
+    const text = routeInput.value;
+    const help = helpToken(text);
+    if (help) {
+      const after = /[ \t]/.test(text[help.end] ?? '')
+        ? help.end + 1
+        : help.end;
+      routeInput.value = text.slice(0, help.start) + text.slice(after);
+    }
+    closePromptHelp();
+    applyRouteInput();
+    scheduleSession();
+  }
+}
+
+// The calculator glyph is the cheat sheet's door: it opens the list over the
+// untouched line (browse mode — the token `$` stays the typed trigger). The
+// glyph only shows in formula mode, where the click cannot collide with the
+// line's own parsing.
+promptMode
+  .querySelector<HTMLElement>('[data-mode="expr"]')
+  ?.addEventListener('click', () => {
+    routeInput.focus();
+    renderPromptHelp();
+  });
 
 /**
  * Auto navigation: a Shift+Enter on a search hit draws the shortest path
@@ -1035,30 +1681,38 @@ function computeRoute(
 }
 
 /**
- * Draws (or fails) the committed path from `from` to `goal` and names it in
- * the status line — the Shift+Enter and the Shift+click share it.
+ * Status-line text when the calculator box cannot accept route tokens — an
+ * equation or plain text: nothing committed may overtype it, so a Shift+click
+ * against such a box does nothing and says so here. `allowSearch` keeps the
+ * `/` line unblocked for Shift+Enter commits, which leave the query untouched;
+ * a click has no such exemption, since appending tokens to a query would
+ * overtype it.
  */
-function commitRoute(
-  from: Region,
-  goal: HexPos,
-  targetName: string,
-  forceSea: boolean,
-): void {
-  clearPreview(); // the sketch became the decision
-  clearSearchPreview(); // … including the one from the `/` popover
-  const res = computeRoute({ x: from.x, y: from.y }, goal, forceSea);
-  if (!res.ok) {
-    view.setPath(null);
-    statusEl.textContent = forceSea
-      ? `Kein Seeweg nach ${targetName}`
-      : `Kein Land- oder Seeweg nach ${targetName}`;
-    statusEl.classList.add('warn');
-    return;
-  }
-  view.setPath(res.path, res.mode);
-  const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
-  statusEl.textContent = `${kind}: ${res.path.length - 1} Hex · ${from.name ?? '(unbenannt)'} → ${targetName}`;
-  statusEl.classList.remove('warn');
+function blockedBoxMessage(allowSearch: boolean): string | null {
+  const box = routeInput.value.trim();
+  if (!box || isRouteInput(box)) return null;
+  if (allowSearch && box.startsWith('/')) return null;
+  const cut = box.length > 24 ? `${box.slice(0, 24)}…` : box;
+  return `Box blockiert durch „${cut}" — Route nicht angehängt`;
+}
+
+/**
+ * A committed path becomes calculator text: an empty box gets `ROUTE O NO …`,
+ * a box that already holds a route gets the tokens appended. An equation or
+ * a `/` search stays untouched — nothing committed may overtype what is being
+ * typed. The line reparses at once, so chip and calculator arrows follow.
+ * The Shift+click append uses it.
+ */
+function writeCommittedRouteToBox(path: HexPos[]): void {
+  const tokens = pathToTokens(path);
+  if (!tokens) return;
+  // a trailing space: the next direction token can be typed straight on
+  const text = routeInput.value;
+  if (!text.trim()) routeInput.value = `ROUTE ${tokens} `;
+  else if (isRouteInput(text))
+    routeInput.value = `${text.replace(/\s+$/, '')} ${tokens} `;
+  else return;
+  scheduleRouteInput();
 }
 
 /**
@@ -1096,20 +1750,170 @@ function resolvePlaceGoal(
   return { ok: true, goal: best };
 }
 
-function pathToPlace(place: Place, forceSea = false): void {
-  // like the hover preview: a selection from another plane does not anchor
+/**
+ * The `/name` token a route line is waiting on: the **last** token that
+ * starts with `/` — the one being typed. `null` when the line holds none (or
+ * is not a route at all); a line that *starts* with `/` is the popover's own
+ * query and never reaches here.
+ */
+function routeNameToken(text: string): string | null {
+  if (!isRouteInput(text)) return null;
+  const tokens = text.trim().split(/\s+/);
+  for (let i = tokens.length - 1; i >= 1; i--)
+    if (tokens[i]!.startsWith('/')) return tokens[i]!;
+  return null;
+}
+
+/**
+ * Rewrites a route line whose `/name` tokens resolve: each name becomes the
+ * direction tokens of its A* leg (the walk mirrored from `parseRoute` —
+ * PAUSE does not move, an embedded NACH/ROUTE restarts at the selection),
+ * the rest of the line passes through. The token the popover shows
+ * (`targetToken`) resolves to `forcedPlace` — the hit the user picked —
+ * while any other name token takes the best search hit. A plain unknown
+ * token keeps the remainder as typed (`parseRoute` still stops and pills
+ * it); a name that does not resolve reports why.
+ */
+function expandNamedRoute(
+  text: string,
+  targetToken: string | null,
+  forcedPlace: Place | null,
+): { expanded: true; text: string } | { expanded: false; fail: string } {
+  const start = selected; // the caller guarantees the plane
+  if (!start) return { expanded: false, fail: 'Hex wählen' };
+  const tokens = text.trim().split(/\s+/);
+  const out: string[] = [tokens[0]!];
+  let x = start.x;
+  let y = start.y;
+  let changed = false;
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    const up = t.toUpperCase();
+    if ('PAUSE'.startsWith(up)) {
+      out.push(t);
+      continue;
+    }
+    if (up === 'NACH' || up === 'ROUTE') {
+      x = start.x;
+      y = start.y;
+      out.push(t);
+      continue;
+    }
+    if (t.startsWith('/')) {
+      const query = t.slice(1);
+      const place =
+        t === targetToken && forcedPlace
+          ? forcedPlace
+          : query
+            ? searchPlaces(placeIndex, query, 30).hits[0]?.place
+            : undefined;
+      if (!place)
+        return {
+          expanded: false,
+          fail: query ? `${t}: keine Region` : `${t}: Name fehlt`,
+        };
+      const resolved = resolvePlaceGoal(place);
+      if (!resolved.ok)
+        return {
+          expanded: false,
+          fail: `${t}: ${resolved.reason.includes('Ebene') ? 'andere Ebene' : 'kein Weg'}`,
+        };
+      const leg = computeRoute({ x, y }, resolved.goal, false);
+      if (!leg.ok) {
+        if (leg.partial)
+          view.setGhost(leg.partial.cells, leg.partial.mode, leg.partial.end);
+        return { expanded: false, fail: `${t}: kein Weg` };
+      }
+      const legTokens = pathToTokens(leg.path);
+      if (legTokens) out.push(legTokens); // already there: nothing to append
+      x = leg.path[leg.path.length - 1]!.x;
+      y = leg.path[leg.path.length - 1]!.y;
+      changed = true;
+      continue;
+    }
+    const dir = directionOf(up);
+    if (dir < 0) {
+      out.push(...tokens.slice(i));
+      break;
+    }
+    x += ROUTE_DIRS[dir]!.dx;
+    y += ROUTE_DIRS[dir]!.dy;
+    out.push(t);
+  }
+  return changed
+    ? { expanded: true, text: out.join(' ') }
+    : { expanded: false, fail: '' };
+}
+
+/**
+ * Enter on a popover hit appends its route leg to the box the way
+ * Shift+click does — the line is the answer: a leading `/` line is replaced
+ * by `ROUTE <tokens>`, a mid-line `/name` token by its leg's direction
+ * tokens (the rest of the line stays, other name tokens take the best
+ * hit). With no selection there is nothing to anchor on, so the box flashes
+ * instead — selecting a region (or Shift+Enter to jump) comes first.
+ */
+function insertHitLeg(place: Place): void {
   if (!selected || selected.plane !== view.currentPlane) {
-    statusEl.textContent =
-      'Hex wählen — die Auto-Navigation startet an der Auswahl';
+    // nothing to anchor the leg on: the box flashes instead of jumping —
+    // Shift+Enter is the explicit jump to a region
+    flashPromptBox();
+    return;
+  }
+  const text = routeInput.value;
+  if (!text.startsWith('/')) {
+    // mid-line: the walk resolves every name token, the popover's to the pick
+    const expansion = expandNamedRoute(text, routeNameToken(text), place);
+    if (!expansion.expanded) {
+      if (expansion.fail) showStatus(expansion.fail, true);
+      return;
+    }
+    closePromptSearch();
+    // a trailing space when the token was the line's end, so the next
+    // direction token can be typed straight on
+    const toks = text.trim().split(/\s+/);
+    const atEnd = toks[toks.length - 1] === routeNameToken(text);
+    routeInput.value = expansion.text + (atEnd ? ' ' : '');
+    applyRouteInput(); // reparse: arrows, chip, chain and session follow
     return;
   }
   const resolved = resolvePlaceGoal(place);
   if (!resolved.ok) {
-    statusEl.textContent = resolved.reason;
-    statusEl.classList.add('warn');
+    showStatus(resolved.reason, true);
     return;
   }
-  commitRoute(selected, resolved.goal, place.name, forceSea);
+  const res = computeRoute(
+    routeStart() ?? { x: selected.x, y: selected.y },
+    resolved.goal,
+    altHeld,
+  );
+  if (!res.ok) {
+    if (res.partial)
+      view.setGhost(res.partial.cells, res.partial.mode, res.partial.end);
+    const part = res.partial
+      ? ` — Teilpfad ${res.partial.cells.length - 1} Hex markiert`
+      : '';
+    showStatus(`Kein Weg nach ${place.name}${part}`, true);
+    return;
+  }
+  const leg = pathToTokens(res.path);
+  closePromptSearch();
+  routeInput.value = leg ? `ROUTE ${leg} ` : 'ROUTE ';
+  applyRouteInput();
+}
+
+/**
+ * Jump to a hit (Shift+Enter — the explicit jump; a plain Enter without a
+ * selection flashes the box instead): the line stays the user's text, the
+ * jump only pauses the list so the re-parse the new selection triggers does
+ * not pop it back up over the map.
+ */
+function jumpToHit(place: Place): void {
+  closePromptSearch();
+  // the line stays the user's text — the jump only pauses the list, so the
+  // re-parse the new selection triggers does not pop it back up
+  searchPaused = true;
+  gotoPlace(place);
 }
 
 // Ctrl+F (Cmd+F on macOS) jumps into the calculator box instead of opening
@@ -1138,6 +1942,8 @@ window.addEventListener('keydown', (event) => {
   if (summary === null) return;
   event.preventDefault();
   routeInput.value = '/';
+  searchPaused = false; // the shortcut opens the list on purpose
+  closePromptHelp(); // the search takes the box — the sheet steps aside
   renderPromptSearch();
   routeInput.focus();
 });
@@ -1300,8 +2106,23 @@ function show(s: CrSummary, name: string, ms: number): void {
     if (sameMap) {
       if (restore?.route !== undefined) routeInput.value = restore.route;
       applyRouteInput(); // repaint the chip, the pills and the arrows for the kept text
+      if (restore?.ans !== undefined && restore.ansLine !== undefined) {
+        ansValue = restore.ans;
+        ansLine = restore.ansLine;
+        updateAnsLine();
+      }
     } else {
       clearRoutePrompt();
+    }
+    // the selection comes back with the session — when the region still
+    // sits on the plane that is on screen (selectRegion fires onSelect,
+    // so detail panel and route anchor follow)
+    const sel = restore?.sel;
+    if (sel && sel.plane === plane) {
+      const region = s.regions.find(
+        (r) => r.plane === plane && r.x === sel.x && r.y === sel.y,
+      );
+      if (region) view.selectRegion(region);
     }
     rebuildSearchIndex();
     loading.hidden = true;
@@ -1400,7 +2221,18 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
 function persistSession(): void {
   if (!report || !currentName) return;
   writeSession(
-    { report, name: currentName, ...view.viewport, route: routeInput.value },
+    {
+      report,
+      name: currentName,
+      ...view.viewport,
+      route: routeInput.value,
+      ...(selected
+        ? { sel: { x: selected.x, y: selected.y, plane: selected.plane } }
+        : {}),
+      ...(ansLine !== undefined && ansValue !== undefined
+        ? { ans: ansValue, ansLine }
+        : {}),
+    },
     store,
   );
 }
@@ -1471,8 +2303,10 @@ function selectPlane(plane: number): void {
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
     view.setPath(null); // a path is computed on one plane's grid — it does not follow the switch
+    routeAnchor = null;
     if (summary) renderLegend(summary); // die Insel-Zählung gehört zur alten Ebene
     clearPreview();
+    view.clearGhost(); // a path is computed on one plane's grid only
     rebuildSearchIndex(); // the island half of the index belongs to the old plane
     const jump = pendingJump;
     pendingJump = null;
@@ -1506,7 +2340,9 @@ function forgetMap(): void {
   void clearReport(store);
   clearIslandNames(store);
   view.setPath(null);
+  routeAnchor = null;
   clearPreview();
+  view.clearGhost();
   summary = null;
   currentName = null;
   report = null;

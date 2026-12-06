@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateExpression } from '../src/route/expr.ts';
+import {
+  EXPR_HELP,
+  evaluateExpression,
+  failedTokenRange,
+} from '../src/route/expr.ts';
 
 const ok = (input: string): number => {
   const result = evaluateExpression(input);
@@ -55,4 +59,117 @@ describe('expression evaluator', () => {
     expect(evaluateExpression('')).toMatchObject({ ok: false, error: '' }); // nothing typed
     expect(evaluateExpression('hallo')).toMatchObject({ ok: false });
   });
+});
+
+describe('failedTokenRange', () => {
+  const bad = (input: string) =>
+    failedTokenRange(input, evaluateExpression(input));
+
+  it('pills the word around the offending character', () => {
+    expect(bad('1+2+KÄSE')).toEqual({ start: 4, len: 4 });
+    expect(bad('hallo')).toEqual({ start: 0, len: 5 });
+  });
+
+  it('maps the stripped-text position back through whitespace', () => {
+    expect(bad('1 + 2 + Käse')).toEqual({ start: 8, len: 4 });
+    expect(bad('1+2+3 + abc')).toEqual({ start: 8, len: 3 });
+  });
+
+  it('pills the single character when the operator is the offender', () => {
+    expect(bad('sqrt 4')).toEqual({ start: 0, len: 4 }); // the sqrt keyword
+    expect(bad('1+2+)')).toEqual({ start: 4, len: 1 }); // the stray paren
+  });
+
+  it('marks nothing for fine lines, semantic errors and unfinished lines', () => {
+    expect(bad('2+2')).toBeNull();
+    // a line that merely runs out of input is still being typed, not wrong
+    expect(bad('1+')).toBeNull();
+    expect(bad('(1+2')).toBeNull();
+    expect(bad('sqrt')).toBeNull();
+    expect(bad('min(')).toBeNull();
+    expect(bad('1/0')).toBeNull(); // division by zero has no token to blame
+    expect(bad('sqrt(-1)')).toBeNull();
+    expect(bad('')).toBeNull();
+  });
+});
+
+describe('variables, constants and functions', () => {
+  const world = { ans: 5, x: -3, y: 4, plane: 1 };
+  const v = (input: string): number => {
+    const result = evaluateExpression(input, world);
+    if (!result.ok)
+      throw new Error(
+        `expected a value for ${JSON.stringify(input)}, got: ${result.error}`,
+      );
+    return result.value;
+  };
+
+  it('resolves the variables and stays case-insensitive', () => {
+    expect(v('x')).toBe(-3);
+    expect(v('y * 2')).toBe(8);
+    expect(v('plane')).toBe(1);
+    expect(v('ans + 1')).toBe(6);
+    expect(v('AVG(2, 4)')).toBe(3);
+    expect(v(' min( 1 , 2 ) ')).toBe(1);
+  });
+
+  it('says so when a variable is not set', () => {
+    const result = evaluateExpression('x');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('x ist nicht gesetzt');
+    expect(failedTokenRange('x', result)).toEqual({ start: 0, len: 1 });
+  });
+
+  it('computes constants and the function set', () => {
+    expect(v('pi')).toBeCloseTo(Math.PI);
+    expect(v('e')).toBe(Math.E);
+    expect(v('min(3, 1, 2)')).toBe(1);
+    expect(v('max(3, 1, 2)')).toBe(3);
+    expect(v('avg(1, 2, 6)')).toBe(3);
+    expect(v('sum(1, 2, 6)')).toBe(9);
+    expect(v('sum(1,2,3.)')).toBe(6);
+    expect(v('3.')).toBe(3);
+    expect(v('.5')).toBe(0.5);
+    expect(v('SUM(2, 2)')).toBe(4);
+    expect(v('median(1, 2, 6)')).toBe(2);
+    expect(v('median(1, 2, 6, 9)')).toBe(4);
+    expect(v('MEDIAN(3)')).toBe(3);
+    expect(v('abs(-2)')).toBe(2);
+    expect(v('sign(-9)')).toBe(-1);
+    expect(v('sign(0)')).toBe(0);
+    expect(v('log(1000)')).toBe(3); // base 10, ln is the natural one
+    expect(v('log2(8)')).toBe(3);
+    expect(v('ln(e)')).toBe(1);
+    expect(v('round(2.5)')).toBe(3);
+    expect(v('floor(2.9)')).toBe(2);
+    expect(v('ceil(2.1)')).toBe(3);
+  });
+
+  it('rejects empty and wrong-arity argument lists', () => {
+    expect(evaluateExpression('abs()').ok).toBe(false);
+    expect(evaluateExpression('sum()').ok).toBe(false);
+    expect(evaluateExpression('median()').ok).toBe(false);
+    expect(evaluateExpression('abs(1,2)').ok).toBe(false);
+    expect(evaluateExpression('sqrt 4').ok).toBe(false); // needs its parens
+    expect(evaluateExpression('log(0)').ok).toBe(false);
+    expect(evaluateExpression('log2(0)').ok).toBe(false);
+    expect(evaluateExpression('ln(-2)').ok).toBe(false);
+    const unknown = evaluateExpression('hallo');
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.error).toContain('Unbekanntes Wort');
+  });
+});
+
+// The `$` cheat sheet lists EXPR_HELP — the parser's function list derives
+// from the same table, so every entry must parse (functions with one
+// argument, constants bare). A drift between popover and grammar fails here.
+it('every EXPR_HELP entry parses', () => {
+  for (const entry of EXPR_HELP) {
+    const result = evaluateExpression(
+      entry.kind === 'function' ? `${entry.name}(4)` : entry.name,
+    );
+    expect(result.ok, `${entry.name}: ${result.ok ? '' : result.error}`).toBe(
+      true,
+    );
+  }
 });

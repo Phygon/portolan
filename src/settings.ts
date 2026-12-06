@@ -136,6 +136,11 @@ export interface MapSession {
   offsetY: number;
   /** the Taschenrechner text, kept while this report stays the one on screen */
   route?: string;
+  /** the selected region — restored when it still sits on the plane on screen */
+  sel?: { x: number; y: number; plane: number };
+  /** the last committed answer and the line that produced it (`ans`) */
+  ans?: number;
+  ansLine?: string;
 }
 
 export interface StoredReport {
@@ -157,6 +162,18 @@ function number(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function selection(
+  value: unknown,
+): { x: number; y: number; plane: number } | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  const x = number(v['x']);
+  const y = number(v['y']);
+  const plane = number(v['plane']);
+  if (x === null || y === null || plane === null) return null;
+  return { x, y, plane };
+}
+
 export function readSession(store: FlagStore | undefined): MapSession | null {
   let raw: string | null = null;
   try {
@@ -172,6 +189,9 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
     const scale = number(stored.scale);
     if (!report || !name || !scale || scale <= 0) return null;
     const route = text(stored.route);
+    const sel = selection(stored.sel);
+    const ans = number(stored.ans);
+    const ansLine = text(stored.ansLine);
     return {
       report,
       name,
@@ -180,6 +200,10 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
       offsetX: number(stored.offsetX) ?? 0,
       offsetY: number(stored.offsetY) ?? 0,
       ...(route ? { route } : {}),
+      ...(sel ? { sel } : {}),
+      // the pair travels together: a value without its line (or the other
+      // way round) says nothing, so a half is dropped
+      ...(ans !== null && ansLine ? { ans, ansLine } : {}),
     };
   } catch {
     return null;

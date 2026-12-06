@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isRouteInput,
   parseRoute,
+  pathToTokens,
   ROUTE_DIRS,
   unknownTokens,
 } from '../src/route/route.ts';
@@ -103,6 +104,7 @@ describe('route grammar (csmapfx sendRouteCmds)', () => {
     ]);
     expect(unknownTokens('NACH O O')).toEqual([]);
     expect(unknownTokens('NACH PAUSE OSTEN')).toEqual([]); // grammar forms, any case
+    expect(unknownTokens('ROUTE /')).toEqual([]); // a lone slash is the search opening
     expect(unknownTokens('1+1')).toEqual([]); // not a route line
     expect(unknownTokens('ROUTE')).toEqual([]);
   });
@@ -176,5 +178,44 @@ describe('turn ends (portolan numbered badges)', () => {
   it('is empty when there is no PAUSE', () => {
     expect(parseRoute('NACH O O', START)!.turnEnds).toEqual([]);
     expect(parseRoute('NACH', START)!.turnEnds).toEqual([]);
+  });
+});
+
+describe('pathToTokens', () => {
+  it('turns a committed path into canonical direction tokens', () => {
+    // O, NO, SO and back west — one token per axial step
+    expect(
+      pathToTokens([
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 2, y: 0 },
+        { x: 1, y: 0 },
+      ]),
+    ).toBe('O NO SO W');
+  });
+
+  it('round-trips: parseRoute replays exactly what pathToTokens wrote', () => {
+    const path = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+      { x: -1, y: 1 },
+    ];
+    const route = parseRoute(`ROUTE ${pathToTokens(path)}`, path[0]!);
+    expect(route).not.toBeNull();
+    expect(route!.steps).toHaveLength(path.length - 1);
+    expect(route!.end).toEqual(path[path.length - 1]);
+  });
+
+  it('is empty for a single cell and skips non-neighbour jumps', () => {
+    expect(pathToTokens([{ x: 3, y: 3 }])).toBe('');
+    expect(
+      pathToTokens([
+        { x: 0, y: 0 },
+        { x: 5, y: 2 }, // not a neighbour — contributes nothing
+      ]),
+    ).toBe('');
   });
 });

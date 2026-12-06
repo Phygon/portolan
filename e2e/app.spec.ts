@@ -101,11 +101,27 @@ test('Prompt-Suche: ein führender / öffnet die Trefferbox über dem Eingabefel
   await expect(page.locator('#promptsearch .hl').first()).toHaveText('Test');
   // die Hint-Zeile sitzt fest unter der Scroll-Liste, nicht am Listenende
   await expect(page.locator('#promptsearchwrap .hint')).toContainText('Esc');
-  // Enter springt hin: Zeile leer, Box zu, Status nennt den Treffer
+  // ohne Auswahl lehnt Enter ab: die Box flasht rot, die Liste bleibt offen
+  // und die Zeile bleibt — gesprungen wird nur noch mit Shift+Enter
   await page.locator('#routeinput').press('Enter');
-  await expect(page.locator('#promptsearch')).toBeHidden();
-  await expect(page.locator('#routeinput')).toHaveValue('');
-  await expect(page.locator('#status')).toContainText('Testheim');
+  expect(
+    await page
+      .locator('#promptbox')
+      .evaluate((el) => el.classList.contains('flash-error')),
+  ).toBe(true);
+  await expect(page.locator('#promptsearch')).toBeVisible();
+  await expect(page.locator('#routeinput')).toHaveValue('/test');
+
+  // auch ohne Treffer („keine Treffer“) flasht Enter ohne Auswahl — Stille
+  // wäre ratlos
+  await page.locator('#routeinput').fill('/qqqqqq');
+  await expect(page.locator('#promptsearch .none')).toBeVisible();
+  await page.locator('#routeinput').press('Enter');
+  expect(
+    await page
+      .locator('#promptbox')
+      .evaluate((el) => el.classList.contains('flash-error')),
+  ).toBe(true);
 
   // ein / in einer Rechnung ist kein Trigger: „12/2“ rechnet, keine Box
   await page.locator('#routeinput').fill('12/2');
@@ -115,7 +131,7 @@ test('Prompt-Suche: ein führender / öffnet die Trefferbox über dem Eingabefel
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
-test('Auto-Navigation: Shift+Enter zeichnet Landweg, ohne Landverbindung Seeweg', async ({
+test('Suche: Enter hängt den Weg an, Shift+Enter springt zur Region', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -129,27 +145,234 @@ test('Auto-Navigation: Shift+Enter zeichnet Landweg, ohne Landverbindung Seeweg'
   // wäre zu früh, dann läge Enter auf einem leeren Index
   await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
 
-  // Enter springt zu Testheim und wählt es — der Startpunkt des Pfads
+  // Shift+Enter springt zu Testheim und wählt es — der Startpunkt für die
+  // späteren Anfüge; Enter ohne Auswahl flasht inzwischen nur noch
   await page.locator('#routeinput').fill('/Testheim');
-  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Shift+Enter');
   await expect(page.locator('#status')).toContainText('Testheim');
 
-  // Shift+Enter navigiert statt zu springen: Landweg zum benachbarten Festland
+  // Shift+Enter springt zum Treffer: Status nennt die Region, die Zeile
+  // bleibt stehen (die Liste pausiert, statt sie zu löschen)
   await page.locator('#routeinput').fill('/Festland');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
   await page.locator('#routeinput').press('Shift+Enter');
-  await expect(page.locator('#status')).toContainText(
-    'Landweg: 1 Hex · Testheim → Festland',
-  );
+  await expect(page.locator('#status')).toContainText('Festland');
+  await expect(page.locator('#routeinput')).toHaveValue('/Festland');
 
-  // ohne Landverbindung fällt die Auto-Navigation automatisch auf den
-  // Seeweg zurück (Untergrund liegt hinter leerem Ozean)
-  await page.locator('#routeinput').fill('/Untergrund');
+  // ohne Landverbindung fällt der angehängte Weg automatisch auf den Seeweg
+  // zurück (Untergrund liegt hinter leerem Ozean): die Zeile bekommt die
+  // Richtungs-Tokens mit Leerzeichen am Ende
+  await page.locator('#routeinput').fill('ROUTE /Untergrund');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue(/^ROUTE \S+ \S+ $/);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Taschenrechner: Enter speichert die Antwort als ans, Variablen folgen der Auswahl', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
+
+  // ohne Auswahl ist x nicht gesetzt
+  await page.locator('#routeinput').fill('x+1');
+  await expect(page.locator('#routelab')).toContainText('nicht gesetzt', {
+    timeout: 5_000,
+  });
+  // Enter auf einem Fehler flasht die Box
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#promptbox')).toHaveClass(/flash-error/);
+
+  // Enter committet: die Antwort wird ans, Zeile und Chip leer — das
+  // Antwort-Fädchen trägt sie weiter
+  await page.locator('#routeinput').fill('1+2');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#routelab')).toHaveText('');
+  // das Badge weicht dem Fokus: wer tippt, braucht den Hotkey-Tipp nicht mehr
+  await expect(page.locator('#promptbox kbd')).toHaveCSS('opacity', '0');
+
+  // das Antwort-Fädchen über der Pill: Formel = Wert, Klick setzt sie zurück
+  await expect(page.locator('#ansline')).toHaveText('1+2 = 3');
+  await page.locator('#ansline').click();
+  await expect(page.locator('#routeinput')).toHaveValue('1+2');
+
+  // unbestätigte Zwischenschritte ändern ans nicht: beide Formeln rechnen
+  // gegen dieselbe gespeicherte Antwort
+  await page.locator('#routeinput').fill('ans*2');
+  await expect(page.locator('#routelab')).toHaveText('6', { timeout: 5_000 });
+  await page.locator('#routeinput').fill('ans*3');
+  await expect(page.locator('#routelab')).toHaveText('9', { timeout: 5_000 });
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routelab')).toHaveText('');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await page.locator('#routeinput').fill('ans+1');
+  await expect(page.locator('#routelab')).toHaveText('10', { timeout: 5_000 });
+
+  // Enter auf einer Route-Zeile: die Schrittzahl wird ans, Zeile und Pfeile weg
+  await page.locator('#routeinput').fill('route o o');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#routelab')).toHaveText('');
+  await expect(page.locator('#ansline')).toHaveText('route o o = 2');
+  await page.locator('#routeinput').fill('ans*3');
+  await expect(page.locator('#routelab')).toHaveText('6', { timeout: 5_000 });
+
+  // nach der Auswahl stehen die Variablen: Testheim liegt auf (0,0) —
+  // Shift+Enter wählt es (Enter ohne Auswahl flasht nur noch)
+  await page.locator('#routeinput').fill('/Testheim');
   await page.locator('#routeinput').press('Shift+Enter');
-  await expect(page.locator('#status')).toContainText(
-    'Seeweg: 2 Hex · Testheim → Untergrund',
+  await page.locator('#routeinput').fill('x+1');
+  await expect(page.locator('#routelab')).toHaveText('1', { timeout: 5_000 });
+
+  // eine Route mit unbekanntem Token committet Enter nicht: Zeile bleibt
+  await page.locator('#routeinput').fill('route o o KÄSE');
+  await expect(page.locator('#routelab')).toContainText('unbekannt', {
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('route o o KÄSE');
+  await expect(page.locator('#promptbox')).toHaveClass(/flash-error/);
+
+  // ↑/↓ laufen durch die committeten Zeilen; Esc stellt den Draft wieder her
+  await page.locator('#routeinput').fill('draft text');
+  await page.locator('#routeinput').press('ArrowUp');
+  await expect(page.locator('#routeinput')).toHaveValue('route o o');
+  await page.locator('#routeinput').press('ArrowUp');
+  await expect(page.locator('#routeinput')).toHaveValue('ans*3');
+  await page.locator('#routeinput').press('Escape');
+  await expect(page.locator('#routeinput')).toHaveValue('draft text');
+  // ↓ über das Ende stellt den Draft wieder her
+  await page.locator('#routeinput').fill('');
+  await page.locator('#routeinput').press('ArrowUp');
+  await expect(page.locator('#routeinput')).toHaveValue('route o o');
+  await page.locator('#routeinput').press('ArrowDown');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+
+  // die Fehler-Markierung eines Drafts bleibt beim Blättern nicht hängen:
+  // ↑ reparst die Zeile sofort, die Pille verschwindet mit ihr
+  await page.locator('#routeinput').fill('1+KÄSE');
+  await expect(page.locator('#routehl .bad')).toHaveCount(1);
+  await page.locator('#routeinput').press('ArrowUp');
+  await expect(page.locator('#routeinput')).toHaveValue('route o o');
+  await expect(page.locator('#routehl .bad')).toHaveCount(0);
+  // und zurück zum Fehler-Draft: die Pille kommt sofort wieder
+  await page.locator('#routeinput').press('Escape');
+  await expect(page.locator('#routehl .bad')).toHaveCount(1);
+
+  // unvollständige Zeilen pillen nichts („1+“ ist Tippen, kein Irrtum) —
+  // Enter blockiert und flasht aber weiterhin
+  await page.locator('#routeinput').fill('1+');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routehl .bad')).toHaveCount(0);
+  await expect(page.locator('#routeinput')).toHaveValue('1+');
+  await expect(page.locator('#promptbox')).toHaveClass(/flash-error/);
+
+  // Enter auf leerer Zeile leert das Antwort-Fädchen — kein Fehler, kein Blinken
+  await page.locator('#routeinput').fill('');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#ansline')).toBeHidden();
+  await expect(page.locator('#promptbox')).not.toHaveClass(/flash-error/);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('$-Cheatheet: Liste der Funktionen & Variablen, Enter fügt ein', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
+
+  // `$sq` filtert auf sqrt — Enter ersetzt das Token durch `sqrt(`
+  await page.locator('#routeinput').fill('$sq');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await expect(page.locator('#prompthelp .name').first()).toHaveText('sqrt(x)');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('sqrt(');
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await page.locator('#routeinput').type('9)');
+  await expect(page.locator('#routelab')).toHaveText('3', { timeout: 5_000 });
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+
+  // `$` wirkt auch mitten in einer Formel: der letzte `$` ist das Token,
+  // Enter ersetzt nur ihn — die Einfügung landet mitten im Rechnungsausdruck
+  await page.locator('#routeinput').fill('1+$sq');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('1+sqrt(');
+  await page.locator('#routeinput').type('4)');
+  await expect(page.locator('#routelab')).toHaveText('3', { timeout: 5_000 }); // 1+2
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+
+  // `$` filtert wie `/ ritus`: Leerzeichen nach dem Token zählen nicht —
+  // `$ ans` findet die eine Zeile ans
+  await page.locator('#routeinput').fill('$ ans');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await expect(page.locator('#prompthelp li')).toHaveCount(1);
+  await expect(page.locator('#prompthelp .name').first()).toHaveText('ans');
+
+  // ein einsames `$` zeigt das ganze Blättchen — Variablen mit Erklärung
+  // und Live-Wert, Esc wirft das Token weg und schließt
+  await page.locator('#routeinput').fill('$');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await expect(page.locator('#prompthelp li')).toHaveCount(20); // 4 Variablen + 14 Funktionen + 2 Konstanten
+  await expect(page.locator('#prompthelp li').first()).toContainText(
+    'letzte Antwort = 3',
   );
-  // die Suche bleibt offen, die Query steht
-  await expect(page.locator('#routeinput')).toHaveValue('/Untergrund');
+  await expect(page.locator('#prompthelp li').nth(1)).toContainText(
+    'X der Auswahl — ohne Auswahl',
+  );
+  await page.locator('#routeinput').press('Escape');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+
+  // Klicks auf die Karte schließen die Liste — und halten sie zu: der
+  // Re-Anchor der Auswahl reparsed die Zeile, darf das offene Feld aber
+  // nicht wieder hochklappen lassen (dasselbe gilt für die Regionssuche)
+  await page.locator('#routeinput').fill('$');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await page.locator('#map').click({ position: { x: 60, y: 60 } });
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await page.locator('#map').click({ position: { x: 140, y: 140 } });
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible();
+  await page.locator('#map').click({ position: { x: 60, y: 60 } });
+  await expect(page.locator('#promptsearchwrap')).toBeHidden();
+  await page.locator('#map').click({ position: { x: 140, y: 140 } });
+  await expect(page.locator('#promptsearchwrap')).toBeHidden();
+  await page.locator('#routeinput').fill('');
+
+  // das Rechner-Glyph öffnet dasselbe Blättchen über der Zeile (Browse-Modus):
+  // ein Klickfügt an der Cursor-Position ein, Esc schließt ohne Spur
+  await page.locator('#routeinput').fill('1+');
+  await page.locator('#promptmode [data-mode="expr"]').click();
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await page.locator('#prompthelp li', { hasText: /^pi/ }).first().click();
+  await expect(page.locator('#routeinput')).toHaveValue('1+pi');
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await expect(page.locator('#routelab')).toContainText('4.14', {
+    timeout: 5_000,
+  });
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
@@ -162,4 +385,44 @@ test('verwirft die Karte wieder', async ({ page }) => {
   await page.locator('#forget').click();
   await expect(page.locator('#status')).toHaveText('keine Karte geladen');
   await expect(page.locator('#forget')).toBeDisabled();
+});
+
+test('/name in einer Route-Zeile wird aufgelöst', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#routeinput').fill('/Testheim');
+  await page.locator('#routeinput').press('Shift+Enter');
+
+  // der Name mitten in der Route öffnet dieselbe Liste; die Zeile wartet —
+  // der Token ist Suche, kein Fehler: keine Pille, kein roter Chip
+  await page.locator('#routeinput').fill('ROUTE /Festland');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await expect(page.locator('#routeinput')).toHaveValue('ROUTE /Festland');
+  await expect(page.locator('#routelab')).not.toContainText('unbekannt');
+
+  // Enter fügt den Weg wie bei Shift+Click in die Zeile ein — mit
+  // Leerzeichen am Ende, damit man direkt weiterchreiben kann
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('ROUTE W ');
+  await expect(page.locator('#promptsearchwrap')).toBeHidden();
+
+  // der nächste Enter committet: ans = 1 Schritt, Fädchen nennt die Zeile
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#ansline')).toHaveText('ROUTE W = 1');
+
+  // eine führende /-Zeile: Enter ersetzt die Suchanfrage durch die Route
+  await page.locator('#routeinput').fill('/Festland');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('ROUTE W ');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });

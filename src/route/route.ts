@@ -14,8 +14,10 @@
  *     `O`/`W` also accept any prefix of `OSTEN`/`WESTEN` (csmapfx's
  *     `strncmp(cmd, "OSTEN", cmd.length())`). Portolan also accepts the
  *     English aliases `E`/`NE`/`SE` for `O`/`NO`/`SO` (NW/SW/W are unchanged);
- *   - `PAUSE` (or any prefix of it) greys the arrows that follow without
- *     moving; an embedded `NACH`/`ROUTE` restarts from the start cell;
+ *   - `PAUSE` (or any prefix of it) marks a turn end without moving — the
+ *     arrows that follow keep their normal colour (portolan deviation from
+ *     csmapfx, which greys them); an embedded `NACH`/`ROUTE` restarts from
+ *     the start cell;
  *   - any other token ends the route — the rest of the line is not read.
  */
 
@@ -52,7 +54,10 @@ export interface RouteStep {
   y: number;
   /** index into `ROUTE_DIRS` */
   dir: number;
-  /** true after a `PAUSE` until the next `NACH`/`ROUTE`: drawn grey */
+  /**
+   * true between a `PAUSE` and the next `NACH`/`ROUTE` — a grammar marker
+   * only; the viewer draws those arrows in their normal colour
+   */
   paused: boolean;
 }
 
@@ -72,6 +77,24 @@ export interface Route {
   end: { x: number; y: number };
 }
 
+/**
+ * A committed path as calculator tokens: one direction token per step
+ * (`O NO O SO` …) in `ROUTE_DIRS`' canonical German forms. Cells that are
+ * not neighbours contribute nothing — A* paths never contain such a step.
+ */
+export function pathToTokens(
+  path: readonly { x: number; y: number }[],
+): string {
+  const out: string[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const dx = path[i]!.x - path[i - 1]!.x;
+    const dy = path[i]!.y - path[i - 1]!.y;
+    const dir = ROUTE_DIRS.find((d) => d.dx === dx && d.dy === dy);
+    if (dir) out.push(dir.token);
+  }
+  return out.join(' ');
+}
+
 /** True when the line starts with `NACH` or `ROUTE`, any case. */
 export function isRouteInput(input: string): boolean {
   const first = input.trimStart().split(/\s+/)[0];
@@ -81,8 +104,9 @@ export function isRouteInput(input: string): boolean {
 }
 
 /** csmapfx's direction match for one token, already uppercased — plus the
- *  English aliases (E/NE/SE) portolan adds on top of the German tokens. */
-function directionOf(token: string): number {
+ *  English aliases (E/NE/SE) portolan adds on top of the German tokens.
+ *  Exported for the box's `/name` expansion, which walks the line itself. */
+export function directionOf(token: string): number {
   for (let k = 0; k < ROUTE_DIRS.length; k++) {
     const dir = ROUTE_DIRS[k]!;
     if (token === dir.token) return k;
@@ -110,6 +134,9 @@ export function unknownTokens(
     const token = tokens[i]!.toUpperCase();
     if ('PAUSE'.startsWith(token)) continue;
     if (token === 'NACH' || token === 'ROUTE') continue;
+    // a `/`-token is the name search (`ROUTE /ritus`), not a typo to pill —
+    // the popover explains it while the line waits for the pick
+    if (token.startsWith('/')) continue;
     if (directionOf(token) >= 0) continue;
     bad.push({ token: tokens[i]!, index: i });
   }
@@ -141,7 +168,7 @@ export function parseRoute(
     // csmapfx: strncmp(cmd, "PAUSE", cmd.length()) — the token is a prefix of
     // PAUSE, so even a lone P counts
     if ('PAUSE'.startsWith(token)) {
-      paused = true; // grey the arrows that follow, do not move
+      paused = true; // grammar marker; the walk does not move
       // portolan: the hex we stand on is the end of a turn — record it for a
       // numbered badge. Two pauses in a row (no move between) record once.
       const last = turnEnds[turnEnds.length - 1];

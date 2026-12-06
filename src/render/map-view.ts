@@ -36,7 +36,10 @@ import {
 const ROUTE_ARROW = '#ff6257';
 /** Sea routes read as water: the path line turns blue where land stays red. */
 const PATH_SEA = '#4fb8ff';
-const ROUTE_PAUSED = '#98a2ad';
+/** dark casing under the route strokes — the sea blue vanishes on coastal
+ *  water (#8091de) and the route red on bright terrain without it; the same
+ *  trick as the destination pin's outline */
+const PATH_CASING = '#10141c';
 // Tiny margin (screen px) that keeps each arrow off the hex centres so
 // consecutive arrows do not touch. Capped per step so arrows survive zoom-out.
 const ROUTE_PAD = 5;
@@ -188,6 +191,12 @@ export class MapView {
 
   onHover: HoverListener | null = null;
   onSelect: SelectListener | null = null;
+
+  /**
+   * Shift+click commits a route from the selection to the clicked region
+   * **without moving the selection** — `main.ts` answers with the route.
+   */
+  onShiftCommit: ((from: Region, to: Region) => void) | null = null;
   /** fired when the user pans, zooms or fits, so the app can remember the view */
   onView: ((viewport: Viewport) => void) | null = null;
 
@@ -673,6 +682,7 @@ export class MapView {
     this.drawRoute(); // on top of everything: the arrows are the active thing
     this.drawPath();
     this.drawPreview();
+    this.drawGhost();
   }
 
   /**
@@ -688,8 +698,12 @@ export class MapView {
     const s = this.scale;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 5 / s;
 
+    // open water draws the walk in the sea blue, land in the route red — a
+    // NACH line over water reads like the auto-navigation's sea path
+    const landOn = (t: Terrain | undefined): boolean =>
+      t !== undefined && t !== 'ocean';
+    let lastSea = false;
     for (const step of route.steps) {
       const d = ROUTE_DIRS[step.dir]!;
       const a = cellCenter(step.x, step.y);
@@ -708,35 +722,76 @@ export class MapView {
       const startX = a.px + ux * pad; // tail, pulled off the source centre
       const startY = a.py + uy * pad;
 
-      ctx.strokeStyle = step.paused ? ROUTE_PAUSED : ROUTE_ARROW;
+      // an arrow is a sea move when it touches open water at **either** end:
+      // the landing piece of a sea route (ocean → land) stays blue like the
+      // rest of the route, and a coastal departure (land → ocean) too
+      const dest = this.terrainAt(step.x + d.dx, step.y + d.dy);
+      const src = this.terrainAt(step.x, step.y);
+      // a PAUSE does not grey the arrows that follow (portolan deviation
+      // from csmapfx): the pause marks a turn end, the walk keeps its colour
+      const seaStep = !landOn(dest) || !landOn(src);
+      lastSea = seaStep;
+      ctx.strokeStyle = seaStep ? PATH_SEA : ROUTE_ARROW;
       ctx.fillStyle = ctx.strokeStyle;
+      // every arrow gets the same dark casing as the auto-navigation path
+      ctx.save();
+      ctx.strokeStyle = PATH_CASING;
+      ctx.lineWidth = 9 / s;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(baseX, baseY);
+      ctx.stroke();
+      ctx.restore();
+      // the width goes right before the core stroke: the head outline below
+      // narrows lineWidth to 1.5/s without a save/restore, and the casing's
+      // restore hands that narrow width back — without this every arrow
+      // after the first was stroked at the head-outline width (thin core
+      // inside the full casing, so the casing read much thicker)
+      ctx.lineWidth = 5 / s;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(baseX, baseY);
       ctx.stroke();
 
+      // the head outline goes down before the fill and the base stays close
+      // to the line width: the base edge's inner half is then covered by the
+      // fill and its outer half sits on the dark casing, so no dark tick
+      // cuts across the line at the joint and the head grows out of it
       ctx.beginPath(); // the head points at the next hex centre
       ctx.moveTo(tipX, tipY);
-      ctx.lineTo(baseX - uy * head * 0.55, baseY + ux * head * 0.55);
-      ctx.lineTo(baseX + uy * head * 0.55, baseY - ux * head * 0.55);
+      ctx.lineTo(baseX - uy * head * 0.45, baseY + ux * head * 0.45);
+      ctx.lineTo(baseX + uy * head * 0.45, baseY - ux * head * 0.45);
       ctx.closePath();
+      ctx.strokeStyle = PATH_CASING;
+      ctx.lineWidth = 1.5 / s;
+      ctx.stroke();
       ctx.fill();
     }
 
-    this.drawPin(route.end);
+    // the pin follows the last arrow: a sea route ends its landing in blue
+    // even when the hex it lands on is land
+    const endTerrain = this.terrainAt(route.end.x, route.end.y);
+    this.drawPin(
+      route.end,
+      lastSea || !landOn(endTerrain) ? PATH_SEA : ROUTE_ARROW,
+    );
 
     // portolan: a numbered badge where each PAUSE ended a turn — white disc so
-    // it reads on land and sea and stays distinct from the red end pin. The
-    // destination hex keeps only the pin, so a pause landing there is skipped.
+    // it reads on land and sea and stays distinct from the red end pin. A
+    // pause on the destination hex would sit under the pin: the badge
+    // drops below the pin tip so both stay readable — the pause is visible
+    // the moment it is set, not only once a step follows it
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     let n = 0;
     for (const t of route.turnEnds) {
-      if (t.x === route.end.x && t.y === route.end.y) continue;
+      const atEnd = t.x === route.end.x && t.y === route.end.y;
       const c = cellCenter(t.x, t.y);
+      const bx = c.px;
+      const by = c.py + (atEnd ? 14 / s : 0);
       ctx.beginPath();
-      ctx.arc(c.px, c.py, 9 / s, 0, Math.PI * 2);
+      ctx.arc(bx, by, 9 / s, 0, Math.PI * 2);
       ctx.fillStyle = '#f5f7fa';
       ctx.fill();
       ctx.lineWidth = 2 / s;
@@ -744,7 +799,7 @@ export class MapView {
       ctx.stroke();
       ctx.fillStyle = '#12161c';
       ctx.font = `700 ${11 / s}px system-ui, sans-serif`;
-      ctx.fillText(String(++n), c.px, c.py);
+      ctx.fillText(String(++n), bx, by);
     }
     ctx.restore();
   }
@@ -818,40 +873,67 @@ export class MapView {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       if (preview) {
-        ctx.setLineDash([9 / s, 7 / s]);
+        ctx.setLineDash([6 / s, 8 / s]);
         ctx.lineWidth = 3 / s;
         ctx.globalAlpha = 0.85;
       } else {
         ctx.lineWidth = 5 / s;
       }
+      const trace = (): void => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0]!.px, pts[0]!.py);
+        for (const i of turns.slice(1)) ctx.lineTo(pts[i]!.px, pts[i]!.py);
+      };
+      // every route stroke gets a dark casing underneath — the sea blue
+      // would vanish on coastal water, the route red on bright terrain
+      // (the dashed preview dashes the casing with the same pattern)
+      ctx.save();
+      ctx.lineWidth = preview ? 7 / s : 9 / s;
+      ctx.strokeStyle = PATH_CASING;
+      trace();
+      ctx.stroke();
+      ctx.restore();
       ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(pts[0]!.px, pts[0]!.py);
-      for (const i of turns.slice(1)) ctx.lineTo(pts[i]!.px, pts[i]!.py);
+      trace();
       ctx.stroke();
 
-      // arrowhead at each turn, pointing along the way out
-      ctx.fillStyle = color;
-      for (const i of turns.slice(1, -1)) {
-        const a = pts[i]!;
-        const b = pts[i + 1]!;
-        const len = Math.hypot(b.px - a.px, b.py - a.py);
-        if (len === 0) continue;
-        const ux = (b.px - a.px) / len;
-        const uy = (b.py - a.py) / len;
-        const head = Math.min((preview ? 9 : 11) / s, len * 0.45);
-        ctx.beginPath();
-        ctx.moveTo(b.px, b.py);
-        ctx.lineTo(
-          b.px - ux * head - uy * head * 0.55,
-          b.py - uy * head + ux * head * 0.55,
-        );
-        ctx.lineTo(
-          b.px - ux * head + uy * head * 0.55,
-          b.py - uy * head - ux * head * 0.55,
-        );
-        ctx.closePath();
-        ctx.fill();
+      // arrowhead at each turn, pointing along the way out — committed path
+      // only: the dashed preview stays a bare sketch. The head is sized off
+      // the hex spacing, constant per zoom, not off the segment length: a
+      // head that shrank after short segments made the same route's arrows
+      // look inconsistent
+      if (!preview) {
+        const a0 = cellCenter(0, 0);
+        const b0 = cellCenter(1, 0);
+        const hexLen = Math.hypot(b0.px - a0.px, b0.py - a0.py);
+        const headSize = Math.min(11 / s, hexLen * 0.45);
+        ctx.fillStyle = color;
+        for (const i of turns.slice(1, -1)) {
+          const a = pts[i]!;
+          const b = pts[i + 1]!;
+          const len = Math.hypot(b.px - a.px, b.py - a.py);
+          if (len === 0) continue;
+          const ux = (b.px - a.px) / len;
+          const uy = (b.py - a.py) / len;
+          const head = headSize;
+          // outline before fill, narrow base: the head grows out of the line
+          // instead of sitting on it with a dark tick across the joint
+          ctx.beginPath();
+          ctx.moveTo(b.px, b.py);
+          ctx.lineTo(
+            b.px - ux * head - uy * head * 0.45,
+            b.py - uy * head + ux * head * 0.45,
+          );
+          ctx.lineTo(
+            b.px - ux * head + uy * head * 0.45,
+            b.py - uy * head - ux * head * 0.45,
+          );
+          ctx.closePath();
+          ctx.strokeStyle = PATH_CASING;
+          ctx.lineWidth = 1.5 / s;
+          ctx.stroke();
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -883,6 +965,12 @@ export class MapView {
     const p = this.preview;
     if (p && p.cells.length > 0)
       this.strokePath(p.cells, p.mode, true, p.blocked);
+  }
+
+  private drawGhost(): void {
+    const g = this.ghost;
+    if (g && g.cells.length > 0)
+      this.strokePath(g.cells, g.mode, true, g.blocked);
   }
 
   /**
@@ -1520,6 +1608,30 @@ export class MapView {
     blocked: HexPos | null = null,
   ): void {
     this.preview = cells ? { cells, mode, blocked } : null;
+    if (cells) this.ghost = null; // a fresh sketch supersedes the pinned failure
+    this.draw();
+  }
+
+  /**
+   * Pinned failure marker: the partial path a Shift+click got as far as when
+   * no route exists. Drawn like the dashed preview (red ✕ at its end) but
+   * pinned — it survives hover, key state and mouse leave until the next
+   * decision or a fresh preview supersedes it.
+   */
+  private ghost: {
+    cells: HexPos[];
+    mode: RouteMode;
+    blocked: HexPos;
+  } | null = null;
+
+  setGhost(cells: HexPos[], mode: RouteMode, blocked: HexPos): void {
+    this.ghost = { cells, mode, blocked };
+    this.draw();
+  }
+
+  clearGhost(): void {
+    if (!this.ghost) return;
+    this.ghost = null;
     this.draw();
   }
 
@@ -1647,6 +1759,15 @@ export class MapView {
     }
     const picked = this.pick(e.clientX, e.clientY);
     const current = this.selectedRegion;
+    // Shift+click: route from the chain's start to the clicked region — the
+    // selection stays where it is, so the detail panel and the route anchor
+    // do not move. Clicking the selected region itself is allowed and means
+    // "close the loop": the segment back to the selection is appended to the
+    // line instead of lifting the selection
+    if (e.shiftKey && picked && current && current.plane === picked.plane) {
+      this.onShiftCommit?.(current, picked);
+      return;
+    }
     // Klick auf die schon ausgewählte Region hebt die Selektion wieder auf.
     this.selectedRegion =
       picked &&

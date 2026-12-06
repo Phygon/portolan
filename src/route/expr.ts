@@ -5,17 +5,103 @@
  * without `unsafe-eval` is fine and the module stays pure and testable.
  *
  * Grammar: numbers (decimal, optional exponent), `+ - * / % ^`, parentheses,
- * unary plus/minus, and `sqrt(x)`. `^` is right-associative. Errors come
- * back as a value, never as a throw.
+ * unary plus/minus; the functions `sqrt min max avg sum median abs sign log
+ * log2 ln round floor ceil` (`log` base 10, `log2` base 2, `ln` natural), the
+ * constants `pi` and `e`, and
+ * the variables `ans` (the committed answer) plus `x`, `y`, `plane` — the
+ * selected region, handed in by the caller as `vars`. `^` is right-
+ * associative, names are case-insensitive. Errors come back as a value,
+ * never as a throw.
  */
+
+/** What the UI knows about the world a formula may refer to. */
+export type ExprVars = {
+  ans?: number | undefined;
+  x?: number | undefined;
+  y?: number | undefined;
+  plane?: number | undefined;
+};
 
 export type ExprResult =
   | { ok: true; value: number }
-  | { ok: false; error: string };
+  // `pos` is the index in the whitespace-stripped text of the character the
+  // parser choked on; only syntax errors carry it — semantic ones (division
+  // by zero) have no offending character to mark.
+  | { ok: false; error: string; pos?: number };
 
-const SQRT = 'sqrt';
+/** One cheat-sheet entry of the `$` popover: the parser's function and
+ *  constant list is derived from this table, so the popover can never drift
+ *  from the grammar. `sig` is what the row shows, `hint` the short German
+ *  gloss on its right. */
+export type ExprHelpEntry = {
+  kind: 'function' | 'constant';
+  name: string;
+  sig: string;
+  hint: string;
+};
 
-export function evaluateExpression(input: string): ExprResult {
+export const EXPR_HELP: readonly ExprHelpEntry[] = [
+  { kind: 'function', name: 'sqrt', sig: 'sqrt(x)', hint: 'Quadratwurzel' },
+  { kind: 'function', name: 'abs', sig: 'abs(x)', hint: 'Betrag' },
+  {
+    kind: 'function',
+    name: 'sign',
+    sig: 'sign(x)',
+    hint: 'Vorzeichen −1 / 0 / +1',
+  },
+  {
+    kind: 'function',
+    name: 'round',
+    sig: 'round(x)',
+    hint: 'kaufmännisch runden',
+  },
+  { kind: 'function', name: 'floor', sig: 'floor(x)', hint: 'abrunden' },
+  { kind: 'function', name: 'ceil', sig: 'ceil(x)', hint: 'aufrunden' },
+  {
+    kind: 'function',
+    name: 'ln',
+    sig: 'ln(x)',
+    hint: 'natürlicher Logarithmus',
+  },
+  {
+    kind: 'function',
+    name: 'log',
+    sig: 'log(x)',
+    hint: 'Logarithmus Basis 10',
+  },
+  {
+    kind: 'function',
+    name: 'log2',
+    sig: 'log2(x)',
+    hint: 'Logarithmus Basis 2',
+  },
+  {
+    kind: 'function',
+    name: 'min',
+    sig: 'min(a, b, …)',
+    hint: 'Kleinster Wert',
+  },
+  { kind: 'function', name: 'max', sig: 'max(a, b, …)', hint: 'Größter Wert' },
+  { kind: 'function', name: 'avg', sig: 'avg(a, b, …)', hint: 'Mittelwert' },
+  { kind: 'function', name: 'sum', sig: 'sum(a, b, …)', hint: 'Summe' },
+  { kind: 'function', name: 'median', sig: 'median(a, b, …)', hint: 'Median' },
+  { kind: 'constant', name: 'pi', sig: 'pi', hint: 'Kreiszahl ≈ 3,14159' },
+  { kind: 'constant', name: 'e', sig: 'e', hint: 'Eulersche Zahl ≈ 2,71828' },
+];
+
+const FUNCTIONS: readonly string[] = EXPR_HELP.filter(
+  (entry) => entry.kind === 'function',
+).map((entry) => entry.name);
+const VARIADIC = new Set(['min', 'max', 'avg', 'sum', 'median']);
+export const VARIABLES: readonly string[] = ['ans', 'x', 'y', 'plane'];
+/** Function and variable names: letters, digits allowed inside (log2) —
+ *  a name may not start with a digit, numbers are matched before this. */
+const WORD = /^[a-z][a-z0-9]*/i;
+
+export function evaluateExpression(
+  input: string,
+  vars: ExprVars = {},
+): ExprResult {
   const text = input.replace(/\s+/g, '');
   if (!text) return { ok: false, error: '' }; // nothing typed: no message, no result
 
@@ -26,6 +112,18 @@ export function evaluateExpression(input: string): ExprResult {
   const fail = (what: string): ExprResult => ({
     ok: false,
     error: `${what} (Zeichen ${pos + 1})`,
+  });
+
+  // syntax errors carry the offending position (default: where the parser
+  // stood) so the UI can pill the token the line choked on. A failure at the
+  // end of the input is an unfinished line, not a wrong one — „1+“ or „(3+2“
+  // is still being typed — so it carries no position and pills nothing;
+  // Enter still refuses and flashes.
+  const atEnd = (): boolean => text[pos] === undefined;
+  const failAt = (what: string, at = pos): ExprResult => ({
+    ok: false,
+    error: `${what} (Zeichen ${at + 1})`,
+    ...(at < text.length ? { pos: at } : {}),
   });
 
   function parseExpression(): number | ExprResult {
@@ -94,33 +192,95 @@ export function evaluateExpression(input: string): ExprResult {
   function parsePrimary(): number | ExprResult {
     const ch = peek();
     if (ch === '(') {
+      const open = pos;
       pos++;
       const inner = parseExpression();
       if (isError(inner)) return inner;
-      if (peek() !== ')') return fail('Klammer fehlt');
+      if (peek() !== ')') return failAt('Klammer fehlt', atEnd() ? pos : open);
       pos++;
       return inner;
     }
-    if (text.slice(pos, pos + SQRT.length).toLowerCase() === SQRT) {
-      pos += SQRT.length;
-      if (peek() !== '(') return fail(`${SQRT} braucht Klammern`);
-      pos++;
-      const inner = parseExpression();
-      if (isError(inner)) return inner;
-      if (peek() !== ')') return fail('Klammer fehlt');
-      pos++;
-      if (inner < 0) return fail('sqrt ohne Vorzeichenwechsel');
-      return Math.sqrt(inner);
+    // trailing dot allowed (JS/Python: `3.` is 3), leading dot allowed (`.5`)
+    const match = /^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/.exec(text.slice(pos));
+    if (match) {
+      pos += match[0].length;
+      return Number(match[0]);
     }
-    const match = /^(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/.exec(text.slice(pos));
-    if (!match)
-      return fail(
+    const word = WORD.exec(text.slice(pos))?.[0];
+    if (word === undefined)
+      return failAt(
         text[pos] === undefined
           ? 'Unerwartetes Ende'
           : `Unerwartetes Zeichen „${text[pos]}“`,
       );
-    pos += match[0].length;
-    return Number(match[0]);
+    const name = word.toLowerCase();
+    const at = pos;
+    pos += word.length;
+    if (name === 'pi') return Math.PI;
+    if (name === 'e') return Math.E;
+    if (VARIABLES.includes(name)) {
+      const value = vars[name as keyof ExprVars];
+      if (value === undefined) return failAt(`${name} ist nicht gesetzt`, at);
+      return value;
+    }
+    if (!FUNCTIONS.includes(name))
+      return failAt(`Unbekanntes Wort „${word}“`, at);
+    // blame the function name itself: it is the construct missing its parens
+    if (peek() !== '(')
+      return failAt(`${name} braucht Klammern`, atEnd() ? pos : at);
+    const open = pos;
+    pos++;
+    if (peek() === ')') return failAt(`${name} braucht Argumente`, open);
+    const args: number[] = [];
+    for (;;) {
+      const arg = parseExpression();
+      if (isError(arg)) return arg;
+      args.push(arg);
+      if (peek() !== ',') break;
+      pos++;
+    }
+    if (peek() !== ')') return failAt('Klammer fehlt', atEnd() ? pos : open);
+    pos++;
+    if (VARIADIC.has(name)) {
+      if (name === 'min') return Math.min(...args);
+      if (name === 'max') return Math.max(...args);
+      if (name === 'median') {
+        const sorted = [...args].sort((a, b) => a - b);
+        const mid = sorted.length >> 1;
+        const hi = sorted.at(mid) ?? 0;
+        const lo = sorted.at(mid - 1) ?? hi;
+        return sorted.length % 2 === 1 ? hi : (lo + hi) / 2;
+      }
+      const total = args.reduce((a, b) => a + b, 0);
+      return name === 'sum' ? total : total / args.length;
+    }
+    const [v] = args;
+    if (args.length !== 1)
+      return failAt(`${name} nimmt genau ein Argument`, at);
+    switch (name) {
+      case 'sqrt':
+        if (v! < 0) return fail('sqrt ohne Vorzeichenwechsel');
+        return Math.sqrt(v!);
+      case 'abs':
+        return Math.abs(v!);
+      case 'sign':
+        return Math.sign(v!);
+      case 'round':
+        return Math.round(v!);
+      case 'floor':
+        return Math.floor(v!);
+      case 'ceil':
+        return Math.ceil(v!);
+      case 'ln':
+        if (v! <= 0) return fail('ln nur für positive Zahlen');
+        return Math.log(v!);
+      case 'log2':
+        if (v! <= 0) return fail('log2 nur für positive Zahlen');
+        return Math.log2(v!);
+      default: // log
+        if (v! <= 0) return fail('log nur für positive Zahlen');
+        return Math.log10(v!);
+    }
   }
 
   function isError(value: number | ExprResult): value is ExprResult {
@@ -129,7 +289,53 @@ export function evaluateExpression(input: string): ExprResult {
 
   const value = parseExpression();
   if (isError(value)) return value;
-  if (pos < text.length) return fail(`Unerwartetes Zeichen „${text[pos]}“`); // e.g. 12abc
+  // e.g. 12abc: a letter tail is an unknown word, not a stray character
+  if (pos < text.length) {
+    const tail = WORD.exec(text.slice(pos))?.[0];
+    return failAt(
+      tail
+        ? `Unbekanntes Wort „${tail}“`
+        : `Unerwartetes Zeichen „${text[pos]}“`,
+      pos,
+    );
+  }
   if (!Number.isFinite(value)) return fail('nicht darstellbare Zahl');
   return { ok: true, value };
+}
+
+/** Characters that never belong to a calculator word: operators, parens and
+ *  whitespace. The pill marks the word around the offending character, so
+ *  „1+2+KÄSE“ pills KÄSE while „1+“ pills the plus. */
+const BREAK = /[\s+\-*/%^(),]/;
+
+/**
+ * The character range the calculator should pill when `result` is a syntax
+ * error: the word around the character the parser choked on, or the single
+ * offending character when that character is an operator itself. Null for
+ * fine lines and for semantic errors — they have no token to blame.
+ */
+export function failedTokenRange(
+  text: string,
+  result: ExprResult,
+): { start: number; len: number } | null {
+  if (result.ok || result.pos === undefined) return null;
+  const stripped = text.replace(/\s+/g, '');
+  const cut = Math.min(result.pos, stripped.length - 1);
+  if (cut < 0) return null;
+  // raw index of the cut-th non-whitespace character
+  let raw = -1;
+  for (let i = 0, seen = 0; i < text.length; i++) {
+    if (/\s/.test(text[i]!)) continue;
+    if (seen++ === cut) {
+      raw = i;
+      break;
+    }
+  }
+  if (raw < 0) return null;
+  if (BREAK.test(text[raw]!)) return { start: raw, len: 1 };
+  let start = raw;
+  while (start > 0 && !BREAK.test(text[start - 1]!)) start--;
+  let end = raw + 1;
+  while (end < text.length && !BREAK.test(text[end]!)) end++;
+  return { start, len: end - start };
 }
