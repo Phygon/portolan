@@ -84,21 +84,6 @@
           Öffnen
         </span>
       </label>
-      <select
-        id="plane"
-        class="cursor-pointer rounded border border-line bg-control px-2.5 py-[5px] text-text"
-        title="Kartenebene wechseln"
-        hidden
-      ></select>
-      <button
-        id="fit"
-        type="button"
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text"
-        aria-label="ganze Karte"
-        title="Ausschnitt auf ganze Karte setzen"
-      >
-        <i data-lucide="fullscreen" width="15" height="15"></i>
-      </button>
       <button
         id="forget"
         type="button"
@@ -106,37 +91,122 @@
         title="Karte schließen und aus dem Browser löschen"
         disabled
       >
-        <i data-lucide="trash-2" width="15" height="15"></i>
-        <span>Karte verwerfen</span>
+        <i data-lucide="x" width="15" height="15"></i>
+        <span>Schließen</span>
       </button>
-      <label
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
-        title="Animierte Overlays anzeigen: Mahlstrom-Wirbel und aktiver Vulkan"
+      <!-- Ebenen-Menü wie das „Ansicht“-Popover: das äußere div trägt keine
+           Display-Klasse, damit das hidden-Attribut (main.ts) gewinnt. -->
+      <div id="planebox" class="relative" hidden>
+        <button
+          id="planebtn"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text"
+          title="Kartenebene wechseln"
+          aria-haspopup="true"
+        >
+          <i data-lucide="layers" width="15" height="15" aria-hidden="true"></i>
+          <span id="planetext">Ebene 0</span>
+        </button>
+        <div
+          id="planepanel"
+          class="absolute left-0 top-full z-40 mt-1.5 hidden w-44 flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        ></div>
+      </div>
+      <button
+        id="fit"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        aria-label="ganze Karte"
+        title="Ausschnitt auf ganze Karte setzen"
       >
-        <input id="whirls" class="accent-accent" type="checkbox" checked />
-        <span>Animationen</span>
-      </label>
-      <label
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
-        title="Regionsgrafiken statt Flächenfarben"
-      >
-        <input id="tiles" class="accent-accent" type="checkbox" checked />
-        <span>Terrain</span>
-      </label>
-      <label
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
-        title="Inselnamen zeigen"
-      >
-        <input id="islands" class="accent-accent" type="checkbox" checked />
-        <span>Inseln</span>
-      </label>
-      <label
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px]"
-        title="Insel beim Hovern markieren"
-      >
-        <input id="highlight" class="accent-accent" type="checkbox" checked />
-        <span>Insel-Markierung</span>
-      </label>
+        <i data-lucide="fullscreen" width="15" height="15"></i>
+      </button>
+      <div id="viewmenu" class="relative">
+        <button
+          id="viewbtn"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text"
+          title="Ansicht-Optionen"
+          aria-haspopup="true"
+        >
+          <i data-lucide="sliders-horizontal" width="15" height="15"></i>
+          <span>Ansicht</span>
+        </button>
+        <!-- hidden/flex werden gemeinsam getoggelt (main.ts), damit keine
+             Display-Klasse gegen die andere gewinnt. -->
+        <div
+          id="viewpanel"
+          class="absolute left-0 top-full z-40 mt-1.5 hidden w-64 flex-col rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        >
+          <div
+            class="px-2 pt-1 pb-1 text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+          >
+            Karte
+          </div>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Regionsgrafiken statt Flächenfarben"
+          >
+            <input id="tiles" class="accent-accent" type="checkbox" checked />
+            <span>Terrain-Bilder</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Animierte Overlays anzeigen: Mahlstrom-Wirbel und aktiver Vulkan"
+          >
+            <input id="whirls" class="accent-accent" type="checkbox" checked />
+            <span>Animationen anzeigen</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Küstengewässer (1-Hex-Ring ums Land) leicht aufgehelltes Ozean-Blau"
+          >
+            <input id="coastal" class="accent-accent" type="checkbox" />
+            <span>Küstengewässer hervorheben</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Tiefsee abdunkeln (Ozean ohne Land-Nachbarn)"
+          >
+            <input id="deep" class="accent-accent" type="checkbox" />
+            <span>Tiefsee abdunkeln</span>
+          </label>
+          <div class="my-1 border-t border-line"></div>
+          <div
+            class="px-2 pt-1 pb-1 text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+          >
+            Beschriftung &amp; Marker
+          </div>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Inselnamen zeigen"
+          >
+            <input id="islands" class="accent-accent" type="checkbox" checked />
+            <span>Inselnamen anzeigen</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Regionsnamen über den Zellen (ab genug Zoomstufe)"
+          >
+            <input id="regnames" class="accent-accent" type="checkbox" checked />
+            <span>Regionsnamen anzeigen</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Zellenkoordinaten x:y unter den Regionsnamen"
+          >
+            <input id="coords" class="accent-accent" type="checkbox" checked />
+            <span>Koordinaten anzeigen</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Insel beim Hovern markieren"
+          >
+            <input id="highlight" class="accent-accent" type="checkbox" checked />
+            <span>Insel beim Hovern markieren</span>
+          </label>
+        </div>
+      </div>
       <!-- Long status text must not push the bar wider than the window:
            grow/basis-0 means it never forces a wrap — it just takes the
            leftover width and ellipsizes. -->
@@ -145,6 +215,15 @@
         class="grow shrink-0 basis-0 min-w-0 truncate text-right text-muted tabular-nums"
         >keine Karte geladen</span
       >
+      <button
+        id="sidetoggle"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        title="Seitenleiste einklappen"
+      >
+        <span id="sidetog-i-close"><i data-lucide="panel-right-close" width="15" height="15"></i></span>
+        <span id="sidetog-i-open" hidden><i data-lucide="panel-right-open" width="15" height="15"></i></span>
+      </button>
     </header>
     <main>
       <div id="canvaswrap">
@@ -207,26 +286,6 @@
         </form>
       </div>
       <aside id="side" class="overflow-auto border-l border-line bg-panel p-3">
-        <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Suche</h2>
-        <div id="searchedit" class="grid gap-1.5">
-          <div class="search-field relative">
-            <input
-              id="searchinput"
-              type="text"
-              class="peer w-full rounded border border-line bg-black/25 px-2 py-[5px] focus:border-accent focus:outline focus:outline-1 focus:outline-accent"
-              placeholder="Region oder Insel"
-              title="Nach Regions- und Inselnamen suchen; Enter springt hin"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <kbd
-              class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-line bg-panel px-[5px] py-[1px] text-[11px] text-muted [font-family:inherit] transition-opacity duration-150 peer-[&:not(:placeholder-shown)]:opacity-0"
-              aria-hidden="true"
-              >Strg+/</kbd
-            >
-          </div>
-          <ul id="searchresults" class="hits" hidden></ul>
-        </div>
         <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Insel</h2>
         <div id="islandedit" class="grid gap-1.5">
           <div id="islandrow" class="flex min-w-0">
@@ -261,7 +320,7 @@
               title="Karte als .cr speichern"
               disabled
             >
-              Als .cr
+              Als CR
             </button>
             <button
               id="exportpng"
@@ -299,6 +358,20 @@
         fold('legendbox', 'terrainOpen');
         fold('exportbox', 'exportOpen');
         fold('regionbox', 'regionOpen');
+        if (v.sidebarOpen === false) {
+          const main = document.querySelector('main');
+          const side = document.getElementById('side');
+          const btn = document.getElementById('sidetoggle');
+          if (main) main.classList.add('side-collapsed');
+          if (side) side.hidden = true;
+          if (btn) {
+            btn.title = 'Seitenleiste ausklappen';
+            const a = document.getElementById('sidetog-i-close');
+            const b = document.getElementById('sidetog-i-open');
+            if (a) a.hidden = true;
+            if (b) b.hidden = false;
+          }
+        }
       } catch {
         /* storage blocked or unreadable: the markup fallbacks stay */
       }
@@ -329,6 +402,11 @@
           </select>
         </label>
         <div id="pngopts" class="grid gap-2.5">
+          <div
+            class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+          >
+            Bild
+          </div>
           <label class="grid gap-1 text-sm">
             Zoomstufe (Pixel pro Hex)
             <select
@@ -343,28 +421,6 @@
               <option value="128">128 — doppelte Kachelgröße</option>
             </select>
           </label>
-          <div class="grid gap-1.5 text-sm">
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngnames" class="accent-accent" type="checkbox" checked />
-              <span>Regionsnamen anzeigen</span>
-            </label>
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngcoords" class="accent-accent" type="checkbox" checked />
-              <span>Koordinaten anzeigen</span>
-            </label>
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngislands" class="accent-accent" type="checkbox" checked />
-              <span>Inselnamen anzeigen</span>
-            </label>
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngtiles" class="accent-accent" type="checkbox" checked />
-              <span>Terrain-Bilder</span>
-            </label>
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngdeep" class="accent-accent" type="checkbox" checked />
-              <span>Tiefsee abdunkeln</span>
-            </label>
-          </div>
           <label class="grid gap-1 text-sm">
             Hintergrund
             <select
@@ -375,6 +431,44 @@
               <option value="white">weiß</option>
             </select>
           </label>
+          <div class="grid gap-1.5 text-sm">
+            <div
+              class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+            >
+              Karte
+            </div>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngtiles" class="accent-accent" type="checkbox" checked />
+              <span>Terrain-Bilder</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngcoast" class="accent-accent" type="checkbox" />
+              <span>Küstengewässer hervorheben</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngdeep" class="accent-accent" type="checkbox" />
+              <span>Tiefsee abdunkeln</span>
+            </label>
+          </div>
+          <div class="grid gap-1.5 text-sm">
+            <div
+              class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+            >
+              Beschriftung
+            </div>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngislands" class="accent-accent" type="checkbox" checked />
+              <span>Inselnamen anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngnames" class="accent-accent" type="checkbox" checked />
+              <span>Regionsnamen anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngcoords" class="accent-accent" type="checkbox" checked />
+              <span>Koordinaten anzeigen</span>
+            </label>
+          </div>
         </div>
         <p
           id="pngsize"

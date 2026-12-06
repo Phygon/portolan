@@ -26,6 +26,16 @@ export interface ViewSettings {
   exportOpen: boolean;
   /** the Region panel in the sidebar, unfolded or folded */
   regionOpen: boolean;
+  /** the whole sidebar visible or collapsed to a floating toggle button */
+  sidebarOpen: boolean;
+  /** deep sea (ocean without land neighbours) darkened */
+  deepOcean: boolean;
+  /** the region name line of the map's label layer */
+  regionNames: boolean;
+  /** the coordinate line of the map's label layer */
+  coords: boolean;
+  /** coastal waters (ocean with land neighbours) in their own teal tone */
+  coastalHighlight: boolean;
 }
 
 export interface FlagStore {
@@ -46,6 +56,11 @@ export const DEFAULT_VIEW: ViewSettings = {
   terrainOpen: true,
   exportOpen: true,
   regionOpen: true,
+  sidebarOpen: true,
+  deepOcean: false,
+  regionNames: true,
+  coords: true,
+  coastalHighlight: false,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -71,6 +86,14 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
       exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
       regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
+      sidebarOpen: bool(stored.sidebarOpen, DEFAULT_VIEW.sidebarOpen),
+      deepOcean: bool(stored.deepOcean, DEFAULT_VIEW.deepOcean),
+      regionNames: bool(stored.regionNames, DEFAULT_VIEW.regionNames),
+      coords: bool(stored.coords, DEFAULT_VIEW.coords),
+      coastalHighlight: bool(
+        stored.coastalHighlight,
+        DEFAULT_VIEW.coastalHighlight,
+      ),
     };
   } catch {
     return { ...DEFAULT_VIEW };
@@ -266,7 +289,7 @@ export async function clearReport(store: FlagStore | undefined): Promise<void> {
  *
  * The same anchor hex is a different island in a different map, so the names belong to
  * one report and its id is stored with them: a reload and a plane change keep them,
- * another report and `Karte verwerfen` clear them.
+ * another report and `Schließen` clear them.
  *
  * v2: the landmass keys are `<x>,<y>,<plane>` now (v1 wrote `<plane>|<x>,<y>`), so what
  * v1 stored can no longer be matched and is not read any more.

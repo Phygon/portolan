@@ -76,6 +76,8 @@ export class TerrainSprites {
   private readonly mips = new Map<string, SpriteSource>();
   /** Ocean tile with 50 % black over it — csmap's terrainShadow trick. */
   private deepSource: ImageBitmap | null = null;
+  /** Ocean tile washed with the accent teal — coastal waters. */
+  private coastalSource: ImageBitmap | null = null;
 
   private constructor(manifest: TerrainManifest) {
     this.width = manifest.width;
@@ -109,7 +111,10 @@ export class TerrainSprites {
       }),
     );
     const ocean = sprites.bitmaps.get('ocean');
-    if (ocean) sprites.deepSource = await darkenHalf(ocean);
+    if (ocean) {
+      sprites.deepSource = await darkenHalf(ocean);
+      sprites.coastalSource = await tintCoastal(ocean);
+    }
     return sprites;
   }
 
@@ -142,6 +147,13 @@ export class TerrainSprites {
       : undefined;
   }
 
+  /** The teal-washed ocean tile for coastal waters. */
+  coastalOcean(tilePx: number): SpriteSource | undefined {
+    return this.coastalSource
+      ? this.scaled(this.coastalSource, 'coast', tilePx)
+      : undefined;
+  }
+
   private scaled(
     source: SpriteSource,
     key: string,
@@ -168,6 +180,19 @@ async function darkenHalf(source: ImageBitmap): Promise<ImageBitmap> {
   dc.drawImage(source, 0, 0);
   dc.globalCompositeOperation = 'source-atop';
   dc.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  dc.fillRect(0, 0, source.width, source.height);
+  return createImageBitmap(canvas);
+}
+
+/** The tile lightened with 16 % white — the coastal-waters tone
+ *  (`COASTAL_OCEAN` in model.ts is the flat-colour twin of this). */
+async function tintCoastal(source: ImageBitmap): Promise<ImageBitmap> {
+  const canvas = new OffscreenCanvas(source.width, source.height);
+  const dc = canvas.getContext('2d');
+  if (!dc) return source;
+  dc.drawImage(source, 0, 0);
+  dc.globalCompositeOperation = 'source-atop';
+  dc.fillStyle = 'rgba(255, 255, 255, 0.16)';
   dc.fillRect(0, 0, source.width, source.height);
   return createImageBitmap(canvas);
 }

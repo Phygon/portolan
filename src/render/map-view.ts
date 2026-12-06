@@ -1,4 +1,5 @@
 import {
+  COASTAL_OCEAN,
   DEEP_OCEAN,
   type Region,
   TERRAIN_COLORS,
@@ -202,6 +203,58 @@ export class MapView {
 
   /** Off shows the static tiles instead of the animated overlays. */
   showWhirls = true;
+
+  /** the region name line of the on-screen label layer (above LABEL_SCALE) */
+  showRegionNames = true;
+
+  /** the coordinate line of the on-screen label layer (above LABEL_SCALE) */
+  showCoords = true;
+
+  private deepOn = true;
+
+  /**
+   * Off keeps deep sea (ocean without land neighbours) in the normal ocean
+   * colour. Baked paint depends on the choice, so toggling drops the caches.
+   */
+  get showDeep(): boolean {
+    return this.deepOn;
+  }
+
+  set showDeep(on: boolean) {
+    this.deepOn = on;
+    this.chunks.clear();
+    this.base = null;
+  }
+
+  private coastalOn = false;
+
+  /**
+   * On gives coastal waters (ocean with land neighbours) their own cooler,
+   * lighter tone. Baked paint depends on the choice, so toggling drops the
+   * caches — like `showDeep`.
+   */
+  get showCoastal(): boolean {
+    return this.coastalOn;
+  }
+
+  set showCoastal(on: boolean) {
+    this.coastalOn = on;
+    this.chunks.clear();
+    this.base = null;
+  }
+
+  /**
+   * Which ocean treatment a cell gets: `deep` (darkened), `coast` (teal
+   * tone) or `null` (normal). The two are exclusive by construction — deep
+   * sea is ocean without land neighbours, coast is ocean with them.
+   */
+  private oceanShade(region: Region): 'deep' | 'coast' | null {
+    if (region.terrain !== 'ocean') return null;
+    const isCoast = this.islands.coastal.has(cellId(region.x, region.y));
+    if (this.deepOn && !isCoast) return 'deep';
+    if (this.coastalOn && isCoast) return 'coast';
+    return null;
+  }
 
   private whirl: FlipbookOverlay | null = null;
   private volcano: FlipbookOverlay | null = null;
@@ -561,7 +614,10 @@ export class MapView {
     // Island marking is only the coastline, and only where it can be seen.
     if (this.showHighlight) this.drawHighlight();
 
-    if (this.scale >= LABEL_SCALE) {
+    if (
+      this.scale >= LABEL_SCALE &&
+      (this.showRegionNames || this.showCoords)
+    ) {
       const size = 11 / Math.max(1, Math.sqrt(this.scale));
       ctx.font = `${size}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
@@ -586,12 +642,19 @@ export class MapView {
           continue;
         const cx = px + 32;
         const cy = py + 32;
-        const coords = `${region.x}:${region.y}`;
-        if (region.name) {
-          ctx.fillText(region.name, cx, cy - h / 6);
+        // two checked lines keep the export layout: name at −h/6, coords at
+        // +5h/6; a lone line sits at +h/3
+        const name = this.showRegionNames ? region.name : undefined;
+        const coords = this.showCoords ? `${region.x}:${region.y}` : undefined;
+        if (name && coords) {
+          ctx.fillText(name, cx, cy - h / 6);
           ctx.fillText(coords, cx, cy + (h * 5) / 6);
-        } else {
+        } else if (name) {
+          ctx.fillText(name, cx, cy + h / 3);
+        } else if (coords) {
           ctx.fillText(coords, cx, cy + h / 3);
+        } else {
+          continue;
         }
         if (++drawn >= MAX_LABELS) break;
       }
@@ -881,12 +944,14 @@ export class MapView {
     for (const [terrain, color] of Object.entries(TERRAIN_COLORS)) {
       for (const region of regions) {
         if (region.terrain !== terrain) continue;
-        // Tiefsee wie in den anderen Pfaden: Ozean ohne Land-Nachbarn.
+        // Tiefsee/Küste wie in den anderen Pfaden.
+        const shade = this.oceanShade(region);
         bctx.fillStyle =
-          terrain === 'ocean' &&
-          !this.islands.coastal.has(cellId(region.x, region.y))
+          shade === 'deep'
             ? DEEP_OCEAN
-            : color;
+            : shade === 'coast'
+              ? COASTAL_OCEAN
+              : color;
         hex(region);
         bctx.fill();
         bctx.stroke();
@@ -1083,12 +1148,13 @@ export class MapView {
   ): void {
     const { ctx } = this;
     const size = tilePx / dpr; // the same box in CSS px
-    // Tiefsee: Ozean ohne Land-Nachbarn; Küstengewässer bleiben normal.
-    const deep =
-      region.terrain === 'ocean' &&
-      !this.islands.coastal.has(cellId(region.x, region.y));
+    // Tiefsee dunkel, Küstengewässer im Teal-Ton — siehe oceanShade.
+    const shade = this.oceanShade(region);
     let sprite = sprites?.bitmap(this.tileTerrain(region.terrain), tilePx);
-    if (deep && sprites) sprite = sprites.deepOcean(tilePx) ?? sprite;
+    if (shade === 'deep' && sprites)
+      sprite = sprites.deepOcean(tilePx) ?? sprite;
+    else if (shade === 'coast' && sprites)
+      sprite = sprites.coastalOcean(tilePx) ?? sprite;
     const sx = this.offsetX + px * this.scale;
     const sy = this.offsetY + py * this.scale;
     if (sprite) {
@@ -1097,7 +1163,12 @@ export class MapView {
     }
     // No sprite for this terrain: a hexagon in its own box. A square would sit
     // on a 64x48 grid and read as overlapping cubes.
-    ctx.fillStyle = deep ? DEEP_OCEAN : TERRAIN_COLORS[region.terrain];
+    ctx.fillStyle =
+      shade === 'deep'
+        ? DEEP_OCEAN
+        : shade === 'coast'
+          ? COASTAL_OCEAN
+          : TERRAIN_COLORS[region.terrain];
     this.hexPath(sx, sy, size / CELL_W);
     ctx.fill();
   }
@@ -1126,11 +1197,13 @@ export class MapView {
         const px = row.baseX + region.x * CELL_W;
         if (px + CELL_W < viewMinX) continue;
         if (px > viewMaxX) break;
+        const shade = this.oceanShade(region);
         ctx.fillStyle =
-          region.terrain === 'ocean' &&
-          !this.islands.coastal.has(cellId(region.x, region.y))
+          shade === 'deep'
             ? DEEP_OCEAN
-            : TERRAIN_COLORS[region.terrain];
+            : shade === 'coast'
+              ? COASTAL_OCEAN
+              : TERRAIN_COLORS[region.terrain];
         this.tilePath(
           this.offsetX + px * this.scale,
           this.offsetY + row.py * this.scale,
@@ -1304,18 +1377,24 @@ export class MapView {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
-        const deep =
-          region.terrain === 'ocean' &&
-          !this.islands.coastal.has(cellId(region.x, region.y));
+        const shade = this.oceanShade(region);
         let sprite = sprites.bitmap(this.tileTerrain(region.terrain), bucket);
-        if (deep && sprites) sprite = sprites.deepOcean(bucket) ?? sprite;
+        if (shade === 'deep' && sprites)
+          sprite = sprites.deepOcean(bucket) ?? sprite;
+        else if (shade === 'coast' && sprites)
+          sprite = sprites.coastalOcean(bucket) ?? sprite;
         if (sprite) {
           bctx.drawImage(sprite, px, py, bucket, bucket);
           continue;
         }
         // Terrain without a tile (an unmapped name): a coloured hexagon. A
         // fillRect here would sit on the 64x48 grid as an overlapping square.
-        bctx.fillStyle = deep ? DEEP_OCEAN : TERRAIN_COLORS[region.terrain];
+        bctx.fillStyle =
+          shade === 'deep'
+            ? DEEP_OCEAN
+            : shade === 'coast'
+              ? COASTAL_OCEAN
+              : TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
         bctx.moveTo(px, py);
         for (const [dx, dy] of HEX_VERTICES.slice(1))
@@ -1331,11 +1410,13 @@ export class MapView {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
+        const shade = this.oceanShade(region);
         bctx.fillStyle =
-          region.terrain === 'ocean' &&
-          !this.islands.coastal.has(cellId(region.x, region.y))
+          shade === 'deep'
             ? DEEP_OCEAN
-            : TERRAIN_COLORS[region.terrain];
+            : shade === 'coast'
+              ? COASTAL_OCEAN
+              : TERRAIN_COLORS[region.terrain];
         bctx.beginPath();
         const [first, ...rest] = HEX_VERTICES;
         bctx.moveTo(px + first![0] * k, py + first![1] * k);

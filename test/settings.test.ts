@@ -55,6 +55,11 @@ describe('saved view toggles', () => {
         terrainOpen: false,
         exportOpen: false,
         regionOpen: true,
+        sidebarOpen: false,
+        deepOcean: false,
+        regionNames: false,
+        coords: false,
+        coastalHighlight: true,
       },
       store,
     );
@@ -66,6 +71,11 @@ describe('saved view toggles', () => {
       terrainOpen: false,
       exportOpen: false,
       regionOpen: true,
+      sidebarOpen: false,
+      deepOcean: false,
+      regionNames: false,
+      coords: false,
+      coastalHighlight: true,
     });
   });
 

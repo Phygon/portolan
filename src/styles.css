@@ -95,10 +95,17 @@ body {
   opacity: 0.45;
 }
 
+
 main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
   min-height: 0;
+}
+
+/* Sidebar eingeklappt: die 260px-Spalte entfaellt, die Karte fuellt alles.
+   Das <aside> selbst bleibt per `hidden`-Attribut weg (main.ts). */
+main.side-collapsed {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 #canvaswrap {
@@ -361,15 +368,13 @@ main {
   height: 16px;
 }
 
-/* The search field hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
-   it. The badge sits at the right edge and fades out as soon as the user types,
-   so it never competes with the query. Both shortcut badges (search field and
-   prompt box) are styled as Tailwind utilities in the markup: peer-/group-has-
-   variants drive their fade, group-hover/group-focus-within the prompt box's
-   chip-like border. */
+/* The prompt box hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
+   it. The badge sits at the right edge and fades out as soon as the user
+   types, so it never competes with the query. It is styled as Tailwind
+   utilities in the markup: group-hover/group-focus-within give it the prompt
+   box's chip-like border. */
 
-/* Result rows of both name searches — the sidebar list (#searchresults) and
-   the prompt box's popover (#promptsearch) — share this class. */
+/* Result rows of the prompt box's name-search popover (#promptsearch). */
 .hits {
   display: grid;
   gap: 2px;

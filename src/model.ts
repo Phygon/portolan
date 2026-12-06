@@ -93,6 +93,16 @@ export const TERRAIN_COLORS: Record<Terrain, string> = {
  */
 export const DEEP_OCEAN = '#343e6c';
 
+/**
+ * Küstengewässer (Ozean mit Land-Nachbarn) in einem leicht aufgehellten
+ * Ozean-Blau — dezenter als jede Farbumfärbung: dieselbe Rechnung wie die
+ * Tiefsee-Schattierung, nur mit 16 % Weiß über dem Ozean-Mittel (#687cd8)
+ * statt 50 % Schwarz; der Flat-Wert ist das Ergebnis dieser Mischung. Die
+ * Kachel-Variante backt `sprites.coastalOcean` denselben Ton in die
+ * Ozean-Kachel.
+ */
+export const COASTAL_OCEAN = '#8091de';
+
 export const TERRAIN_LABELS: Record<Terrain, string> = {
   ocean: 'Ozean',
   swamp: 'Sumpf',

@@ -25,7 +25,7 @@ test('lädt eine CR-Datei und rendert die Karte', async ({ page }) => {
   // tiny.cr über den Datei-Picker laden (derselbe Pfad wie der Drop).
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
 
-  // Nach dem Parsen: Status nennt Regionen, „Karte verwerfen" wird aktiviert.
+  // Nach dem Parsen: Status nennt Regionen, „Schließen" wird aktiviert.
   await expect(page.locator('#status')).toContainText('Regionen', {
     timeout: 15_000,
   });
@@ -130,26 +130,26 @@ test('Auto-Navigation: Shift+Enter zeichnet Landweg, ohne Landverbindung Seeweg'
   await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
 
   // Enter springt zu Testheim und wählt es — der Startpunkt des Pfads
-  await page.locator('#searchinput').fill('Testheim');
-  await page.locator('#searchinput').press('Enter');
+  await page.locator('#routeinput').fill('/Testheim');
+  await page.locator('#routeinput').press('Enter');
   await expect(page.locator('#status')).toContainText('Testheim');
 
   // Shift+Enter navigiert statt zu springen: Landweg zum benachbarten Festland
-  await page.locator('#searchinput').fill('Festland');
-  await page.locator('#searchinput').press('Shift+Enter');
+  await page.locator('#routeinput').fill('/Festland');
+  await page.locator('#routeinput').press('Shift+Enter');
   await expect(page.locator('#status')).toContainText(
     'Landweg: 1 Hex · Testheim → Festland',
   );
 
   // ohne Landverbindung fällt die Auto-Navigation automatisch auf den
   // Seeweg zurück (Untergrund liegt hinter leerem Ozean)
-  await page.locator('#searchinput').fill('Untergrund');
-  await page.locator('#searchinput').press('Shift+Enter');
+  await page.locator('#routeinput').fill('/Untergrund');
+  await page.locator('#routeinput').press('Shift+Enter');
   await expect(page.locator('#status')).toContainText(
     'Seeweg: 2 Hex · Testheim → Untergrund',
   );
   // die Suche bleibt offen, die Query steht
-  await expect(page.locator('#searchinput')).toHaveValue('Untergrund');
+  await expect(page.locator('#routeinput')).toHaveValue('/Untergrund');
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });

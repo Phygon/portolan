@@ -3,8 +3,12 @@ import {
   createIcons,
   FolderOpen,
   Fullscreen,
+  Layers,
+  PanelRightClose,
+  PanelRightOpen,
   Save,
-  Trash2,
+  SlidersHorizontal,
+  X,
 } from 'lucide';
 import type { CrSummary } from './cr/parse.ts';
 import {
@@ -64,7 +68,19 @@ import {
 
 // Die Icons im Markup sind <i data-lucide="…">-Platzhalter; createIcons tauscht
 // sie gegen SVGs und kopiert deren Attribute (class, width, height).
-createIcons({ icons: { Compass, FolderOpen, Fullscreen, Save, Trash2 } });
+createIcons({
+  icons: {
+    Compass,
+    FolderOpen,
+    Fullscreen,
+    Layers,
+    PanelRightClose,
+    PanelRightOpen,
+    Save,
+    SlidersHorizontal,
+    X,
+  },
+});
 
 type WorkerRequest = { buffer: ArrayBuffer; name: string };
 type WorkerResponse =
@@ -86,7 +102,10 @@ $<HTMLSpanElement>('builddate').textContent = __BUILD__.date;
 const canvas = $<HTMLCanvasElement>('map');
 const statusEl = $<HTMLSpanElement>('status');
 const fileInput = $<HTMLInputElement>('file');
-const planeSelect = $<HTMLSelectElement>('plane');
+const planeBox = $<HTMLDivElement>('planebox');
+const planeButton = $<HTMLButtonElement>('planebtn');
+const planePanel = $<HTMLDivElement>('planepanel');
+const planeText = $<HTMLSpanElement>('planetext');
 const fitButton = $<HTMLButtonElement>('fit');
 const forgetButton = $<HTMLButtonElement>('forget');
 const exportCrButton = $<HTMLButtonElement>('exportcr');
@@ -101,6 +120,7 @@ const pngNames = $<HTMLInputElement>('pngnames');
 const pngCoords = $<HTMLInputElement>('pngcoords');
 const pngIslands = $<HTMLInputElement>('pngislands');
 const pngTiles = $<HTMLInputElement>('pngtiles');
+const pngCoast = $<HTMLInputElement>('pngcoast');
 const pngDeep = $<HTMLInputElement>('pngdeep');
 const pngBg = $<HTMLSelectElement>('pngbg');
 const pngSize = $<HTMLParagraphElement>('pngsize');
@@ -112,6 +132,15 @@ const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
 const tilesToggle = $<HTMLInputElement>('tiles');
 const whirlsToggle = $<HTMLInputElement>('whirls');
+const deepToggle = $<HTMLInputElement>('deep');
+const regionNamesToggle = $<HTMLInputElement>('regnames');
+const coordsToggle = $<HTMLInputElement>('coords');
+const coastalToggle = $<HTMLInputElement>('coastal');
+const side = $<HTMLElement>('side');
+const mainEl = document.querySelector<HTMLElement>('main');
+const sideToggle = $<HTMLButtonElement>('sidetoggle');
+const sideIconClose = $<HTMLSpanElement>('sidetog-i-close');
+const sideIconOpen = $<HTMLSpanElement>('sidetog-i-open');
 const legend = $<HTMLUListElement>('legend');
 const detail = $<HTMLDListElement>('detail');
 const islandInput = $<HTMLInputElement>('islandname');
@@ -128,8 +157,6 @@ const promptBox = $<HTMLFormElement>('promptbox');
 const routeInput = $<HTMLInputElement>('routeinput');
 const routeLab = $<HTMLOutputElement>('routelab');
 const routeHl = $<HTMLDivElement>('routehl');
-const searchInput = $<HTMLInputElement>('searchinput');
-const searchResults = $<HTMLUListElement>('searchresults');
 const promptSearchWrap = $<HTMLDivElement>('promptsearchwrap');
 const promptSearch = $<HTMLUListElement>('promptsearch');
 
@@ -194,6 +221,14 @@ const store: FlagStore | undefined =
 const savedView = readView(store);
 tilesToggle.checked = savedView.tiles;
 whirlsToggle.checked = savedView.whirls;
+deepToggle.checked = savedView.deepOcean;
+view.showDeep = savedView.deepOcean;
+regionNamesToggle.checked = savedView.regionNames;
+view.showRegionNames = savedView.regionNames;
+coordsToggle.checked = savedView.coords;
+view.showCoords = savedView.coords;
+coastalToggle.checked = savedView.coastalHighlight;
+view.showCoastal = savedView.coastalHighlight;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
 legendBox.open = savedView.terrainOpen;
@@ -214,9 +249,36 @@ const persistView = (): void =>
       terrainOpen: legendBox.open,
       exportOpen: exportBox.open,
       regionOpen: regionBox.open,
+      sidebarOpen,
+      deepOcean: deepToggle.checked,
+      regionNames: regionNamesToggle.checked,
+      coords: coordsToggle.checked,
+      coastalHighlight: coastalToggle.checked,
     },
     store,
   );
+
+/** Sidebar ein-/ausklappen: die 260px-Spalte entfaellt, der ResizeObserver auf
+ *  #canvaswrap zeichnet die Karte in die neue Groesse neu. */
+let sidebarOpen = true;
+
+function applySidebar(open: boolean): void {
+  sidebarOpen = open;
+  side.hidden = !open;
+  mainEl?.classList.toggle('side-collapsed', !open);
+  sideIconClose.hidden = !open;
+  sideIconOpen.hidden = open;
+  sideToggle.title = open
+    ? 'Seitenleiste einklappen'
+    : 'Seitenleiste ausklappen';
+}
+
+sideToggle.addEventListener('click', () => {
+  applySidebar(!sidebarOpen);
+  persistView();
+});
+
+applySidebar(savedView.sidebarOpen);
 
 /** The editor belongs to the selected region's landmass, not to the hover. */
 function renderIslandEdit(region: Region | null): void {
@@ -577,15 +639,12 @@ promptBox.addEventListener('submit', (event) => {
 });
 
 /**
- * The sidebar search: every named region of the report plus the named islands
- * of the plane on screen. The index is rebuilt when a map opens or the plane
- * changes; the query itself runs over a few thousand entries, so it needs no
- * debounce.
+ * The name search index: every named region of the report plus the named
+ * islands of the plane on screen, queried by the prompt box's `/` popover.
+ * The index is rebuilt when a map opens or the plane changes; the query
+ * itself runs over a few thousand entries, so it needs no debounce.
  */
 let placeIndex: SearchIndex = emptySearchIndex();
-/** the hits of the query as it stands, in rank order — what Enter and clicks pick from */
-let searchHits: SearchHit[] = [];
-let searchActive = -1;
 /** a search hit on another plane: the plane handler jumps here once it is drawn */
 let pendingJump: Region | null = null;
 
@@ -661,8 +720,7 @@ function appendHighlightName(
 
 /**
  * One result row: the leading icon (terrain swatch for regions, mountain for
- * islands), the name and the kind label — shared by the sidebar list and the
- * prompt box's search popover, so both searches look identical.
+ * islands), the name and the kind label — the prompt box's search popover.
  */
 function hitRow(
   hit: SearchHit,
@@ -730,45 +788,17 @@ function appendSearchTail(
   }
 }
 
-function renderSearch(): void {
-  const query = searchInput.value;
-  searchResults.innerHTML = '';
-  searchResults.hidden = !query.trim();
-  if (!query.trim()) {
-    searchHits = [];
-    searchActive = -1;
-    return;
-  }
-
-  const { hits, total } = searchPlaces(placeIndex, query, 30);
-  searchHits = hits;
-  searchActive = hits.length ? 0 : -1;
-
-  for (const [i, hit] of hits.entries())
-    searchResults.append(hitRow(hit, i === searchActive, query, gotoPlace));
-  appendSearchTail(searchResults, hits.length, total);
-}
-
-function markSearchActive(): void {
-  const rows = searchResults.children;
-  for (let i = 0; i < rows.length; i++)
-    rows[i]?.classList.toggle('active', i === searchActive);
-  rows[searchActive]?.scrollIntoView({ block: 'nearest' });
-}
-
 /**
  * Jump to a hit: a region gets selected (and its plane switched first when the
  * hit is on another one), an island only frames its landmass — an island is no
  * region, so the selection is dropped rather than faked.
  */
 function gotoPlace(place: Place): void {
-  searchResults.hidden = true;
   if (place.kind === 'region') {
     const r = place.region;
     if (r.plane !== view.currentPlane) {
       pendingJump = r;
-      planeSelect.value = String(r.plane);
-      planeSelect.dispatchEvent(new Event('change'));
+      selectPlane(r.plane);
       return; // the plane handler selects and flies once the new plane is drawn
     }
     view.selectRegion(r);
@@ -783,11 +813,11 @@ function gotoPlace(place: Place): void {
 
 /**
  * The prompt box's name search (T3-style): a line that starts with `/` turns
- * the box into a search — the text after the slash runs over the same index
- * as the sidebar search and the result box (`#promptsearch`) opens above the
+ * the box into a search — the text after the slash runs over the name index
+ * and the result box (`#promptsearch`) opens above the
  * pill. ↑/↓ selects, Enter jumps (`gotoPlace`, so other planes switch and
  * islands frame), Esc clears the line; losing the leading `/`, a blur or a
- * `Karte verwerfen` closes the box. `/` collides with nothing: routes start
+ * `Schließen` closes the box. `/` collides with nothing: routes start
  * with `NACH`/`ROUTE`, and a `/` inside an equation (`12/2`) is no trigger —
  * only a leading one is.
  */
@@ -934,7 +964,7 @@ routeInput.addEventListener('blur', () => {
  * start is seeded without a check (a sea route leaves from a coastal region;
  * an inland start finds no way out). Islands aim at the
  * landmass cell closest to the label's bounding-box centre. The path stays
- * until a plane switch or `Karte verwerfen`; a new selection does not
+ * until a plane switch or `Schließen`; a new selection does not
  * re-anchor it.
  */
 /**
@@ -1079,30 +1109,6 @@ function pathToPlace(place: Place, forceSea = false): void {
   commitRoute(selected, resolved.goal, place.name, forceSea);
 }
 
-searchInput.addEventListener('input', renderSearch);
-searchInput.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (!searchHits.length) return;
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    searchActive =
-      (searchActive + step + searchHits.length) % searchHits.length;
-    markSearchActive();
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    const place = searchHits[searchActive]?.place;
-    if (place) {
-      // Shift+Enter navigates instead of jumping: draw the path (§7),
-      // Alt+Shift+Enter forces the sea route
-      if (event.shiftKey) pathToPlace(place, event.altKey);
-      else gotoPlace(place);
-    }
-  } else if (event.key === 'Escape') {
-    searchInput.value = '';
-    renderSearch();
-  }
-});
-
 // Ctrl+F (Cmd+F on macOS) jumps into the calculator box instead of opening
 // the browser's find bar: the map is canvas pixels, not searchable text, so
 // "find" should reach the app's own input. Skipped with no map loaded — the
@@ -1116,7 +1122,7 @@ window.addEventListener('keydown', (event) => {
   routeInput.select();
 });
 
-// Strg+/ (Cmd+/ on Apple) jumps to the sidebar name search, the way Ctrl+F
+// Strg+/ (Cmd+/ on Apple) opens the prompt box's name search, the way Ctrl+F
 // does for the calculator box. Matched by physical key (event.code) so it
 // works on layouts where "/" needs a modifier; skipped with no map loaded —
 // the index would be empty.
@@ -1128,17 +1134,14 @@ window.addEventListener('keydown', (event) => {
     return;
   if (summary === null) return;
   event.preventDefault();
-  searchInput.focus();
-  searchInput.select();
+  routeInput.value = '/';
+  renderPromptSearch();
+  routeInput.focus();
 });
 
 // The badges advertise the shortcut with the platform's modifier: ⌘ on Apple,
 // Strg elsewhere (the handlers accept both). Each field hosts exactly one kbd.
 const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-const searchKbd = document.querySelector<HTMLElement>('.search-field kbd');
-if (searchKbd && isApple) {
-  searchKbd.textContent = '⌘/';
-}
 const promptKbd = document.querySelector<HTMLElement>('#promptbox kbd');
 if (promptKbd && isApple) {
   promptKbd.textContent = '⌘F';
@@ -1198,14 +1201,30 @@ function renderLegend(s: CrSummary): void {
 }
 
 function renderPlanes(s: CrSummary): void {
-  planeSelect.hidden = s.planes.length <= 1;
-  planeSelect.innerHTML = '';
+  planeBox.hidden = s.planes.length <= 1;
+  planePanel.innerHTML = '';
   for (const plane of s.planes) {
-    const option = document.createElement('option');
-    option.value = String(plane);
-    option.textContent =
-      plane === 0 ? 'Ebene 0 (Oberfläche)' : `Ebene ${plane}`;
-    planeSelect.append(option);
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.dataset['plane'] = String(plane);
+    item.className =
+      'flex cursor-pointer items-center rounded px-2 py-1.5 text-left hover:bg-control';
+    item.textContent = `Ebene ${plane}`;
+    item.addEventListener('click', () => {
+      togglePanel(planePanel, false);
+      selectPlane(plane);
+    });
+    planePanel.append(item);
+  }
+}
+
+/** Die aktive Ebene im Menü markieren und im Button zeigen. */
+function markPlane(plane: number): void {
+  planeText.textContent = `Ebene ${plane}`;
+  for (const item of planePanel.children) {
+    const on = (item as HTMLElement).dataset['plane'] === String(plane);
+    item.classList.toggle('bg-control', on);
+    item.classList.toggle('text-accent', on);
   }
 }
 
@@ -1255,7 +1274,7 @@ function show(s: CrSummary, name: string, ms: number): void {
         ? restore.plane
         : (s.planes[0] ?? 0);
     view.setData(s.regions, plane);
-    planeSelect.value = String(plane);
+    markPlane(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
     persistSession(); // the view as it now stands: here, not from the packing that runs beside it
     selected = null;
@@ -1268,8 +1287,6 @@ function show(s: CrSummary, name: string, ms: number): void {
       clearRoutePrompt();
     }
     rebuildSearchIndex();
-    searchInput.value = '';
-    renderSearch();
     loading.hidden = true;
     statusEl.textContent = reportLine(s, Boolean(restore), ms);
   });
@@ -1426,11 +1443,13 @@ fileInput.addEventListener('change', () => {
   if (file) void loadFile(file);
 });
 
-planeSelect.addEventListener('change', () => {
+/** Ebene wechseln: der Kern des früheren select-`change`-Handlers. */
+function selectPlane(plane: number): void {
   const s = summary;
   if (!s) return;
-  afterPaint(`Ebene ${planeSelect.value} …`, () => {
-    view.setData(s.regions, Number(planeSelect.value));
+  markPlane(plane);
+  afterPaint(`Ebene ${plane} …`, () => {
+    view.setData(s.regions, plane);
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
@@ -1446,6 +1465,10 @@ planeSelect.addEventListener('change', () => {
     }
     scheduleSession();
   });
+}
+
+planeButton.addEventListener('click', () => {
+  togglePanel(planePanel, planePanel.classList.contains('hidden'));
 });
 
 fitButton.addEventListener('click', () => {
@@ -1478,8 +1501,8 @@ function forgetMap(): void {
   view.renames = renames;
   view.setData([], 0); // empty plane: the paint is just the cleared canvas
   legend.innerHTML = '';
-  planeSelect.innerHTML = '';
-  planeSelect.hidden = true;
+  planePanel.innerHTML = '';
+  planeBox.hidden = true;
   renderDetail(null);
   loading.hidden = true;
   statusEl.textContent = 'keine Karte geladen';
@@ -1487,8 +1510,6 @@ function forgetMap(): void {
   promptBox.hidden = true;
   clearRoutePrompt();
   placeIndex = emptySearchIndex();
-  searchInput.value = '';
-  renderSearch();
   updateForget();
 }
 
@@ -1613,7 +1634,8 @@ function openPngDialog(): void {
   pngCoords.checked = true;
   pngIslands.checked = islandsToggle.checked;
   pngTiles.checked = tilesToggle.checked;
-  pngDeep.checked = true;
+  pngCoast.checked = coastalToggle.checked;
+  pngDeep.checked = deepToggle.checked;
   pngBg.value = 'dark';
   updatePngPlan();
   pngDlg.showModal();
@@ -1670,6 +1692,7 @@ function runPngExport(): void {
           sprites: view.sprites,
           tiles: pngTiles.checked,
           deepOcean: pngDeep.checked,
+          coastalHighlight: pngCoast.checked,
           islandNames: pngIslands.checked,
           showNames: pngNames.checked,
           showCoords: pngCoords.checked,
@@ -1716,6 +1739,61 @@ $<HTMLButtonElement>('pngcancel').addEventListener('click', () =>
 );
 pngSave.addEventListener('click', runPngExport);
 
+deepToggle.addEventListener('change', () => {
+  view.showDeep = deepToggle.checked;
+  view.draw();
+  persistView();
+});
+
+regionNamesToggle.addEventListener('change', () => {
+  view.showRegionNames = regionNamesToggle.checked;
+  view.draw();
+  persistView();
+});
+
+coordsToggle.addEventListener('change', () => {
+  view.showCoords = coordsToggle.checked;
+  view.draw();
+  persistView();
+});
+
+coastalToggle.addEventListener('change', () => {
+  view.showCoastal = coastalToggle.checked;
+  view.draw();
+  persistView();
+});
+
+/** Die Topbar-Popovers („Ansicht“, Ebenen-Menü): Klick toggelt, Klick
+ *  außerhalb oder Esc schließt. `hidden` und `flex` werden gemeinsam
+ *  gewechselt, damit keine der beiden Display-Klassen gegen die andere
+ *  gewinnt. */
+const viewMenu = $<HTMLDivElement>('viewmenu');
+const viewButton = $<HTMLButtonElement>('viewbtn');
+const viewPanel = $<HTMLDivElement>('viewpanel');
+
+function togglePanel(panel: HTMLElement, open: boolean): void {
+  panel.classList.toggle('hidden', !open);
+  panel.classList.toggle('flex', open);
+}
+
+viewButton.addEventListener('click', () => {
+  togglePanel(viewPanel, viewPanel.classList.contains('hidden'));
+});
+document.addEventListener('click', (event) => {
+  const target = event.target as Node;
+  if (!viewPanel.classList.contains('hidden') && !viewMenu.contains(target)) {
+    togglePanel(viewPanel, false);
+  }
+  if (!planePanel.classList.contains('hidden') && !planeBox.contains(target)) {
+    togglePanel(planePanel, false);
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!viewPanel.classList.contains('hidden')) togglePanel(viewPanel, false);
+  if (!planePanel.classList.contains('hidden')) togglePanel(planePanel, false);
+});
+
 islandsToggle.addEventListener('change', () => {
   view.showIslands = islandsToggle.checked;
   view.draw();
@@ -1738,7 +1816,6 @@ tilesToggle.addEventListener('change', () => {
   view.showSprites = tilesToggle.checked;
   view.draw();
   if (summary) renderLegend(summary); // the legend shows the tile or the colour
-  renderSearch(); // … and so do the region rows of the search results
   persistView();
 });
 
@@ -1751,7 +1828,6 @@ void TerrainSprites.load()
     sprites = loaded;
     view.sprites = loaded;
     if (summary) renderLegend(summary);
-    renderSearch(); // region rows pick up their terrain tile now that it is loaded
     view.draw();
   })
   .catch(() => {

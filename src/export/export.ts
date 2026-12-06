@@ -125,6 +125,8 @@ export interface ImageOptions {
   tiles: boolean;
   /** Tiefsee Abdunkelung abschaltbar; die Ansicht ist ohnehin Bildschirm-Look */
   deepOcean: boolean;
+  /** Küstengewässer-Highlight wie im Live-View */
+  coastalHighlight: boolean;
   islandNames: boolean;
   showNames: boolean;
   showCoords: boolean;
@@ -182,6 +184,7 @@ export async function buildImageExport(
     sprites: options.sprites,
     tiles: options.tiles,
     deepOcean: options.deepOcean,
+    coastalHighlight: options.coastalHighlight,
     showNames: options.showNames,
     showCoords: options.showCoords,
     islandNames: options.islandNames,
@@ -276,6 +279,7 @@ function exportComment(
   }
   if (options.tiles) parts.push('Terrain images');
   if (scope !== 'view' && !options.deepOcean) parts.push('Uniform ocean');
+  if (options.coastalHighlight) parts.push('Coastal highlight');
   if (options.showNames) parts.push('Region names');
   if (options.showCoords) parts.push('Coordinates');
   if (scope !== 'view')

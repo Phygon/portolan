@@ -1,4 +1,9 @@
-import { DEEP_OCEAN, type Region, TERRAIN_COLORS } from '../model.ts';
+import {
+  COASTAL_OCEAN,
+  DEEP_OCEAN,
+  type Region,
+  TERRAIN_COLORS,
+} from '../model.ts';
 import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import { buildRows, createCanvas } from './map-view.ts';
@@ -116,6 +121,8 @@ export interface ExportRequest {
   tiles: boolean;
   /** the Tiefsee toggle: off paints the whole ocean in one colour */
   deepOcean: boolean;
+  /** the Küstengewässer toggle: coastal waters in the teal-ish light tone */
+  coastalHighlight: boolean;
   showNames: boolean;
   showCoords: boolean;
   islandNames: boolean;
@@ -212,6 +219,10 @@ function paintWindow(
       if (px > box.width + hexPx || px + hexPx < 0) continue;
 
       // Tiefsee: Ozean ohne Land-Nachbarn; Küstengewässer bleiben normal.
+      const isCoast =
+        request.coastalHighlight &&
+        region.terrain === 'ocean' &&
+        coastal.has(cellId(region.x, region.y));
       const isDeep =
         request.deepOcean &&
         region.terrain === 'ocean' &&
@@ -219,6 +230,7 @@ function paintWindow(
       if (useTiles && sprites) {
         let sprite = sprites.bitmap(region.terrain, bucket);
         if (isDeep) sprite = sprites.deepOcean(bucket) ?? sprite;
+        if (isCoast) sprite = sprites.coastalOcean(bucket) ?? sprite;
         if (sprite) {
           ctx.drawImage(sprite, px, py, hexPx, hexPx);
           continue;
@@ -227,7 +239,11 @@ function paintWindow(
 
       // Flat: the art hexagon, the same shape the tiles and the coastline
       // use, so the file shows the same hexes in either mode.
-      ctx.fillStyle = isDeep ? DEEP_OCEAN : TERRAIN_COLORS[region.terrain];
+      ctx.fillStyle = isDeep
+        ? DEEP_OCEAN
+        : isCoast
+          ? COASTAL_OCEAN
+          : TERRAIN_COLORS[region.terrain];
       ctx.beginPath();
       const [first, ...rest] = HEX_VERTICES;
       ctx.moveTo(px + first![0] * k, py + first![1] * k);
