@@ -35,6 +35,31 @@ body {
   font: 14px/1.4 system-ui, sans-serif;
 }
 
+/* Scrollbars, app-wide (sidebar, hit lists, the search popover): thin and
+   quiet instead of the default chunky grey — a translucent muted thumb on a
+   transparent track. Kept visible rather than hidden: the lists cap at 30
+   rows, and the thumb is the cue that more results are below. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-muted) 45%, transparent)
+    transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-muted) 70%, transparent);
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* The app owns the whole viewport: header row + map row, and nothing scrolls
    except the sidebar. dvh so a browser toolbar does not create a scrollbar. */
 body {
@@ -338,14 +363,43 @@ main {
    variants drive their fade, group-hover/group-focus-within the prompt box's
    chip-like border. */
 
-#searchresults {
+/* Result rows of both name searches — the sidebar list (#searchresults) and
+   the prompt box's popover (#promptsearch) — share this class. */
+.hits {
   display: grid;
   gap: 2px;
   max-height: 300px;
   overflow: auto;
 }
 
-#searchresults li {
+/* Prompt name search, T3-style: while the prompt line starts with `/`, the
+   result box opens above the pill — the prompt box's own panel look (same
+   backdrop, border and shadow as #promptbox:focus-within). Absolute inside
+   the form, so it follows the pill's width and position. The wrapper is the
+   panel; the list inside it scrolls and the key-hint footer stays pinned
+   below, always visible however long the list gets. */
+#promptsearchwrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  padding: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: rgba(18, 22, 28, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+#promptsearchwrap .hint {
+  margin-top: 2px;
+  padding: 5px 8px 2px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.hits li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -357,7 +411,7 @@ main {
 
 /* the name follows the icon, not the space-between centre: the auto margin
    eats the slack so short names sit close to the icon and only .kind stays right */
-#searchresults li > .name {
+.hits li > .name {
   overflow-wrap: anywhere;
   margin-right: auto;
   text-align: left;
@@ -366,18 +420,18 @@ main {
 /* Icon leading the row: the terrain tile swatch for regions (the terrain
    panel's look, colour + tile set from JS), a mountain glyph for islands.
    Decorative, so the text stays the fallback. */
-#searchresults .ic {
+.hits .ic {
   width: 16px;
   height: 16px;
   flex: none;
 }
 
-#searchresults .ic svg {
+.hits .ic svg {
   width: 100%;
   height: 100%;
 }
 
-#searchresults li.island .ic {
+.hits li.island .ic {
   color: #9ccc65;
 }
 
@@ -405,7 +459,7 @@ main {
   inset: 1px;
 }
 
-#searchresults .kind {
+.hits .kind {
   font-size: 11px;
   color: var(--color-muted);
   white-space: nowrap;
@@ -416,33 +470,45 @@ main {
    itself stays as the colorblind-safe fallback. */
 /* Island rows speak louder: name and kind label in bold, so a named island
    pops out among the regions of one query. */
-#searchresults li.island > .name,
-#searchresults li.island > .kind {
+.hits li.island > .name,
+.hits li.island > .kind {
   font-weight: 700;
 }
 
-#searchresults li.island .kind {
+.hits li.island .kind {
   color: #9ccc65;
 }
 
-#searchresults li.region .kind {
+.hits li.region .kind {
   color: var(--color-accent);
 }
 
-#searchresults li:hover,
-#searchresults li.active {
+.hits li:hover {
   background: var(--color-line);
 }
 
-#searchresults li.none,
-#searchresults li.more {
+/* the keyboard-selected row stands out from the plain hover: an accent tint
+   plus a left bar, so the eye finds it when the list is long */
+.hits li.active {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-line));
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+/* the literal query span inside a result name (appendHighlightName) */
+.hits .name .hl {
+  color: var(--color-accent);
+  font-weight: 650;
+}
+
+.hits li.none,
+.hits li.more {
   color: var(--color-muted);
   font-size: 12px;
   cursor: default;
 }
 
-#searchresults li.none:hover,
-#searchresults li.more:hover {
+.hits li.none:hover,
+.hits li.more:hover {
   background: none;
 }
 

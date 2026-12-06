@@ -122,6 +122,8 @@ const routeLab = $<HTMLOutputElement>('routelab');
 const routeHl = $<HTMLDivElement>('routehl');
 const searchInput = $<HTMLInputElement>('searchinput');
 const searchResults = $<HTMLUListElement>('searchresults');
+const promptSearchWrap = $<HTMLDivElement>('promptsearchwrap');
+const promptSearch = $<HTMLUListElement>('promptsearch');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
@@ -300,6 +302,16 @@ function applyRouteInput(): void {
   window.clearTimeout(routeTimer);
   scheduleSession(); // the typed text is part of the session: it survives a reload with this map
   const text = routeInput.value;
+  if (text.startsWith('/')) {
+    // search mode: the line queries names instead of route or equation, so
+    // the chip and the highlight layer stand down while the popover runs
+    view.setRoute(null);
+    setRouteLab('');
+    renderRouteHighlight('', []);
+    renderPromptSearch();
+    return;
+  }
+  closePromptSearch();
   if (!summary || !text.trim()) {
     view.setRoute(null);
     setRouteLab('');
@@ -382,12 +394,22 @@ routeInput.addEventListener('scroll', () => {
 function clearRoutePrompt(): void {
   window.clearTimeout(routeTimer);
   routeInput.value = '';
+  closePromptSearch();
   setRouteLab('');
   renderRouteHighlight('', []);
   view.setRoute(null);
 }
 
-routeInput.addEventListener('input', scheduleRouteInput);
+routeInput.addEventListener('input', () => {
+  // the search mode answers at once (the index scan is a fraction of a
+  // millisecond); route and equation stay debounced
+  if (routeInput.value.startsWith('/')) {
+    scheduleSession();
+    renderPromptSearch();
+    return;
+  }
+  scheduleRouteInput();
+});
 promptBox.addEventListener('submit', (event) => {
   event.preventDefault();
   applyRouteInput();
@@ -450,6 +472,103 @@ function terrainSwatch(): { root: HTMLElement; fill: HTMLElement } {
   return { root, fill };
 }
 
+/**
+ * The place name with the literal (case-insensitive) query span wrapped in a
+ * `.hl` accent mark — T3-style feedback of *why* a row matched. Umlaut-folded
+ * or fuzzy hits have no literal span and stay plain.
+ */
+function appendHighlightName(
+  el: HTMLElement,
+  name: string,
+  query: string,
+): void {
+  const q = query.trim().toLowerCase();
+  const i = q ? name.toLowerCase().indexOf(q) : -1;
+  if (i < 0 || q.length === 0) {
+    el.textContent = name;
+    return;
+  }
+  el.append(
+    name.slice(0, i),
+    Object.assign(document.createElement('span'), {
+      className: 'hl',
+      textContent: name.slice(i, i + q.length),
+    }),
+    name.slice(i + q.length),
+  );
+}
+
+/**
+ * One result row: the leading icon (terrain swatch for regions, mountain for
+ * islands), the name and the kind label — shared by the sidebar list and the
+ * prompt box's search popover, so both searches look identical.
+ */
+function hitRow(
+  hit: SearchHit,
+  active: boolean,
+  query: string,
+  onPick: (place: Place) => void,
+): HTMLLIElement {
+  const place = hit.place;
+  const li = document.createElement('li');
+  li.classList.add(place.kind); // 'region' or 'island' — drives the type color below
+  if (active) li.classList.add('active');
+  let ic: HTMLElement;
+  if (place.kind === 'region') {
+    const sw = terrainSwatch();
+    applyTerrainSwatch(sw.fill, place.region.terrain); // the terrain panel's icon
+    ic = sw.root;
+  } else {
+    ic = document.createElement('span');
+    ic.className = 'ic';
+    ic.innerHTML = ISLAND_GLYPH; // static markup of our own, never the name
+  }
+  ic.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'name';
+  appendHighlightName(name, place.name, query);
+  const kind = document.createElement('span');
+  kind.className = 'kind';
+  if (place.kind === 'region') {
+    const r = place.region;
+    // the island the region sits on (after the `Insel` flood and renames) —
+    // only from the plane on screen: the island map is per-plane, and a hit
+    // on another plane may share the x,y with an unrelated island here
+    const island =
+      r.plane === view.currentPlane ? view.islandNameAt(r) : undefined;
+    kind.textContent =
+      (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) +
+      (island ? ` · ${island}` : '') +
+      ` · (${r.x},${r.y})`;
+  } else {
+    kind.textContent = `Insel · ${place.cells} Hex`;
+  }
+  // typo-tolerant hits are marked, so a fuzzy match never looks like a real name
+  if (hit.distance !== undefined) kind.textContent = `≈ ${kind.textContent}`;
+  li.append(ic, name, kind);
+  li.addEventListener('click', () => onPick(place));
+  return li;
+}
+
+/** The „keine Treffer“ / „… und N weitere“ tail row of a result list. */
+function appendSearchTail(
+  list: HTMLUListElement,
+  shown: number,
+  total: number,
+): void {
+  if (!shown) {
+    const none = document.createElement('li');
+    none.className = 'none';
+    none.textContent = 'keine Treffer';
+    list.append(none);
+  } else if (total > shown) {
+    const more = document.createElement('li');
+    more.className = 'more';
+    more.textContent = `… und ${total - shown} weitere`;
+    list.append(more);
+  }
+}
+
 function renderSearch(): void {
   const query = searchInput.value;
   searchResults.innerHTML = '';
@@ -464,53 +583,9 @@ function renderSearch(): void {
   searchHits = hits;
   searchActive = hits.length ? 0 : -1;
 
-  for (const [i, hit] of hits.entries()) {
-    const place = hit.place;
-    const li = document.createElement('li');
-    li.classList.add(place.kind); // 'region' or 'island' — drives the type color below
-    if (i === searchActive) li.classList.add('active');
-    let ic: HTMLElement;
-    if (place.kind === 'region') {
-      const sw = terrainSwatch();
-      applyTerrainSwatch(sw.fill, place.region.terrain); // the terrain panel's icon
-      ic = sw.root;
-    } else {
-      ic = document.createElement('span');
-      ic.className = 'ic';
-      ic.innerHTML = ISLAND_GLYPH; // static markup of our own, never the name
-    }
-    ic.setAttribute('aria-hidden', 'true');
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = place.name;
-    const kind = document.createElement('span');
-    kind.className = 'kind';
-    if (place.kind === 'region') {
-      const r = place.region;
-      kind.textContent =
-        (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) +
-        ` · (${r.x},${r.y})`;
-    } else {
-      kind.textContent = `Insel · ${place.cells} Hex`;
-    }
-    // typo-tolerant hits are marked, so a fuzzy match never looks like a real name
-    if (hit.distance !== undefined) kind.textContent = `≈ ${kind.textContent}`;
-    li.append(ic, name, kind);
-    li.addEventListener('click', () => gotoPlace(place));
-    searchResults.append(li);
-  }
-
-  if (!hits.length) {
-    const none = document.createElement('li');
-    none.className = 'none';
-    none.textContent = 'keine Treffer';
-    searchResults.append(none);
-  } else if (total > hits.length) {
-    const more = document.createElement('li');
-    more.className = 'more';
-    more.textContent = `… und ${total - hits.length} weitere`;
-    searchResults.append(more);
-  }
+  for (const [i, hit] of hits.entries())
+    searchResults.append(hitRow(hit, i === searchActive, query, gotoPlace));
+  appendSearchTail(searchResults, hits.length, total);
 }
 
 function markSearchActive(): void {
@@ -545,6 +620,93 @@ function gotoPlace(place: Place): void {
   }
 }
 
+/**
+ * The prompt box's name search (T3-style): a line that starts with `/` turns
+ * the box into a search — the text after the slash runs over the same index
+ * as the sidebar search and the result box (`#promptsearch`) opens above the
+ * pill. ↑/↓ selects, Enter jumps (`gotoPlace`, so other planes switch and
+ * islands frame), Esc clears the line; losing the leading `/`, a blur or a
+ * `Karte verwerfen` closes the box. `/` collides with nothing: routes start
+ * with `NACH`/`ROUTE`, and a `/` inside an equation (`12/2`) is no trigger —
+ * only a leading one is.
+ */
+let promptSearchHits: SearchHit[] = [];
+let promptSearchActive = -1;
+
+function closePromptSearch(): void {
+  promptSearchWrap.hidden = true;
+  promptSearchHits = [];
+  promptSearchActive = -1;
+}
+
+function renderPromptSearch(): void {
+  const query = routeInput.value.slice(1);
+  promptSearch.innerHTML = '';
+  promptSearchWrap.hidden = !query.trim(); // a lone `/` shows no box yet
+  if (promptSearchWrap.hidden) {
+    promptSearchHits = [];
+    promptSearchActive = -1;
+    return;
+  }
+  const { hits, total } = searchPlaces(placeIndex, query, 30);
+  promptSearchHits = hits;
+  promptSearchActive = hits.length ? 0 : -1;
+  for (const [i, hit] of hits.entries())
+    promptSearch.append(
+      hitRow(hit, i === promptSearchActive, query, pickPromptHit),
+    );
+  appendSearchTail(promptSearch, hits.length, total);
+  // the key-hint footer is static markup below the scrolling list (#promptsearchwrap)
+}
+
+function markPromptSearchActive(): void {
+  const rows = promptSearch.children;
+  for (let i = 0; i < rows.length; i++)
+    rows[i]?.classList.toggle('active', i === promptSearchActive);
+  rows[promptSearchActive]?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Pick a hit from the popover: the line is the query, not the answer, so it
+ *  clears and the jump (`gotoPlace`) is what stays behind. */
+function pickPromptHit(place: Place): void {
+  closePromptSearch();
+  routeInput.value = '';
+  setRouteLab('');
+  renderRouteHighlight('', []);
+  scheduleSession();
+  gotoPlace(place);
+}
+
+routeInput.addEventListener('keydown', (event) => {
+  if (!routeInput.value.startsWith('/')) return; // route/equation mode: leave keys alone
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!promptSearchHits.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    promptSearchActive =
+      (promptSearchActive + step + promptSearchHits.length) %
+      promptSearchHits.length;
+    markPromptSearchActive();
+  } else if (event.key === 'Enter') {
+    event.preventDefault(); // pick the hit — the form must not submit
+    const place = promptSearchHits[promptSearchActive]?.place;
+    if (place) pickPromptHit(place);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    routeInput.value = '';
+    renderPromptSearch(); // closes the box (the query is gone)
+    scheduleSession();
+  }
+});
+
+// clicking into the map blurs the input: close the popover shortly after —
+// but late enough that a row click still lands.
+routeInput.addEventListener('blur', () => {
+  window.setTimeout(() => {
+    if (document.activeElement !== routeInput) closePromptSearch();
+  }, 150);
+});
+
 searchInput.addEventListener('input', renderSearch);
 searchInput.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -564,22 +726,23 @@ searchInput.addEventListener('keydown', (event) => {
   }
 });
 
-// Ctrl+F (Cmd+F on macOS) jumps to the name search instead of the browser's
-// find bar: the map is canvas pixels, not searchable text, so "find" should
-// reach the app's own search. Skipped with no map loaded — the index would be
-// empty, so the browser find is left to do its thing.
+// Ctrl+F (Cmd+F on macOS) jumps into the calculator box instead of opening
+// the browser's find bar: the map is canvas pixels, not searchable text, so
+// "find" should reach the app's own input. Skipped with no map loaded — the
+// box is hidden, so the browser find is left to do its thing.
 window.addEventListener('keydown', (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f')
     return;
   if (summary === null) return;
   event.preventDefault();
-  searchInput.focus();
-  searchInput.select();
+  routeInput.focus();
+  routeInput.select();
 });
 
-// Strg+/ (Cmd+/ on Apple) jumps into the calculator box, the way Strg+F does
-// for the search. Matched by physical key (event.code) so it works on layouts
-// where "/" needs a modifier; skipped with no map loaded — the box is hidden.
+// Strg+/ (Cmd+/ on Apple) jumps to the sidebar name search, the way Ctrl+F
+// does for the calculator box. Matched by physical key (event.code) so it
+// works on layouts where "/" needs a modifier; skipped with no map loaded —
+// the index would be empty.
 window.addEventListener('keydown', (event) => {
   if (
     !(event.ctrlKey || event.metaKey) ||
@@ -588,8 +751,8 @@ window.addEventListener('keydown', (event) => {
     return;
   if (summary === null) return;
   event.preventDefault();
-  routeInput.focus();
-  routeInput.select();
+  searchInput.focus();
+  searchInput.select();
 });
 
 // The badges advertise the shortcut with the platform's modifier: ⌘ on Apple,
@@ -597,11 +760,11 @@ window.addEventListener('keydown', (event) => {
 const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const searchKbd = document.querySelector<HTMLElement>('.search-field kbd');
 if (searchKbd && isApple) {
-  searchKbd.textContent = '⌘F';
+  searchKbd.textContent = '⌘/';
 }
 const promptKbd = document.querySelector<HTMLElement>('#promptbox kbd');
 if (promptKbd && isApple) {
-  promptKbd.textContent = '⌘/';
+  promptKbd.textContent = '⌘F';
 }
 
 function stage(text: string): void {

@@ -189,16 +189,20 @@
               type="text"
               autocomplete="off"
               spellcheck="false"
-              placeholder="ROUTE oder 12*(3+4)"
-              title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE) oder Rechenaufgabe"
-              aria-label="Rechner: Route oder Rechenaufgabe"
+              placeholder="ROUTE, /Name oder 12*(3+4)"
+              title="Route ab dem gewählten Hex (NACH/ROUTE + NW NO O SO SW W, PAUSE), /Name für die Region-/Insel-Suche — oder Rechenaufgabe"
+              aria-label="Rechner: Route, Rechenaufgabe oder /Namessuche"
             />
           </div>
           <output id="routelab" for="routeinput" aria-live="polite"></output>
+          <div id="promptsearchwrap" hidden>
+            <ul id="promptsearch" class="hits"></ul>
+            <div class="hint">↑↓ wählen · ⏎ springen · Esc schließen</div>
+          </div>
           <kbd
             class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-transparent px-[7px] py-[1px] text-[11px] text-muted [font-family:inherit] [text-shadow:0_1px_8px_rgba(0,0,0,0.9)] transition-[opacity,background-color,border-color] duration-150 group-hover:border-line group-hover:bg-panel group-hover:[text-shadow:none] group-focus-within:border-line group-focus-within:bg-panel group-focus-within:[text-shadow:none] group-has-[#routeinput:not(:placeholder-shown)]:opacity-0"
             aria-hidden="true"
-            >Strg+/</kbd
+            >Strg+F</kbd
           >
         </form>
       </div>
@@ -218,10 +222,10 @@
             <kbd
               class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-line bg-panel px-[5px] py-[1px] text-[11px] text-muted [font-family:inherit] transition-opacity duration-150 peer-[&:not(:placeholder-shown)]:opacity-0"
               aria-hidden="true"
-              >Strg+F</kbd
+              >Strg+/</kbd
             >
           </div>
-          <ul id="searchresults" hidden></ul>
+          <ul id="searchresults" class="hits" hidden></ul>
         </div>
         <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Insel</h2>
         <div id="islandedit" class="grid gap-1.5">

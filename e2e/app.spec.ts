@@ -79,6 +79,42 @@ test('PNG-Export-Dialog wählt Zoom und Optionen und speichert', async ({
   });
 });
 
+test('Prompt-Suche: ein führender / öffnet die Trefferbox über dem Eingabefeld', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  await page.locator('#routeinput').click();
+  await page.locator('#routeinput').fill('/test');
+  // die Trefferbox steht über der Pill und listet Region und Insel
+  await expect(page.locator('#promptsearch')).toBeVisible();
+  // Regionenzeilen nennen die Insel, auf der sie liegen; der gesuchte Teil
+  // des Namens ist hervorgehoben, die Zeile trägt den Tastatur-Hint
+  await expect(page.locator('#promptsearch li').first()).toContainText(
+    'Region · Insel Test · (0,0)',
+  );
+  await expect(page.locator('#promptsearch .hl').first()).toHaveText('Test');
+  // die Hint-Zeile sitzt fest unter der Scroll-Liste, nicht am Listenende
+  await expect(page.locator('#promptsearchwrap .hint')).toContainText('Esc');
+  // Enter springt hin: Zeile leer, Box zu, Status nennt den Treffer
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#promptsearch')).toBeHidden();
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#status')).toContainText('Testheim');
+
+  // ein / in einer Rechnung ist kein Trigger: „12/2“ rechnet, keine Box
+  await page.locator('#routeinput').fill('12/2');
+  await expect(page.locator('#promptsearch')).toBeHidden();
+  await expect(page.locator('#routelab')).toHaveText('6', { timeout: 5_000 });
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('verwirft die Karte wieder', async ({ page }) => {
   await page.goto('/');
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
