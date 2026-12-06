@@ -20,7 +20,7 @@ describe('parseCr', () => {
   });
 
   it('keeps every region with coordinates and plane', () => {
-    expect(summary.regions).toHaveLength(7);
+    expect(summary.regions).toHaveLength(8);
     expect(summary.planes).toEqual([0, 1, 7]);
 
     const deep = summary.regions.find((r) => r.name === 'Tiefenweg');

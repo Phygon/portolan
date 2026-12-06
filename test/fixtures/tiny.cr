@@ -13,6 +13,10 @@ REGION 0 0
 "Insel Test";Insel
 6000;Bauern
 
+REGION -1 0
+"Festland";Name
+"Ebene";Terrain
+
 REGION 1 0
 "Ozean";Terrain
 

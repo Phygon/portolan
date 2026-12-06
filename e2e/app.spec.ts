@@ -115,6 +115,45 @@ test('Prompt-Suche: ein führender / öffnet die Trefferbox über dem Eingabefel
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('Auto-Navigation: Shift+Enter zeichnet Landweg, ohne Landverbindung Seeweg', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  // auf die Prompt-Box warten, die im selben nach-Paint-Schritt wie der
+  // finale Such-Index eingeblendet wird: #forget ist früher aktiv und die
+  // Statuszeile nennt schon vorher „Regionen“ (zeichnung…-Zeile) — beides
+  // wäre zu früh, dann läge Enter auf einem leeren Index
+  await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
+
+  // Enter springt zu Testheim und wählt es — der Startpunkt des Pfads
+  await page.locator('#searchinput').fill('Testheim');
+  await page.locator('#searchinput').press('Enter');
+  await expect(page.locator('#status')).toContainText('Testheim');
+
+  // Shift+Enter navigiert statt zu springen: Landweg zum benachbarten Festland
+  await page.locator('#searchinput').fill('Festland');
+  await page.locator('#searchinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText(
+    'Landweg: 1 Hex · Testheim → Festland',
+  );
+
+  // ohne Landverbindung fällt die Auto-Navigation automatisch auf den
+  // Seeweg zurück (Untergrund liegt hinter leerem Ozean)
+  await page.locator('#searchinput').fill('Untergrund');
+  await page.locator('#searchinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText(
+    'Seeweg: 2 Hex · Testheim → Untergrund',
+  );
+  // die Suche bleibt offen, die Query steht
+  await expect(page.locator('#searchinput')).toHaveValue('Untergrund');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('verwirft die Karte wieder', async ({ page }) => {
   await page.goto('/');
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));

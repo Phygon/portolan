@@ -23,9 +23,17 @@ import {
   type Terrain,
 } from './model.ts';
 import { EXPORT_MAX_PIXELS, LABEL_MIN_PX } from './render/export-image.ts';
+import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
+import {
+  findPathDetailed,
+  type HexPos,
+  hexDistance,
+  type RouteMode,
+  routeCost,
+} from './route/astar.ts';
 import { evaluateExpression } from './route/expr.ts';
 import { parseRoute, unknownTokens } from './route/route.ts';
 import {
@@ -264,8 +272,107 @@ function commitIslandName(): void {
     : `Umbenennung zurückgenommen: ${before || 'unbenannt'} (${where})`;
 }
 
+/**
+ * Hover preview (Shift held): while a region is selected, every hovered
+ * region shows its route from the selection as a dashed sketch — recomputed
+ * only when the hovered cell changes. Alt held forces the sea route (like
+ * Alt+Shift+Enter in the searches), Shift+click commits the sketch. The
+ * preview runs on a reduced expansion budget: it is interactive, the
+ * committed route keeps the full one.
+ */
+const PREVIEW_MAX_EXPAND = 100_000;
+let shiftHeld = false;
+let altHeld = false;
+let lastHover: {
+  region: Region | null;
+  cell: { x: number; y: number };
+} | null = null;
+let previewCell: { x: number; y: number } | null = null;
+/**
+ * The status line is base + preview suffix, recomposed on every update —
+ * appending to `textContent` would stack a suffix per Alt press/release.
+ */
+let hoverStatus = '';
+let previewSuffix = '';
+/** the status line turns route-red while the preview says "kein Weg" */
+let previewWarn = false;
+
+function applyHoverStatus(): void {
+  if (!hoverStatus) return; // before the first hover the line belongs to others
+  statusEl.textContent = hoverStatus + previewSuffix;
+  statusEl.classList.toggle('warn', previewWarn);
+}
+
+function clearPreview(): void {
+  if (!previewCell) return;
+  previewCell = null;
+  view.setPreview(null);
+  view.setBlockedCursor(false);
+  previewWarn = false;
+  applyHoverStatus();
+}
+
+function updateHoverPreview(force = false): void {
+  const hover = lastHover;
+  // while the `/` popover is open the search owns the preview; and a
+  // selection on another plane never anchors a route: after a plane switch
+  // it would read as coordinates on *this* plane's grid
+  if (
+    !promptSearchWrap.hidden ||
+    !shiftHeld ||
+    !selected ||
+    selected.plane !== view.currentPlane ||
+    !hover?.region
+  ) {
+    clearPreview();
+    previewSuffix = '';
+    applyHoverStatus();
+    return;
+  }
+  const r = hover.region;
+  const { x, y } = hover.cell;
+  if (!force && previewCell && previewCell.x === x && previewCell.y === y)
+    return; // same cell — nothing new to draw or say
+  previewCell = { x, y };
+  if (r.x === selected.x && r.y === selected.y && r.plane === selected.plane) {
+    view.setPreview(null); // the route to yourself is a dot
+    view.setBlockedCursor(false);
+    previewSuffix = '';
+    previewWarn = false;
+    applyHoverStatus();
+    return;
+  }
+  const res = computeRoute(
+    { x: selected.x, y: selected.y },
+    { x: r.x, y: r.y },
+    altHeld,
+    PREVIEW_MAX_EXPAND,
+  );
+  if (res.ok) {
+    view.setPreview(res.path, res.mode);
+    view.setBlockedCursor(false);
+    const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
+    previewSuffix = ` · ${kind} ${res.path.length - 1} Hex`;
+    previewWarn = false;
+  } else {
+    // no way through: the best partial walk shows how far either mode got,
+    // ending in a red ✕ — and the cursor says "no" before anyone clicks
+    previewWarn = true;
+    view.setBlockedCursor(true);
+    if (res.partial) {
+      view.setPreview(res.partial.cells, res.partial.mode, res.partial.end);
+      previewSuffix = ` · kein Weg — Teilpfad ${res.partial.cells.length - 1} Hex`;
+    } else {
+      view.setPreview(null);
+      previewSuffix = ' · kein Weg';
+    }
+  }
+  applyHoverStatus();
+}
+
 view.onHover = (region, cell) => {
   if (!loading.hidden) return; // the loading line owns the status bar meanwhile
+  lastHover = { region, cell };
   if (region) {
     const island = view.islandAt(region);
     const where = island?.name
@@ -273,18 +380,66 @@ view.onHover = (region, cell) => {
       : island
         ? ` · unbenannte Insel (${island.cells.length} Hex)`
         : '';
-    statusEl.textContent = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
+    hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
   } else if (summary)
-    statusEl.textContent = `${summary.regions.length} Regionen · Zeiger (${cell.x},${cell.y})`;
-  else statusEl.textContent = 'keine Karte geladen';
+    hoverStatus = `${summary.regions.length} Regionen · Zeiger (${cell.x},${cell.y})`;
+  else hoverStatus = 'keine Karte geladen';
+  if (shiftHeld) updateHoverPreview();
+  // without Shift the suffix is stale anyway — recompose cleanly
+  else applyHoverStatus();
 };
 view.onSelect = (region) => {
+  const from = selected;
   selected = region;
   renderDetail(region);
   // a drawn route follows the selection: re-anchor it to the new region
   // instead of dropping it, so the arrows move with what you select
   applyRouteInput();
+  // Shift+click commits the hover preview: the path runs from the previous
+  // selection to the clicked region (which becomes the selection)
+  if (
+    shiftHeld &&
+    region &&
+    from &&
+    from.plane === view.currentPlane &&
+    !(region.x === from.x && region.y === from.y && region.plane === from.plane)
+  )
+    commitRoute(
+      from,
+      { x: region.x, y: region.y },
+      region.name ?? '(unbenannt)',
+      altHeld,
+    );
 };
+
+// Shift/Alt are tracked globally: the preview reacts to the key, not to the
+// map. Leaving the window (Alt+Tab, app switch) drops both — a keyup we never
+// see must not leave the preview stuck on.
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Shift' && !shiftHeld) {
+    shiftHeld = true;
+    updateHoverPreview(true);
+  } else if (event.key === 'Alt' && !altHeld) {
+    altHeld = true;
+    if (shiftHeld) updateHoverPreview(true);
+    if (!promptSearchWrap.hidden) updateSearchPreview();
+  }
+});
+window.addEventListener('keyup', (event) => {
+  if (event.key === 'Shift') {
+    shiftHeld = false;
+    updateHoverPreview(); // clears the sketch and the status suffix
+  } else if (event.key === 'Alt') {
+    altHeld = false;
+    if (shiftHeld) updateHoverPreview(true);
+    if (!promptSearchWrap.hidden) updateSearchPreview();
+  }
+});
+window.addEventListener('blur', () => {
+  shiftHeld = false;
+  altHeld = false;
+  updateHoverPreview();
+});
 
 /**
  * The Taschenrechner box: routes start at the selected region, equations need
@@ -323,9 +478,11 @@ function applyRouteInput(): void {
   // every typo in the line gets a pill, not just the one that ended the route
   renderRouteHighlight(text, route ? unknownTokens(text) : []);
   if (route) {
-    if (!selected) {
+    // routes need a start region — on this plane, not a stale one from a
+    // plane switch (its coordinates would land elsewhere on this grid)
+    if (!selected || selected.plane !== view.currentPlane) {
       view.setRoute(null);
-      setRouteLab('Hex wählen'); // routes need a start region
+      setRouteLab('Hex wählen');
       return;
     }
     view.setRoute(route);
@@ -405,6 +562,10 @@ routeInput.addEventListener('input', () => {
   // millisecond); route and equation stay debounced
   if (routeInput.value.startsWith('/')) {
     scheduleSession();
+    // a former equation's error must not linger over the search ("dagus"
+    // shows its parse error, "/dagus" opens the popover — the label steps aside)
+    setRouteLab('');
+    renderRouteHighlight('', []);
     renderPromptSearch();
     return;
   }
@@ -637,6 +798,7 @@ function closePromptSearch(): void {
   promptSearchWrap.hidden = true;
   promptSearchHits = [];
   promptSearchActive = -1;
+  clearSearchPreview();
 }
 
 function renderPromptSearch(): void {
@@ -646,6 +808,7 @@ function renderPromptSearch(): void {
   if (promptSearchWrap.hidden) {
     promptSearchHits = [];
     promptSearchActive = -1;
+    clearSearchPreview();
     return;
   }
   const { hits, total } = searchPlaces(placeIndex, query, 30);
@@ -657,6 +820,7 @@ function renderPromptSearch(): void {
     );
   appendSearchTail(promptSearch, hits.length, total);
   // the key-hint footer is static markup below the scrolling list (#promptsearchwrap)
+  updateSearchPreview();
 }
 
 function markPromptSearchActive(): void {
@@ -664,6 +828,51 @@ function markPromptSearchActive(): void {
   for (let i = 0; i < rows.length; i++)
     rows[i]?.classList.toggle('active', i === promptSearchActive);
   rows[promptSearchActive]?.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Live preview inside the `/` popover: while the box is open and a region on
+ * this plane is selected, the active hit draws its route like the hover
+ * preview does — ↑/↓ redraws it, Alt redraws it in sea mode, and
+ * (Alt+)Shift+Enter pins it (`pathToPlace`). While the popover is open the
+ * search owns the preview; the map hover stands down.
+ */
+let searchPreviewOn = false;
+
+function clearSearchPreview(): void {
+  if (!searchPreviewOn) return;
+  searchPreviewOn = false;
+  view.setPreview(null);
+}
+
+function updateSearchPreview(): void {
+  const place = promptSearchWrap.hidden
+    ? undefined
+    : promptSearchHits[promptSearchActive]?.place;
+  const resolved =
+    place && selected && selected.plane === view.currentPlane
+      ? resolvePlaceGoal(place)
+      : null;
+  const res =
+    resolved?.ok && selected
+      ? computeRoute(
+          { x: selected.x, y: selected.y },
+          resolved.goal,
+          altHeld,
+          PREVIEW_MAX_EXPAND,
+        )
+      : null;
+  if (res?.ok) {
+    view.setPreview(res.path, res.mode);
+    searchPreviewOn = true;
+  } else if (res?.partial) {
+    // no way through — show how far the closest mode got (red ✕ at the end)
+    view.setPreview(res.partial.cells, res.partial.mode, res.partial.end);
+    searchPreviewOn = true;
+  } else {
+    view.setPreview(null);
+    searchPreviewOn = false;
+  }
 }
 
 /** Pick a hit from the popover: the line is the query, not the answer, so it
@@ -687,10 +896,15 @@ routeInput.addEventListener('keydown', (event) => {
       (promptSearchActive + step + promptSearchHits.length) %
       promptSearchHits.length;
     markPromptSearchActive();
+    updateSearchPreview();
   } else if (event.key === 'Enter') {
     event.preventDefault(); // pick the hit — the form must not submit
     const place = promptSearchHits[promptSearchActive]?.place;
-    if (place) pickPromptHit(place);
+    if (place) {
+      if (event.shiftKey) pathToPlace(place, event.altKey);
+      // the query stays until a plain Enter or Esc — a path keeps the box open
+      else pickPromptHit(place);
+    }
   } else if (event.key === 'Escape') {
     event.preventDefault();
     routeInput.value = '';
@@ -707,6 +921,164 @@ routeInput.addEventListener('blur', () => {
   }, 150);
 });
 
+/**
+ * Auto navigation: a Shift+Enter on a search hit draws the shortest path
+ * from the selected region to the hit — the open half of §7 csmapfx never
+ * had (its `scout.cpp` evolves sea-scout walks, it does not route A→B).
+ * **The mode follows the start cell** (`routeCost` per mode, see
+ * `computeRoute`): a start on open water tries sea first, a start on land
+ * tries land first, the other mode is the fallback — island hits route over
+ * water automatically, and a land route to open water falls back to the sea
+ * instead of cutting across a continent. Alt+Shift+Enter forces the sea
+ * route. Only a sea route's goal cell is exempt (it ends by landing); the
+ * start is seeded without a check (a sea route leaves from a coastal region;
+ * an inland start finds no way out). Islands aim at the
+ * landmass cell closest to the label's bounding-box centre. The path stays
+ * until a plane switch or `Karte verwerfen`; a new selection does not
+ * re-anchor it.
+ */
+/**
+ * The route search itself. The mode follows the start cell: a start on open
+ * water (ocean or an empty cell — a ship's position) tries **sea first**, a
+ * start on land tries **land first**; the other mode is always the fallback,
+ * so island targets still route over water and coastal starts still reach
+ * inland goals. The goal-cell exemption (a sea route ends by landing) applies
+ * to sea routes only — a land route must reach its goal over land like every
+ * other cell, which is what makes a land route to open water fall back to
+ * the sea instead of stepping onto a raft. `maxExpand` caps the search for
+ * the interactive hover preview.
+ */
+type RouteOutcome =
+  | { ok: true; path: HexPos[]; mode: RouteMode }
+  | {
+      ok: false;
+      /** the best partial walk either mode managed — no way through */
+      partial: { cells: HexPos[]; end: HexPos; mode: RouteMode } | null;
+    };
+
+function computeRoute(
+  from: HexPos,
+  goal: HexPos,
+  forceSea: boolean,
+  maxExpand?: number,
+): RouteOutcome {
+  const start = view.terrainAt(from.x, from.y);
+  const seaStart = start === 'ocean' || start === undefined;
+  const modes: RouteMode[] = forceSea
+    ? ['sea']
+    : seaStart
+      ? ['sea', 'land']
+      : ['land', 'sea'];
+  let best: {
+    cells: HexPos[];
+    end: HexPos;
+    mode: RouteMode;
+    d: number;
+  } | null = null;
+  for (const mode of modes) {
+    const enter = (x: number, y: number): number =>
+      mode === 'sea' && x === goal.x && y === goal.y
+        ? 1
+        : routeCost(mode, view.terrainAt(x, y));
+    const outcome = findPathDetailed(
+      from,
+      goal,
+      maxExpand === undefined ? { enter } : { enter, maxExpand },
+    );
+    if (outcome && 'cells' in outcome)
+      return { ok: true, path: outcome.cells, mode };
+    if (outcome) {
+      // the partial path that ended closest to the goal wins the display
+      const d = hexDistance(
+        outcome.failure.end.x,
+        outcome.failure.end.y,
+        goal.x,
+        goal.y,
+      );
+      if (!best || d < best.d) best = { ...outcome.failure, mode, d };
+    }
+  }
+  return { ok: false, partial: best };
+}
+
+/**
+ * Draws (or fails) the committed path from `from` to `goal` and names it in
+ * the status line — the Shift+Enter and the Shift+click share it.
+ */
+function commitRoute(
+  from: Region,
+  goal: HexPos,
+  targetName: string,
+  forceSea: boolean,
+): void {
+  clearPreview(); // the sketch became the decision
+  clearSearchPreview(); // … including the one from the `/` popover
+  const res = computeRoute({ x: from.x, y: from.y }, goal, forceSea);
+  if (!res.ok) {
+    view.setPath(null);
+    statusEl.textContent = forceSea
+      ? `Kein Seeweg nach ${targetName}`
+      : `Kein Land- oder Seeweg nach ${targetName}`;
+    statusEl.classList.add('warn');
+    return;
+  }
+  view.setPath(res.path, res.mode);
+  const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
+  statusEl.textContent = `${kind}: ${res.path.length - 1} Hex · ${from.name ?? '(unbenannt)'} → ${targetName}`;
+  statusEl.classList.remove('warn');
+}
+
+/**
+ * Where a search hit leads a path: the region's own cell (only on the plane
+ * on screen), or — for an island — the landmass cell nearest the label's
+ * bounding-box centre. The failure reason is status-line-ready text.
+ */
+function resolvePlaceGoal(
+  place: Place,
+): { ok: true; goal: HexPos } | { ok: false; reason: string } {
+  if (place.kind === 'region') {
+    const r = place.region;
+    if (r.plane !== view.currentPlane)
+      return {
+        ok: false,
+        reason: `${r.name} liegt auf Ebene ${r.plane} — Pfade gibt es nur innerhalb einer Ebene`,
+      };
+    return { ok: true, goal: { x: r.x, y: r.y } };
+  }
+  const cx = (place.minX + place.maxX) / 2;
+  const cy = (place.minY + place.maxY) / 2;
+  let best: HexPos | null = null;
+  let bestD = Infinity;
+  for (const lm of view.islandMap.landmasses)
+    for (const c of lm.cells) {
+      const p = cellCenter(c.x, c.y);
+      const d = (p.px - cx) ** 2 + (p.py - cy) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = { x: c.x, y: c.y };
+      }
+    }
+  if (!best)
+    return { ok: false, reason: `${place.name}: keine Landzelle gefunden` };
+  return { ok: true, goal: best };
+}
+
+function pathToPlace(place: Place, forceSea = false): void {
+  // like the hover preview: a selection from another plane does not anchor
+  if (!selected || selected.plane !== view.currentPlane) {
+    statusEl.textContent =
+      'Hex wählen — die Auto-Navigation startet an der Auswahl';
+    return;
+  }
+  const resolved = resolvePlaceGoal(place);
+  if (!resolved.ok) {
+    statusEl.textContent = resolved.reason;
+    statusEl.classList.add('warn');
+    return;
+  }
+  commitRoute(selected, resolved.goal, place.name, forceSea);
+}
+
 searchInput.addEventListener('input', renderSearch);
 searchInput.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -719,7 +1091,12 @@ searchInput.addEventListener('keydown', (event) => {
   } else if (event.key === 'Enter') {
     event.preventDefault();
     const place = searchHits[searchActive]?.place;
-    if (place) gotoPlace(place);
+    if (place) {
+      // Shift+Enter navigates instead of jumping: draw the path (§7),
+      // Alt+Shift+Enter forces the sea route
+      if (event.shiftKey) pathToPlace(place, event.altKey);
+      else gotoPlace(place);
+    }
   } else if (event.key === 'Escape') {
     searchInput.value = '';
     renderSearch();
@@ -1057,6 +1434,8 @@ planeSelect.addEventListener('change', () => {
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
+    view.setPath(null); // a path is computed on one plane's grid — it does not follow the switch
+    clearPreview();
     rebuildSearchIndex(); // the island half of the index belongs to the old plane
     const jump = pendingJump;
     pendingJump = null;
@@ -1085,6 +1464,8 @@ for (const box of [legendBox, exportBox, regionBox]) {
 function forgetMap(): void {
   void clearReport(store);
   clearIslandNames(store);
+  view.setPath(null);
+  clearPreview();
   summary = null;
   currentName = null;
   report = null;

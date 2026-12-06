@@ -4,6 +4,7 @@ import {
   TERRAIN_COLORS,
   type Terrain,
 } from '../model.ts';
+import type { HexPos, RouteMode } from '../route/astar.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
 import {
   type Bounds,
@@ -32,6 +33,8 @@ import {
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
 const ROUTE_ARROW = '#ff6257';
+/** Sea routes read as water: the path line turns blue where land stays red. */
+const PATH_SEA = '#4fb8ff';
 const ROUTE_PAUSED = '#98a2ad';
 // Tiny margin (screen px) that keeps each arrow off the hex centres so
 // consecutive arrows do not touch. Capped per step so arrows survive zoom-out.
@@ -605,6 +608,8 @@ export class MapView {
 
     this.drawIslandNames(dpr);
     this.drawRoute(); // on top of everything: the arrows are the active thing
+    this.drawPath();
+    this.drawPreview();
   }
 
   /**
@@ -655,30 +660,7 @@ export class MapView {
       ctx.fill();
     }
 
-    // Map-pin teardrop at the destination: tip on the hex centre, drawn in a
-    // 24x24 icon space scaled by 1/s so it stays constant on screen at any zoom.
-    const end = cellCenter(route.end.x, route.end.y);
-    ctx.save();
-    ctx.translate(end.px, end.py);
-    ctx.scale(1 / s, 1 / s);
-    ctx.translate(-12, -22); // put the pin's tip (12,22 in icon space) on the centre
-    ctx.beginPath();
-    ctx.moveTo(12, 2);
-    ctx.bezierCurveTo(8.13, 2, 5, 5.13, 5, 9);
-    ctx.bezierCurveTo(5, 14.25, 12, 22, 12, 22);
-    ctx.bezierCurveTo(12, 22, 19, 14.25, 19, 9);
-    ctx.bezierCurveTo(19, 5.13, 15.87, 2, 12, 2);
-    ctx.closePath();
-    ctx.fillStyle = ROUTE_ARROW;
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#12161c';
-    ctx.stroke();
-    ctx.beginPath(); // the pin's hole
-    ctx.arc(12, 9, 2.7, 0, Math.PI * 2);
-    ctx.fillStyle = '#12161c';
-    ctx.fill();
-    ctx.restore();
+    this.drawPin(route.end);
 
     // portolan: a numbered badge where each PAUSE ended a turn — white disc so
     // it reads on land and sea and stays distinct from the red end pin. The
@@ -702,6 +684,142 @@ export class MapView {
       ctx.fillText(String(++n), c.px, c.py);
     }
     ctx.restore();
+  }
+
+  /**
+   * Map-pin teardrop at a destination: tip on the hex centre, drawn in a
+   * 24x24 icon space scaled by 1/s so it stays constant on screen at any zoom.
+   */
+  private drawPin(end: HexPos, color = ROUTE_ARROW): void {
+    const { ctx } = this;
+    const s = this.scale;
+    const p = cellCenter(end.x, end.y);
+    ctx.save();
+    ctx.translate(p.px, p.py);
+    ctx.scale(1 / s, 1 / s);
+    ctx.translate(-12, -22); // put the pin's tip (12,22 in icon space) on the centre
+    ctx.beginPath();
+    ctx.moveTo(12, 2);
+    ctx.bezierCurveTo(8.13, 2, 5, 5.13, 5, 9);
+    ctx.bezierCurveTo(5, 14.25, 12, 22, 12, 22);
+    ctx.bezierCurveTo(12, 22, 19, 14.25, 19, 9);
+    ctx.bezierCurveTo(19, 5.13, 15.87, 2, 12, 2);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#12161c';
+    ctx.stroke();
+    ctx.beginPath(); // the pin's hole
+    ctx.arc(12, 9, 2.7, 0, Math.PI * 2);
+    ctx.fillStyle = '#12161c';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * The auto-navigation path (a search hit's Shift+Enter, or the hover
+   * preview): one connected line through the hex centres — collinear middles
+   * dropped, so only the turn points are stroked — a small arrow at every
+   * direction change pointing the way out, and the destination pin. Same
+   * drawing kit as the route: world px over the scale, so line and arrows
+   * stay constant on screen at any zoom. The preview draws the same line
+   * thinner, dashed and without the pin: a sketch, not yet a decision.
+   */
+  private strokePath(
+    path: HexPos[],
+    mode: RouteMode,
+    preview: boolean,
+    blocked: HexPos | null = null,
+  ): void {
+    if (path.length === 0) return;
+    const { ctx } = this;
+    const s = this.scale;
+    const color = mode === 'sea' ? PATH_SEA : ROUTE_ARROW;
+
+    if (path.length >= 2) {
+      const pts = path.map((c) => cellCenter(c.x, c.y));
+      // indices worth stroking: the ends plus every direction change
+      const turns: number[] = [0];
+      for (let i = 1; i < pts.length - 1; i++) {
+        const a = pts[i - 1]!;
+        const b = pts[i]!;
+        const c = pts[i + 1]!;
+        const cross =
+          (b.px - a.px) * (c.py - a.py) - (b.py - a.py) * (c.px - a.px);
+        if (cross !== 0) turns.push(i);
+      }
+      turns.push(pts.length - 1);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (preview) {
+        ctx.setLineDash([9 / s, 7 / s]);
+        ctx.lineWidth = 3 / s;
+        ctx.globalAlpha = 0.85;
+      } else {
+        ctx.lineWidth = 5 / s;
+      }
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(pts[0]!.px, pts[0]!.py);
+      for (const i of turns.slice(1)) ctx.lineTo(pts[i]!.px, pts[i]!.py);
+      ctx.stroke();
+
+      // arrowhead at each turn, pointing along the way out
+      ctx.fillStyle = color;
+      for (const i of turns.slice(1, -1)) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        const len = Math.hypot(b.px - a.px, b.py - a.py);
+        if (len === 0) continue;
+        const ux = (b.px - a.px) / len;
+        const uy = (b.py - a.py) / len;
+        const head = Math.min((preview ? 9 : 11) / s, len * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(b.px, b.py);
+        ctx.lineTo(
+          b.px - ux * head - uy * head * 0.55,
+          b.py - uy * head + ux * head * 0.55,
+        );
+        ctx.lineTo(
+          b.px - ux * head + uy * head * 0.55,
+          b.py - uy * head - ux * head * 0.55,
+        );
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (!preview) this.drawPin(path[path.length - 1]!, color);
+    // a blocked preview ends in a red ✕: this is as far as the mode got
+    if (preview && blocked) {
+      const p = cellCenter(blocked.x, blocked.y);
+      const r = 6 / s;
+      ctx.save();
+      ctx.strokeStyle = ROUTE_ARROW;
+      ctx.lineWidth = 3.5 / s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.px - r, p.py - r);
+      ctx.lineTo(p.px + r, p.py + r);
+      ctx.moveTo(p.px + r, p.py - r);
+      ctx.lineTo(p.px - r, p.py + r);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawPath(): void {
+    const path = this.path;
+    if (path && path.length > 0) this.strokePath(path, this.pathMode, false);
+  }
+
+  private drawPreview(): void {
+    const p = this.preview;
+    if (p && p.cells.length > 0)
+      this.strokePath(p.cells, p.mode, true, p.blocked);
   }
 
   /**
@@ -1288,6 +1406,55 @@ export class MapView {
   setRoute(route: Route | null): void {
     this.route = route;
     this.draw();
+  }
+
+  /** the auto-navigation path drawn over the map; null hides it */
+  private path: HexPos[] | null = null;
+
+  /** which kind of route the current path is — its colour follows */
+  private pathMode: RouteMode = 'land';
+
+  /** set or clear the auto-navigation path (from a search hit); repaints */
+  setPath(cells: HexPos[] | null, mode: RouteMode = 'land'): void {
+    this.path = cells;
+    this.pathMode = mode;
+    this.draw();
+  }
+
+  /**
+   * The hover preview (Shift held, pointer over a region): the same line as
+   * the committed path but dashed and pin-less, drawn on top of it. Null
+   * clears — the committed path is untouched by all of this.
+   */
+  private preview: {
+    cells: HexPos[];
+    mode: RouteMode;
+    blocked: HexPos | null;
+  } | null = null;
+
+  /** `blocked` marks where a partial (no-route) preview ends — a red ✕. */
+  setPreview(
+    cells: HexPos[] | null,
+    mode: RouteMode = 'land',
+    blocked: HexPos | null = null,
+  ): void {
+    this.preview = cells ? { cells, mode, blocked } : null;
+    this.draw();
+  }
+
+  /**
+   * Pointer feedback while the hovered target has no route: the cursor
+   * becomes a red ✕ (with the platform's not-allowed as the fallback).
+   */
+  setBlockedCursor(on: boolean): void {
+    this.canvas.style.cursor = on
+      ? "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M5 5 L15 15 M15 5 L5 15' stroke='%23ff6257' stroke-width='3.5' stroke-linecap='round'/></svg>\") 10 10, not-allowed"
+      : '';
+  }
+
+  /** terrain at a cell, or undefined when no region sits there */
+  terrainAt(x: number, y: number): Terrain | undefined {
+    return this.byCell.get(this.keyOf(x, y))?.terrain;
   }
 
   /** Hex outlines grouped by terrain, in world coordinates, so pan and zoom are

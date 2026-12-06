@@ -301,6 +301,11 @@ main {
   color: var(--color-route-red);
 }
 
+/* a route that has no way through says so in the route red, like the chip */
+#status.warn {
+  color: var(--color-route-red);
+}
+
 /* the chip's background follows the promptbox: solid only while the pill is */
 #promptbox:hover #routelab:not(:empty),
 #promptbox:focus-within #routelab:not(:empty) {
