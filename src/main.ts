@@ -8,6 +8,7 @@ import {
   MapPin,
   PanelRightClose,
   PanelRightOpen,
+  PictureInPicture2,
   Save,
   Search,
   SlidersHorizontal,
@@ -90,6 +91,7 @@ createIcons({
     Layers,
     MapPin,
     PanelRightClose,
+    PictureInPicture2,
     PanelRightOpen,
     Save,
     Search,
@@ -243,7 +245,102 @@ function getWorker(): Worker {
 }
 
 const view = new MapView(canvas);
-const minimap = new Minimap($<HTMLCanvasElement>('minimap'), view);
+const minimapCanvas = $<HTMLCanvasElement>('minimap');
+const sidebarMinimap = new Minimap(minimapCanvas, view);
+// Der aktive Instanz-Varial: beim Popout zeigt sie auf den frischen PiP-Canvas,
+// sonst auf den Sidebar-Canvas. Alle Refresh-Hooks rufen `minimap.refresh()`.
+let minimap = sidebarMinimap;
+let pipMinimap: Minimap | null = null;
+
+/**
+ * Popout der Minimap in ein schwebendes Fenster — wie das Preview-Popout in
+ * Markup Forge: Document Picture-in-Picture. Wichtig: wir adoptieren keinen
+ * lebenden Canvas (der schließt das PiP-Fenster unter Chrome 158 sofort),
+ * sondern legen einen frischen Canvas in den PiP-Root und binden eine zweite
+ * `Minimap`-Instanz daran. Bake und Viewport-State kommen aus der geteilten
+ * `view`, eine postMessage-Bridge braucht es deshalb nicht.
+ */
+const minimapPop = $<HTMLButtonElement>('minimappop');
+const minimapPipped = $<HTMLDivElement>('minimappipped');
+let pipWin: Window | null = null;
+let pipBusy = false; // Sperre gegen einen zweiten Klick, solange requestWindow läuft
+const canDetach =
+  typeof window.documentPictureInPicture?.requestWindow === 'function';
+minimapPop.hidden = !canDetach;
+
+function reattachMinimap(): void {
+  const win = pipWin;
+  if (!pipWin) return; // schon zurückgeholt (pagehide + bewusster Close)
+  pipWin = null;
+  // Beim Schließen über die Fensterschleife ist win.closed schon gesetzt;
+  // sonst (API-Return) schließen wir selbst.
+  if (win && !win.closed) win.close();
+  pipMinimap?.dispose();
+  pipMinimap = null;
+  minimap = sidebarMinimap;
+  minimapCanvas.hidden = false;
+  minimapPipped.hidden = true;
+  minimapPop.hidden = !canDetach;
+  minimap.refresh();
+}
+
+async function detachMinimap(): Promise<void> {
+  const pip = window.documentPictureInPicture;
+  if (!canDetach || !pip || pipWin || pipBusy) return;
+  pipBusy = true;
+  let win: Window;
+  try {
+    win = await pip.requestWindow({ width: 360, height: 320 });
+  } catch (err) {
+    pipBusy = false;
+    // z.B. fehlende User-Activation: sichtbar machen statt still verschlucken
+    statusEl.textContent = `Popout fehlgeschlagen: ${String(err)}`;
+    return;
+  }
+  // Styles mit cloning, damit die Tailwind-Klassen des Canvas im PiP-Dokument
+  // dieselbe Erscheinung haben (wie in Markup Forge' useDocumentPictureInPicture).
+  for (const node of document.querySelectorAll('style, link[rel="stylesheet"]'))
+    win.document.head.appendChild(node.cloneNode(true));
+  win.document.title = 'portolan · Übersicht';
+  win.document.body.style.cssText =
+    'margin: 0; overflow: hidden; background: #000;';
+  // Frischer Canvas im PiP-Dokument (keine Adoption des lebenden Sidebar-Canvas):
+  // randlos, füllt das Fenster — der Bake wird letterboxt hineingeskaliert.
+  // Die Größe kommt aus der PiP-Fenster selbst (px), nicht aus einer %-Kette:
+  // Firefox löst `height: 100%` im PiP-Dokument nicht determinativ auf (Fallback
+  // aufs intrinsische Verhältnis → Canvas bleibt auf beliebiger Höhe stehen und
+  // folgt Fenster-Resizes nicht). Ein `resize`-Listener auf dem PiP-Fenster
+  // setzt die px-Größe neu; der ResizeObserver des Minimap zeichnen dann.
+  const pipCanvas = win.document.createElement('canvas');
+  pipCanvas.style.cssText =
+    'display: block; cursor: pointer; touch-action: none;';
+  const fitPipCanvas = (): void => {
+    pipCanvas.style.width = `${win.innerWidth}px`;
+    pipCanvas.style.height = `${win.innerHeight}px`;
+  };
+  fitPipCanvas();
+  win.document.body.appendChild(pipCanvas);
+  win.addEventListener('resize', () => {
+    fitPipCanvas();
+    pipMinimap?.refresh();
+  });
+  minimapCanvas.hidden = true; // die Seitenleiste zeigt den Hint
+  pipMinimap = new Minimap(pipCanvas, view, { fill: true });
+  minimap = pipMinimap; // Refresh-Hooks folgen jetzt dem PiP-Canvas
+  minimapPipped.hidden = false;
+  minimapPop.hidden = true;
+  win.addEventListener('pagehide', () => reattachMinimap());
+  pipWin = win;
+  pipBusy = false;
+  minimap.refresh();
+}
+
+minimapPop.addEventListener('click', (e) => {
+  // Ein Klick im <summary> toggle sonst zuerst die Fold-State.
+  e.preventDefault();
+  e.stopPropagation();
+  void detachMinimap();
+});
 
 /**
  * The header toggles are the map's look, so they survive a reload. Storage can be

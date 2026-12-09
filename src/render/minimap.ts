@@ -18,31 +18,54 @@ export class Minimap {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly view: MapView;
+  /** true im Popout: der Canvas füllt das Fenster (CSS), kein Aspect-Clamp. */
+  private readonly fill: boolean;
   private dragging = false;
+  private readonly ro: ResizeObserver;
+  private readonly onDown: (e: PointerEvent) => void;
+  private readonly onMove: (e: PointerEvent) => void;
+  private readonly onUp: () => void;
 
-  constructor(canvas: HTMLCanvasElement, view: MapView) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    view: MapView,
+    opts: { fill?: boolean } = {},
+  ) {
+    this.fill = opts.fill ?? false;
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas 2d context unavailable');
     this.ctx = ctx;
     this.view = view;
 
-    canvas.addEventListener('pointerdown', (e) => {
+    this.onDown = (e) => {
       this.dragging = true;
       canvas.setPointerCapture(e.pointerId);
       this.center(e);
-    });
-    canvas.addEventListener('pointermove', (e) => {
+    };
+    this.onMove = (e) => {
       if (this.dragging) this.center(e);
-    });
-    const stop = (): void => {
+    };
+    this.onUp = () => {
       this.dragging = false;
     };
-    canvas.addEventListener('pointerup', stop);
-    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointermove', this.onMove);
+    canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointercancel', this.onUp);
 
     // Sidebar collapse, fold toggles and window resize all change the canvas box.
-    new ResizeObserver(() => this.refresh()).observe(canvas);
+    this.ro = new ResizeObserver(() => this.refresh());
+    this.ro.observe(canvas);
+  }
+
+  /** Listeners und ResizeObserver wieder abnehmen (Popout-Instanz verwerfen). */
+  dispose(): void {
+    this.canvas.removeEventListener('pointerdown', this.onDown);
+    this.canvas.removeEventListener('pointermove', this.onMove);
+    this.canvas.removeEventListener('pointerup', this.onUp);
+    this.canvas.removeEventListener('pointercancel', this.onUp);
+    this.ro.disconnect();
   }
 
   /** Centre the main map on the world point under the pointer. */
@@ -76,8 +99,9 @@ export class Minimap {
     const bake = this.view.overview();
     // The canvas height follows the map's aspect so a wide map is not letterboxed
     // into a tall empty box. Setting the same value again changes nothing, so the
-    // ResizeObserver this triggers cannot loop.
-    if (bake && this.canvas.clientWidth > 0) {
+    // ResizeObserver this triggers cannot loop. Im Popout (:fill) steht die Höhe
+    // per CSS auf 100% — dort wird nie umgeschrieben.
+    if (!this.fill && bake && this.canvas.clientWidth > 0) {
       const bw = bake.maxWx - bake.minWx;
       const bh = bake.maxWy - bake.minWy;
       const h = Math.round(

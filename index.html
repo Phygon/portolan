@@ -315,7 +315,21 @@
       </div>
       <aside id="side" class="overflow-auto border-l border-line bg-panel p-3">
         <details id="minimapbox" class="fold" open>
-          <summary title="Übersichtskarte ein- und ausklappen">Übersicht</summary>
+          <summary title="Übersichtskarte ein- und ausklappen">
+            Übersicht
+            <!-- Popout wie in Markup Forge: Document Picture-in-Picture. main.ts
+                 blendet den Button aus, wenn die API fehlt (Firefox/Safari). -->
+            <button
+              id="minimappop"
+              type="button"
+              class="ml-auto inline-flex cursor-pointer items-center rounded border border-line bg-control p-1 text-muted hover:text-text"
+              title="Als schwebendes Fenster öffnen (Document Picture-in-Picture)"
+              aria-label="Minimap ausklappern"
+              hidden
+            >
+              <i data-lucide="picture-in-picture-2" width="13" height="13"></i>
+            </button>
+          </summary>
           <!-- Minimap (Gegenstück zu csmapfx' „Übersichtskarte"-Dialog): Klick/Drag
                zentriert die Hauptkarte; der Viewport-Rahmen folgt pan/zoom. Die
                Höhe setzt main.ts nach dem Seitenverhältnis der Karte. -->
@@ -324,6 +338,9 @@
             class="mt-1.5 block w-full cursor-pointer rounded border border-line"
             style="touch-action: none"
           ></canvas>
+          <div id="minimappipped" class="mt-1.5 text-[11px] text-muted" hidden>
+            Die Minimap ist im schwebenden Fenster geöffnet — das Fenster schließen holt sie zurück.
+          </div>
         </details>
         <h2 class="mt-3 mb-1.5 text-xs uppercase tracking-[0.08em] text-muted">Insel</h2>
         <div id="islandedit" class="grid gap-1.5">
