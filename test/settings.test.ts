@@ -247,6 +247,7 @@ describe('the map that was on screen', () => {
         name: 'a.cr',
         turn: 7,
         savedAt: 1234,
+        binary: null,
         data: bytes,
       }),
     ).toBe('stored');
@@ -256,10 +257,55 @@ describe('the map that was on screen', () => {
     expect(back!.name).toBe('a.cr');
     expect(back!.turn).toBe(7);
     expect(back!.savedAt).toBe(1234);
-    expect(back!.data).toEqual(bytes); // structured clone: the very bytes, no codec
+    expect(back!.binary).toBeNull();
+    expect(back!.data).toEqual(bytes); // deflated in, inflated back out: the very bytes
 
     await clearReport(store);
     expect(await readReport(store)).toBeNull();
+  });
+
+  it('keeps the binary map beside the report bytes', async () => {
+    const store = await emptyPlate();
+    const bytes = Uint8Array.from([9, 8, 7]);
+    const binary = Uint8Array.from([80, 79, 82, 77, 1]); // 'PORM' + version, as stored
+    expect(
+      await writeReport({
+        report: 'b.cr#2',
+        name: 'b.cr',
+        turn: 2,
+        savedAt: 5,
+        binary,
+        data: bytes,
+      }),
+    ).toBe('stored');
+    const back = await readReport(store);
+    expect(back!.binary).toEqual(binary);
+    expect(back!.data).toEqual(bytes);
+  });
+
+  it('moves a v2 report over once, without a binary', async () => {
+    const store = await emptyPlate();
+    const bytes = Uint8Array.from([4, 5, 6]);
+    // write it the way v2 did: the record straight into the old key
+    const { set } = await import('idb-keyval');
+    await set('portolan.report.v2', {
+      report: 'old.cr#3',
+      name: 'old.cr',
+      turn: 3,
+      savedAt: 99,
+      data: bytes,
+    });
+
+    const migrated = await readReport(store);
+    expect(migrated).not.toBeNull();
+    expect(migrated!.report).toBe('old.cr#3');
+    expect(migrated!.binary).toBeNull(); // the first visit parses text; the save then adds one
+    expect(migrated!.data).toEqual(bytes);
+
+    // second visit: the v3 copy answers, the v2 key is gone
+    expect((await readReport(store))?.report).toBe('old.cr#3');
+    const { get } = await import('idb-keyval');
+    expect(await get('portolan.report.v2')).toBeUndefined();
   });
 
   it('moves a v1 report out of localStorage once', async () => {
@@ -279,6 +325,7 @@ describe('the map that was on screen', () => {
     const migrated = await readReport(store);
     expect(migrated).not.toBeNull();
     expect(migrated!.report).toBe('old.cr#3');
+    expect(migrated!.binary).toBeNull();
     expect(migrated!.data).toEqual(bytes);
     expect(store.has('portolan.report.v1')).toBe(false); // the legacy key is gone
 
@@ -297,6 +344,7 @@ describe('the map that was on screen', () => {
         name: 'big.cr',
         turn: 1,
         savedAt: 1,
+        binary: null,
         data: huge,
       }),
     ).toBe('too-large');

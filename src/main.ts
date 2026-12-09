@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide';
 import { type CopyEntry, copyEntries } from './copy.ts';
+import { decodeMap, encodeMap } from './cr/binary.ts';
 import type { CrSummary } from './cr/parse.ts';
 import {
   buildImageExport,
@@ -2435,7 +2436,8 @@ function show(s: CrSummary, name: string, ms: number): void {
   });
   updateForget();
   updateExport();
-  if (!restore) void rememberReport(name, s);
+  if (upgradePending) void upgradeReport(s);
+  else if (!restore) void rememberReport(name, s);
 }
 
 /** There is something to throw away only if a map is open or one was remembered. */
@@ -2482,9 +2484,19 @@ function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
   );
 }
 
+/** The parsed map in `encodeMap` form, or null when the summary does not fit. */
+function binaryFor(s: CrSummary): Uint8Array | null {
+  try {
+    return encodeMap(s);
+  } catch {
+    return null; // the report bytes alone still save the map; only slowly
+  }
+}
+
 /**
  * Keep the report that was just read, so the next visit opens with the same map.
- * The bytes go into IndexedDB as-is; the write runs after the map is on screen.
+ * IndexedDB gets the parsed map as a binary (a reopen reads it in milliseconds)
+ * and the report bytes deflated beside it; the write runs after the map is on screen.
  */
 async function rememberReport(name: string, s: CrSummary): Promise<void> {
   const bytes = pendingBytes;
@@ -2502,6 +2514,7 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
         name,
         turn: s.turn ?? null,
         savedAt: Date.now(),
+        binary: binaryFor(s),
         data: bytes,
       });
     } catch {
@@ -2555,8 +2568,38 @@ view.onView = () => {
 };
 
 /**
- * Re-open the map this browser was last shown: unpack its bytes, run them through
- * the same worker a drop uses, then put the plane, the zoom and the pan back.
+ * A stored map without a usable binary (migrated from v2, or written by a version
+ * that could not encode one): after the worker has parsed it, the binary is
+ * written into the store once, so the visit after that reopens fast.
+ */
+let upgradePending: {
+  report: string;
+  name: string;
+  turn: number | null;
+  savedAt: number;
+  data: Uint8Array<ArrayBuffer>;
+} | null = null;
+
+/** Re-save a restored map with the binary it was parsed without. */
+async function upgradeReport(s: CrSummary): Promise<void> {
+  const pending = upgradePending;
+  upgradePending = null;
+  if (!pending) return;
+  const binary = binaryFor(s);
+  if (!binary) return;
+  try {
+    await writeReport({ ...pending, binary });
+  } catch {
+    // the store refused: the next visit takes the worker path again
+  }
+}
+
+/**
+ * Re-open the map this browser was last shown. With a binary on file the parsed
+ * map is read straight back — no worker, no text parse — and the report bytes
+ * sit by for the `.cr` export; without one (or with one this version cannot
+ * read) the bytes go through the same worker a drop uses, and the result is
+ * saved back with a binary. Either way the plane, the zoom and the pan come back.
  */
 async function restoreReport(): Promise<void> {
   const stored = await readReport(store);
@@ -2569,8 +2612,26 @@ async function restoreReport(): Promise<void> {
   }
   const bytes = stored.data; // a structured clone out of IndexedDB: ours to keep
   pendingRestore = session;
-  stage(`stelle ${stored.name} wieder her …`);
   currentBytes = bytes;
+
+  if (stored.binary) {
+    const started = performance.now();
+    const summary = decodeMap(stored.binary);
+    if (summary) {
+      show(summary, stored.name, performance.now() - started);
+      return;
+    }
+    // a binary from another format version: fall through to the text parse
+  }
+  upgradePending = {
+    report: stored.report,
+    name: stored.name,
+    turn: stored.turn,
+    savedAt: stored.savedAt,
+    data: bytes,
+  };
+
+  stage(`stelle ${stored.name} wieder her …`);
   const buffer = bytes.buffer.slice(
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength,
@@ -2588,6 +2649,7 @@ async function loadFile(file: File): Promise<void> {
   pendingBytes = new Uint8Array(buffer.slice(0)); // keep a copy: the buffer itself is moved to the worker
   currentBytes = pendingBytes;
   pendingRestore = null; // a file the user just picked is not the stored view's map
+  upgradePending = null; // a fresh file saves itself; nothing to upgrade
   currentName = file.name;
   storageNote = '';
   stage(`parsen ${file.name} (${size}) …`);
@@ -2663,6 +2725,7 @@ function forgetMap(): void {
   pendingBytes = null;
   currentBytes = null;
   pendingRestore = null;
+  upgradePending = null;
   storageNote = '';
   view.renames = renames;
   view.setData([], 0); // empty plane: the paint is just the cleared canvas

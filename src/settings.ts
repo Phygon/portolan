@@ -5,11 +5,14 @@
  * passed in rather than reached for, so the module works in a browser, in Node
  * tests, and in a browser that blocks storage (private mode) — in every blocked
  * or broken case the caller just gets the defaults. The report itself lives in
- * IndexedDB (`idb-keyval`): megabytes of bytes, stored as-is, no 5 M-character cap.
+ * IndexedDB (`idb-keyval`): the parsed map as a compact binary (`encodeMap`) for
+ * a fast reopen, and the report's own bytes deflated beside it — the bytes stay
+ * the source for `.cr` export and for the text parser when the binary is absent
+ * or from another format version.
  */
 import { del, get, set } from 'idb-keyval';
 
-import { unpackReport } from './cr/persist.ts';
+import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
 
 export interface ViewSettings {
   /** region graphics instead of flat colours */
@@ -47,8 +50,25 @@ export interface FlagStore {
 }
 
 const KEY = 'portolan.view.v1';
-/** The report in IndexedDB (idb-keyval's default keyval store). */
-const IDB_REPORT_KEY = 'portolan.report.v2';
+/**
+ * The report in IndexedDB (idb-keyval's default keyval store). v3 carries the
+ * binary map plus the deflated report bytes; v2 stored the report bytes as-is
+ * and is migrated once (without a binary, so the first visit after the update
+ * still parses text — and then re-saves with a binary).
+ */
+const IDB_REPORT_KEY = 'portolan.report.v3';
+const V2_REPORT_KEY = 'portolan.report.v2';
+
+/** What v3 actually holds in IndexedDB. */
+interface StoredRecordV3 {
+  name: string;
+  turn: number | null;
+  savedAt: number;
+  /** the parsed map in `encodeMap` form, or null when the writer had none */
+  binary: Uint8Array | null;
+  /** the report's own bytes, deflated */
+  cr: Uint8Array;
+}
 
 export const DEFAULT_VIEW: ViewSettings = {
   tiles: true,
@@ -152,7 +172,9 @@ export interface StoredReport {
   name: string;
   turn: number | null;
   savedAt: number;
-  /** the report's own bytes; IndexedDB stores them as-is, no codec in between */
+  /** the parsed map in `encodeMap` form, or null when none was stored */
+  binary: Uint8Array | null;
+  /** the report's own bytes, inflated back to what a drop hands the parser */
   data: Uint8Array<ArrayBuffer>;
 }
 
@@ -225,9 +247,39 @@ export function writeSession(
   }
 }
 
+function fromRecordV3(
+  raw: unknown,
+  fallbackReport: string | null,
+): Promise<StoredReport | null> {
+  if (raw === undefined || raw === null) return Promise.resolve(null);
+  const stored = raw as Partial<StoredRecordV3>;
+  const name = text(stored.name);
+  if (!name || !(stored.cr instanceof Uint8Array)) return Promise.resolve(null);
+  const cr = stored.cr; // a local keeps the narrowing inside the closure below
+  return (async () => {
+    let data: Uint8Array<ArrayBuffer>;
+    try {
+      data = await inflateBytes(cr);
+    } catch {
+      return null; // bytes that were never deflated: nothing usable left
+    }
+    const turn = number(stored.turn);
+    return {
+      report: fallbackReport ?? reportId(name, turn ?? undefined),
+      name,
+      turn,
+      savedAt: number(stored.savedAt) ?? 0,
+      binary: stored.binary instanceof Uint8Array ? stored.binary : null,
+      data,
+    };
+  })();
+}
+
 /**
- * The report of the last visit, from IndexedDB. A v1 report (deflated + base64 in
- * `localStorage`) is unpacked and moved over once; the legacy key is dropped after.
+ * The report of the last visit, from IndexedDB. A v2 record (report bytes as-is,
+ * no binary) and a v1 report (deflated + base64 in `localStorage`) are moved to
+ * v3 once — without a binary, so the first visit still parses text — and the old
+ * keys are dropped after.
  */
 export async function readReport(
   store: FlagStore | undefined,
@@ -236,20 +288,41 @@ export async function readReport(
   try {
     raw = await get(IDB_REPORT_KEY);
   } catch {
-    raw = undefined; // no IndexedDB (blocked, private mode): try the legacy key below
+    raw = undefined; // no IndexedDB (blocked, private mode): try the legacy keys below
   }
-  if (raw !== undefined && raw !== null) {
-    const stored = raw as Partial<StoredReport>;
-    const report = text(stored.report);
+  const current = await fromRecordV3(raw, null);
+  if (current) return current;
+
+  // v2 migration: the report bytes move over deflated; the binary comes with the
+  // next save (the restored map is re-saved once it has been parsed).
+  let legacyV2: unknown;
+  try {
+    legacyV2 = await get(V2_REPORT_KEY);
+  } catch {
+    legacyV2 = undefined;
+  }
+  if (legacyV2 !== undefined && legacyV2 !== null) {
+    const stored = legacyV2 as Partial<StoredReport>;
     const name = text(stored.name);
-    if (!report || !name || !(stored.data instanceof Uint8Array)) return null;
-    return {
-      report,
-      name,
-      turn: number(stored.turn),
-      savedAt: number(stored.savedAt) ?? 0,
-      data: stored.data,
-    };
+    const report = text(stored.report);
+    if (report && name && stored.data instanceof Uint8Array) {
+      const migrated: StoredReport = {
+        report,
+        name,
+        turn: number(stored.turn),
+        savedAt: number(stored.savedAt) ?? 0,
+        binary: null,
+        data: stored.data,
+      };
+      try {
+        await storeRecord(migrated);
+        await del(V2_REPORT_KEY);
+      } catch {
+        // IndexedDB refused: the v2 copy stays and migrates on a later visit
+      }
+      return migrated;
+    }
+    return null;
   }
 
   // v1 migration: one packed report in localStorage, read once, moved to IndexedDB.
@@ -273,10 +346,11 @@ export async function readReport(
       name,
       turn: number(stored.turn),
       savedAt: number(stored.savedAt) ?? 0,
+      binary: null,
       data,
     };
     try {
-      await set(IDB_REPORT_KEY, migrated);
+      await storeRecord(migrated);
       store?.removeItem?.(LEGACY_REPORT_KEY);
     } catch {
       // IndexedDB refused: the legacy copy stays and migrates on a later visit
@@ -287,11 +361,23 @@ export async function readReport(
   }
 }
 
+/** The v3 record behind a `StoredReport`: the report bytes go in deflated. */
+async function storeRecord(stored: StoredReport): Promise<void> {
+  const record: StoredRecordV3 = {
+    name: stored.name,
+    turn: stored.turn,
+    savedAt: stored.savedAt,
+    binary: stored.binary,
+    cr: await deflateBytes(stored.data),
+  };
+  await set(IDB_REPORT_KEY, record);
+}
+
 /** Keep the opened report, unless it is too big to be worth remembering. */
 export async function writeReport(stored: StoredReport): Promise<ReportSave> {
   if (stored.data.byteLength > MAX_REPORT_BYTES) return 'too-large';
   try {
-    await set(IDB_REPORT_KEY, stored);
+    await storeRecord(stored);
     return 'stored';
   } catch {
     return 'failed';

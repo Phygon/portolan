@@ -651,3 +651,26 @@ test('Nur die active-Zeile rechnet die Wegdistanz; ↑/↓ verschiebt sie (nicht
   await expect(rows.nth(1).locator('.kind')).toContainText('Hex');
   await expect(rows.nth(0).locator('.kind')).not.toContainText('Hex');
 });
+
+test('eine Neuladung öffnet die gemerkte Karte über die Binärdaten', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  // Das Merken läuft nach dem ersten Paint: kurz warten, damit der Write done ist.
+  await page.waitForTimeout(500);
+
+  // Neuladung: die Binärdaten werden ohne Worker-Parse zurückgeholt.
+  await page.reload();
+  await expect(page.locator('#status')).toContainText('wiederhergestellt', {
+    timeout: 15_000,
+  });
+  await expect(page.locator('#status')).toContainText('Runde 42');
+  await expect(page.locator('#forget')).toBeEnabled();
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
