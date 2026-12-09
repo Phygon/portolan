@@ -295,17 +295,20 @@ describe('Küstengewässer', () => {
     expect(coastal.size).toBe(2);
   });
 
-  it('counts Eisberg and Gang as land, Mahlstrom and Feuerwand not', () => {
+  it('counts Eisberg and Gang as land, a Feuerwand as coast-adjacent, Mahlstrom not', () => {
     const coastal = coastalOf([
       [0, 0, 'Eisberg'],
       [1, 0, 'Ozean'], // Eisberg berührt -> Küste
       [-1, 0, 'Gang'],
       [-1, 1, 'Ozean'], // Gang berührt -> Küste
+      [5, 5, 'Feuerwand'],
+      [5, 6, 'Ozean'], // Feuerwand berührt -> Küste (Eressea-Regel)
       [2, -1, 'Mahlstrom'],
       [2, -2, 'Ozean'], // nur Mahlstrom-/Ozean-Nachbarschaft -> keine Küste
     ]);
     expect(coastal.has(cellId(1, 0))).toBe(true);
     expect(coastal.has(cellId(-1, 1))).toBe(true);
+    expect(coastal.has(cellId(5, 6))).toBe(true);
     expect(coastal.has(cellId(2, -2))).toBe(false);
   });
 

@@ -301,9 +301,11 @@ that was the flat-colour mode before this was fixed.
 
 **Küstengewässer und Tiefsee**: Eressea zählt jede Ozean-Region, die Land
 berührt, als Küste (dieselbe Land-Definition wie der Insel-Flood: alles außer
-`Ozean`, `Mahlstrom`, `Feuerwand`). Der CR schreibt sie nicht vor;
-`resolveIslands` leitet sie als `coastal`-Zellenmenge ab (ein 6-Nachbarn-Check
-pro Ozean-Zelle). Küstengewässer zeichnen normal, **Tiefsee** (Ozean ohne
+`Ozean`, `Mahlstrom`, `Feuerwand`) — und **Ozeanfelder neben Feuerwänden gelten
+ebenfalls als Küste** (die Feuerwand selbst bleibt kein Land). Der CR schreibt
+sie nicht vor; `resolveIslands` leitet sie als `coastal`-Zellenmenge ab (ein
+6-Nachbarn-Check pro Ozean-Zelle, der Land **und** Feuerwand beide als
+gültige Küsten-Nachbarschaft zählt). Küstengewässer zeichnen normal, **Tiefsee** (Ozean ohne
 Land-Nachbarn) wird abgedunkelt — nach csmapfx, das ungesehene Regionen mit
 50 % Schwarz schattet (`overlayPixelColor(0.5, FXRGB(0,0,0))`, `map.cpp`).
 Die Abdunkelung ist eine vorberechnete Schatten-Kachel (`sprites.deepOcean`,
