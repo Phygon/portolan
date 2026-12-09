@@ -34,6 +34,7 @@ import { EXPORT_MAX_PIXELS, LABEL_MIN_PX } from './render/export-image.ts';
 import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
+import { Minimap } from './render/minimap.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import type { HexPos } from './route/astar.ts';
 import { computeRouteCore, type RouteOutcome } from './route/compute.ts';
@@ -140,6 +141,7 @@ const pngDeep = $<HTMLInputElement>('pngdeep');
 const pngBg = $<HTMLSelectElement>('pngbg');
 const pngSize = $<HTMLParagraphElement>('pngsize');
 const pngSave = $<HTMLButtonElement>('pngsave');
+const minimapBox = $<HTMLDetailsElement>('minimapbox');
 const legendBox = $<HTMLDetailsElement>('legendbox');
 const exportBox = $<HTMLDetailsElement>('exportbox');
 const regionBox = $<HTMLDetailsElement>('regionbox');
@@ -241,6 +243,7 @@ function getWorker(): Worker {
 }
 
 const view = new MapView(canvas);
+const minimap = new Minimap($<HTMLCanvasElement>('minimap'), view);
 
 /**
  * The header toggles are the map's look, so they survive a reload. Storage can be
@@ -261,6 +264,7 @@ coastalToggle.checked = savedView.coastalHighlight;
 view.showCoastal = savedView.coastalHighlight;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
+minimapBox.open = savedView.minimapOpen;
 legendBox.open = savedView.terrainOpen;
 exportBox.open = savedView.exportOpen;
 regionBox.open = savedView.regionOpen;
@@ -276,6 +280,7 @@ const persistView = (): void =>
       whirls: whirlsToggle.checked,
       islands: islandsToggle.checked,
       highlight: highlightToggle.checked,
+      minimapOpen: minimapBox.open,
       terrainOpen: legendBox.open,
       exportOpen: exportBox.open,
       regionOpen: regionBox.open,
@@ -2300,6 +2305,7 @@ function show(s: CrSummary, name: string, ms: number): void {
     postTerrain(); // the route worker needs the terrain of this plane
     markPlane(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
+    minimap.refresh();
     persistSession(); // the view as it now stands: here, not from the packing that runs beside it
     selected = null;
     renderDetail(null);
@@ -2447,6 +2453,7 @@ function scheduleSession(): void {
 
 view.onView = () => {
   closeCtxMenu(); // ein pan/zoom/fit lässt das Kopiermenü am alten Ort zurück
+  minimap.refresh(); // der Viewport-Rahmen folgt
   scheduleSession();
 };
 
@@ -2505,6 +2512,7 @@ function selectPlane(plane: number): void {
   afterPaint(`Ebene ${plane} …`, () => {
     view.setData(s.regions, plane);
     postTerrain(); // the route worker needs the terrain of this plane
+    minimap.refresh(); // neue Ebene: der Bake und der Rahmen gehören zur alten Ebene
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
@@ -2531,10 +2539,11 @@ planeButton.addEventListener('click', () => {
 
 fitButton.addEventListener('click', () => {
   view.fit();
+  minimap.refresh();
   scheduleSession();
 });
 
-for (const box of [legendBox, exportBox, regionBox]) {
+for (const box of [minimapBox, legendBox, exportBox, regionBox]) {
   box.addEventListener('toggle', persistView);
 }
 
@@ -2560,6 +2569,7 @@ function forgetMap(): void {
   storageNote = '';
   view.renames = renames;
   view.setData([], 0); // empty plane: the paint is just the cleared canvas
+  minimap.refresh(); // die Minimap zeigt wieder „keine Karte geladen“
   legend.innerHTML = '';
   const legendTitle = legendBox.querySelector('summary');
   if (legendTitle) legendTitle.textContent = 'Terrain';
@@ -2805,6 +2815,7 @@ pngSave.addEventListener('click', runPngExport);
 deepToggle.addEventListener('change', () => {
   view.showDeep = deepToggle.checked;
   view.draw();
+  minimap.refresh(); // der Overview-Bake wird bei der Wahl neu gebacken
   persistView();
 });
 
@@ -2823,6 +2834,7 @@ coordsToggle.addEventListener('change', () => {
 coastalToggle.addEventListener('change', () => {
   view.showCoastal = coastalToggle.checked;
   view.draw();
+  minimap.refresh(); // der Overview-Bake wird bei der Wahl neu gebacken
   persistView();
 });
 
@@ -2978,12 +2990,14 @@ void FlipbookOverlay.load('terrain/volcano-flipbook.png')
   })
   .catch(() => {});
 
-const resize = (): void =>
+const resize = (): void => {
   view.resize(
     wrap.clientWidth,
     wrap.clientHeight,
     window.devicePixelRatio || 1,
   );
+  minimap.refresh(); // der sichtbare Weltrechteck-Ausschnitt hängt an der Canvas-Größe
+};
 new ResizeObserver(resize).observe(wrap);
 resize();
 

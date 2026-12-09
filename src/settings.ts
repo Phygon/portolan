@@ -22,6 +22,8 @@ export interface ViewSettings {
   highlight: boolean;
   /** the terrain legend in the sidebar, unfolded or folded */
   terrainOpen: boolean;
+  /** the minimap (overview) panel in the sidebar, unfolded or folded */
+  minimapOpen: boolean;
   /** the Export panel in the sidebar, unfolded or folded */
   exportOpen: boolean;
   /** the Region panel in the sidebar, unfolded or folded */
@@ -54,6 +56,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   islands: true,
   highlight: true,
   terrainOpen: true,
+  minimapOpen: true,
   exportOpen: true,
   regionOpen: true,
   sidebarOpen: true,
@@ -84,6 +87,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
+      minimapOpen: bool(stored.minimapOpen, DEFAULT_VIEW.minimapOpen),
       exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
       regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
       sidebarOpen: bool(stored.sidebarOpen, DEFAULT_VIEW.sidebarOpen),

@@ -128,7 +128,7 @@ export function chunkShape(tilePx: number): { rows: number; cols: number } {
 }
 
 /** Whole-plane overview bake, in world px of its own coarse scale k. */
-interface Base {
+export interface Base {
   canvas: OffscreenCanvas | HTMLCanvasElement;
   k: number;
   minWx: number;
@@ -379,6 +379,30 @@ export class MapView {
       offsetX: this.offsetX,
       offsetY: this.offsetY,
     };
+  }
+
+  /** Der sichtbare Weltrechteck-Ausschnitt der Haupt-Canvas (Viewport-Rahmen der Minimap). */
+  viewportWorld(): { x: number; y: number; w: number; h: number } {
+    return {
+      x: -this.offsetX / this.scale,
+      y: -this.offsetY / this.scale,
+      w: this.canvas.clientWidth / this.scale,
+      h: this.canvas.clientHeight / this.scale,
+    };
+  }
+
+  /** Zentriert den Weltpunkt in der Haupt-Canvas (Klick/Drag auf der Minimap). */
+  centerOn(wx: number, wy: number): void {
+    this.stopAnim();
+    this.offsetX = this.canvas.clientWidth / 2 - wx * this.scale;
+    this.offsetY = this.canvas.clientHeight / 2 - wy * this.scale;
+    this.draw();
+    this.notifyView();
+  }
+
+  /** Der Whole-Plane-Overview-Bake (für die Minimap); lazy erzeugt, null ohne Daten. */
+  overview(): Base | null {
+    return this.ensureBase();
   }
 
   /** the regions of the plane that is on screen, and the landmasses of that plane */
