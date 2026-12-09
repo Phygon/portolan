@@ -484,3 +484,166 @@ test('Rechtsklick auf eine Region öffnet das Kopiermenü', async ({ page }) => 
   await page.locator('body').press('Escape');
   await expect(menu).toBeHidden();
 });
+
+test('Such-Popover zeigt Wegdistanz, Chip trägt das Delta', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Festland anwählen und ans Zentrum springen (Anker für die Distanzen).
+  await page.locator('#routeinput').fill('/Festland');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText('Festland', {
+    timeout: 5_000,
+  });
+
+  // Suchzeile: der Chip hat keine Basis und zeigt nur das Delta —
+  // Festland → Testheim ist ein Hex (Einzahl: „+1 Region“).
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await expect(page.locator('#routelab')).toHaveText('+1 Region');
+  await expect(
+    page.locator('#promptsearch li', { hasText: 'Testheim' }).first(),
+  ).toContainText('1 Hex');
+
+  // Route-Zeile mit /name-Token: drei Schritte enden auf (2,0), die Vorschau
+  // läuft vom Zeilenende — Chip „3 +2 Regionen“, Zeile „2 Hex“.
+  await page.locator('#routeinput').fill('ROUTE O O O /Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await expect(page.locator('#routelab')).toHaveText('3 +2 Regionen');
+  await expect(
+    page.locator('#promptsearch li', { hasText: 'Testheim' }).first(),
+  ).toContainText('2 Hex');
+});
+
+test('Shift+Hover trägt das Delta im Chip (einheitlich zur Popover-Vorschau)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Testheim ans Zentrum springen — Auswahl und Mitte sind dasselbe Hex.
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText('Testheim', {
+    timeout: 5_000,
+  });
+  await page.waitForTimeout(600); // der Flug animiert ~320 ms
+
+  // „ROUTE O“: ein Schritt von Testheim (0,0) nach (1,0); das Zeilenende ist
+  // der Anker. Noch keine Vorschau — der Chip nennt nur die Schritte.
+  await page.locator('#routeinput').fill('ROUTE O');
+  await expect(page.locator('#routelab')).toHaveText('1 Region', {
+    timeout: 5_000,
+  });
+
+  // Zeiger ins Zentrum (= Testheim), Shift halten: die Vorschau läuft vom
+  // Zeilenende (1,0) — ein Hex — und der Chip hängt „+1 Region“ an.
+  const box = await page.locator('#map').boundingBox();
+  await page.mouse.move(
+    (box?.x ?? 0) + (box?.width ?? 0) / 2,
+    (box?.y ?? 0) + (box?.height ?? 0) / 2,
+  );
+  await page.keyboard.down('Shift');
+  await expect(page.locator('#routelab')).toHaveText('1 +1 Region', {
+    timeout: 5_000,
+  });
+  await page.keyboard.up('Shift');
+});
+
+test('Shift-Klick auf einen Treffer springt zur Region (wie Shift+Enter)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+
+  // Shift-Klick springt: die Zeile bleibt (=Suche pausiert), die Auswahl wird
+  // Testheim, das Popover schließt — ein normaler Klick würde den Weg anhängen.
+  await page
+    .locator('#promptsearch li', { hasText: 'Testheim' })
+    .first()
+    .click({ modifiers: ['Shift'] });
+  await expect(page.locator('#promptsearchwrap')).toBeHidden();
+  await expect(page.locator('#status')).toContainText('Testheim', {
+    timeout: 5_000,
+  });
+  await expect(page.locator('#routeinput')).toHaveValue('/Testheim');
+});
+
+test('Klick auf einen Treffer löst kein Blur-Close aus (Popover bleibt, wenn der Pick nicht schließt)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Ohne Auswahl flash-t ein Klick die Box (kein Anker) und schließt nicht —
+  // das Popover bleibt offen. Der Blur-Handler (der beim Klick aus dem Feld
+  // nach 150 ms schließt) darf es nicht zusperren: ein Zeilenklick ist ein
+  // Pick, kein Klick „away“.
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page
+    .locator('#promptsearch li', { hasText: 'Testheim' })
+    .first()
+    .click();
+  await page.waitForTimeout(250); // > die 150 ms Blur-Verzögerung
+  await expect(page.locator('#promptsearchwrap')).toBeVisible();
+});
+
+test('Nur die active-Zeile rechnet die Wegdistanz; ↑/↓ verschiebt sie (nicht alle Zeilen)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Anker: Testheim anwählen (routeStart = die Auswahl, keine Route-Zeile).
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText('Testheim', {
+    timeout: 5_000,
+  });
+
+  // „/nd" trifft die zwei benannten Regionen Festland und Untergrund (keine
+  // Insel, kein Fuzzy-Treffer); Festland ist kürzer und steht daher zuerst.
+  // Beide Zeilen sind Regionen — „Hex" steckt nur im Distanz-Suffix.
+  await page.locator('#routeinput').fill('/nd');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  const rows = page.locator('#promptsearch li');
+  // Die active-Zeile (Festland) trägt die Distanz (Testheim→Festland = 1 Hex),
+  // Untergrund (nicht active) nicht: eine Rechnung pro Render, nicht dreißig.
+  await expect(rows.nth(0).locator('.kind')).toContainText('1 Hex');
+  await expect(rows.nth(1).locator('.kind')).not.toContainText('Hex');
+
+  // ↑/↓ verschiebt die einzelne Rechnung auf die neue active-Zeile.
+  await page.locator('#routeinput').press('ArrowDown');
+  await expect(rows.nth(1).locator('.kind')).toContainText('Hex');
+  await expect(rows.nth(0).locator('.kind')).not.toContainText('Hex');
+});

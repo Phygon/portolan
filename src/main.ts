@@ -378,7 +378,13 @@ function commitIslandName(): void {
  * calculator box. The preview runs on a reduced expansion budget: it is
  * interactive, the committed route keeps the full one.
  */
-const PREVIEW_MAX_EXPAND = 100_000;
+const PREVIEW_MAX_EXPAND = 77777;
+
+/** Search rows show their route distance. The A* budget (ROW_EXPAND_BUDGET)
+ *  bounds how far the search may explore per row; past it the row shows the
+ *  lower bound „≥N Hex“ — the goal is at least N away, not an artificial cap. */
+const ROW_EXPAND_BUDGET = 77777;
+
 let shiftHeld = false;
 let altHeld = false;
 let lastHover: {
@@ -468,6 +474,12 @@ function updateHoverPreview(force = false): void {
   ) {
     clearPreview();
     previewSuffix = '';
+    // while the popover is open the search owns the preview — its delta stays;
+    // otherwise the hover preview is gone and so is the chip's delta
+    if (promptSearchWrap.hidden) {
+      previewHexes = null;
+      renderRouteLab();
+    }
     applyHoverStatus();
     return;
   }
@@ -484,6 +496,8 @@ function updateHoverPreview(force = false): void {
     view.setBlockedCursor(false);
     previewSuffix = '';
     previewWarn = false;
+    previewHexes = null;
+    renderRouteLab();
     applyHoverStatus();
     return;
   }
@@ -500,6 +514,8 @@ function updateHoverPreview(force = false): void {
     const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
     previewSuffix = ` · ${kind} ${res.path.length - 1} Hex`;
     previewWarn = false;
+    previewHexes = res.path.length - 1; // the chip's „+N Regionen“ delta
+    renderRouteLab();
   } else {
     // no way through: the best partial walk shows how far either mode got,
     // ending in a red ✕ — and the cursor says "no" before anyone clicks
@@ -513,6 +529,9 @@ function updateHoverPreview(force = false): void {
       view.setPreview(null);
       previewSuffix = ' · kein Weg';
     }
+    // no way through: the chip must not claim a „+N“ for an unreachable goal
+    previewHexes = null;
+    renderRouteLab();
   }
   applyHoverStatus();
 }
@@ -824,12 +843,12 @@ function applyRouteInput(): void {
       route.stoppedAt && !route.stoppedAt.token.startsWith('/')
         ? route.stoppedAt
         : undefined;
-    setRouteLab(
-      (route.steps.length
-        ? `${route.steps.length} ${route.steps.length === 1 ? 'Region' : 'Regionen'}`
-        : 'keine Schritte') + (bad ? ` · „${bad.token}" unbekannt` : ''),
-      bad !== undefined,
-    );
+    routeChip = {
+      kind: 'route',
+      steps: route.steps.length,
+      unknown: bad?.token,
+    };
+    renderRouteLab();
     // the name token being typed gets the popover list like a leading `/`
     if (nameTok && !searchPaused && boxFocused) renderPromptSearch();
     return;
@@ -849,10 +868,68 @@ function applyRouteInput(): void {
   }
 }
 
-/** The result chip's text; `warn` tints it route-red (unknown route token). */
-function setRouteLab(text: string, warn = false): void {
-  routeLab.textContent = text;
-  routeLab.classList.toggle('warn', warn);
+/** What the chip itself carries, without the preview delta: a route's step
+ *  count plus an optional unknown-token suffix, plain text (equation value,
+ *  error, „Hex wählen“), or nothing (empty/search line). */
+type RouteChip =
+  | { kind: 'route'; steps: number; unknown?: string | undefined }
+  | { kind: 'text'; text: string }
+  | { kind: 'none' };
+
+let routeChip: RouteChip = { kind: 'none' };
+
+/** Hex distance of the active preview — hover sketch or popover hit. Null:
+ *  none. The chip appends it as „+N Regionen“ in the accent colour, so the
+ *  distance to the preview's goal sits right where the line is typed. */
+let previewHexes: number | null = null;
+
+function setRouteLab(text: string): void {
+  routeChip = text ? { kind: 'text', text } : { kind: 'none' };
+  renderRouteLab();
+}
+
+/** The chip: its own content, plus the preview delta „+N“ while a preview is
+ *  active. A route line reads „3 +2 Regionen“ (the delta in the accent
+ *  colour); a „ROUTE“ without steps or a search line shows the delta alone;
+ *  an equation keeps its value — the delta belongs to the route/search world.
+ *  An unknown route token still tints the whole chip route-red. */
+function renderRouteLab(): void {
+  routeLab.textContent = '';
+  routeLab.classList.remove('warn');
+  const n = previewHexes;
+  const showDelta = n !== null && n > 0;
+  if (routeChip.kind === 'route') {
+    if (routeChip.steps > 0) {
+      routeLab.append(`${routeChip.steps} `);
+      // the noun agrees with the number right before it: the delta when one
+      // is shown („3 +2 Regionen“), the step count otherwise („3 Regionen“)
+      if (showDelta && n !== null)
+        routeLab.append(deltaSpan(n), ` ${n === 1 ? 'Region' : 'Regionen'}`);
+      else routeLab.append(routeChip.steps === 1 ? 'Region' : 'Regionen');
+    } else if (showDelta && n !== null) {
+      routeLab.append(deltaSpan(n), ` ${n === 1 ? 'Region' : 'Regionen'}`);
+    } else {
+      routeLab.textContent = 'keine Schritte';
+    }
+    if (routeChip.unknown) {
+      routeLab.append(` · „${routeChip.unknown}" unbekannt`);
+      routeLab.classList.add('warn');
+    }
+    return;
+  }
+  if (routeChip.kind === 'text') {
+    routeLab.textContent = routeChip.text;
+    return;
+  }
+  if (showDelta && n !== null)
+    routeLab.append(deltaSpan(n), ` ${n === 1 ? 'Region' : 'Regionen'}`);
+}
+
+function deltaSpan(n: number): HTMLSpanElement {
+  const el = document.createElement('span');
+  el.className = 'text-accent';
+  el.textContent = `+${n}`;
+  return el;
 }
 
 /** The leading mode glyph: a map pin while the line walks a route, a
@@ -1117,6 +1194,7 @@ function hitRow(
   active: boolean,
   query: string,
   onPick: (place: Place) => void,
+  onJump?: (place: Place) => void,
 ): HTMLLIElement {
   const place = hit.place;
   const li = document.createElement('li');
@@ -1154,8 +1232,24 @@ function hitRow(
   }
   // typo-tolerant hits are marked, so a fuzzy match never looks like a real name
   if (hit.distance !== undefined) kind.textContent = `≈ ${kind.textContent}`;
+  // the route distance is **not** computed here — thirty per-row A* searches
+  // blocked the thread. updateActiveRowDistance appends it to the active row
+  // only; the base text (with the ≈ mark) is kept there for that.
+  kind.dataset['kindBase'] = kind.textContent;
   li.append(ic, name, kind);
-  li.addEventListener('click', () => onPick(place));
+  // a row click is a pick, not a click-away: keep the input focused (the <li>
+  // is not focusable, so a plain click would blur it) — otherwise the blur
+  // handler closes the popover 150 ms later even when the pick failed. A
+  // successful pick closes via insertHitLeg itself; a „Kein Weg“ pick must
+  // leave the list open, exactly like Enter does.
+  li.addEventListener('mousedown', (event) => event.preventDefault());
+  // a plain click appends the hit's leg to the line; Shift+click jumps to the
+  // region — the mouse counterpart of Shift+Enter. Jumping works with or
+  // without a selection; appending flashes when no selection anchors the leg.
+  li.addEventListener('click', (event) => {
+    if (event.shiftKey && onJump) onJump(place);
+    else onPick(place);
+  });
   return li;
 }
 
@@ -1230,6 +1324,27 @@ function closePromptSearch(): void {
   clearSearchPreview();
 }
 
+/** The route distance the active search row shows: from the chain's current start (the
+ *  line's end, or the selection — the same anchor the preview uses) to the
+ *  hit's goal. A whole route reads „N Hex“ (exact). A **partial path** (no way
+ *  through, or the A* budget spent) is not silent — the row shows the true
+ *  distance's lower bound as „≥N Hex“, the `≥` marking that the goal lies at N
+ *  or beyond (the search proved it reached N-1). Null only when there is no
+ *  anchor or the goal sits on another plane. */
+function rowRouteHex(hit: SearchHit): string | null {
+  const anchor = routeStart();
+  if (!anchor) return null;
+  const resolved = resolvePlaceGoal(hit.place);
+  if (!resolved.ok) return null;
+  if (resolved.goal.x === anchor.x && resolved.goal.y === anchor.y)
+    return '0 Hex';
+  const res = computeRoute(anchor, resolved.goal, false, ROW_EXPAND_BUDGET);
+  if (res.ok) return `${res.path.length - 1} Hex`;
+  // Teilpfad / Budget erschöpft: „≥N Hex“, N = reach+1 — lower bound on the true distance.
+  if (res.partial) return `≥${res.partial.cells.length} Hex`;
+  return null;
+}
+
 function renderPromptSearch(): void {
   const text = routeInput.value;
   promptSearchFor = text;
@@ -1249,9 +1364,12 @@ function renderPromptSearch(): void {
   promptSearchActive = hits.length ? 0 : -1;
   for (const [i, hit] of hits.entries())
     promptSearch.append(
-      hitRow(hit, i === promptSearchActive, query, insertHitLeg),
+      hitRow(hit, i === promptSearchActive, query, insertHitLeg, jumpToHit),
     );
   appendSearchTail(promptSearch, hits.length, total);
+  // only the active row pays for a distance: thirty per-row A* searches used
+  // to block the thread on every render — ↑/↓ moves the single computation
+  updateActiveRowDistance();
   // the key-hint footer is static markup below the scrolling list (#promptsearchwrap)
   updateSearchPreview();
 }
@@ -1261,6 +1379,26 @@ function markPromptSearchActive(): void {
   for (let i = 0; i < rows.length; i++)
     rows[i]?.classList.toggle('active', i === promptSearchActive);
   rows[promptSearchActive]?.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * The distance is computed for the **active row only** — thirty per-row A*
+ * searches per render used to block the thread. The base kind text lives in
+ * `dataset.kindBase`, so the distance is appended to (or stripped from) the
+ * active row without rebuilding the list; ↑/↓ and a fresh render move it.
+ */
+function updateActiveRowDistance(): void {
+  for (const el of promptSearch.querySelectorAll<HTMLElement>('.kind'))
+    el.textContent = el.dataset['kindBase'] ?? '';
+  const hit = promptSearchHits[promptSearchActive];
+  const kind =
+    promptSearch.children[promptSearchActive]?.querySelector<HTMLElement>(
+      '.kind',
+    );
+  if (!hit || !kind) return;
+  const base = kind.dataset['kindBase'] ?? '';
+  const dist = rowRouteHex(hit);
+  kind.textContent = dist ? `${base} · ${dist}` : base;
 }
 
 /**
@@ -1275,6 +1413,10 @@ function clearSearchPreview(): void {
   if (!searchPreviewOn) return;
   searchPreviewOn = false;
   view.setPreview(null);
+  // the popover's preview is over — the chip loses its delta (a hover preview
+  // may set a new one on the next pointer move)
+  previewHexes = null;
+  renderRouteLab();
 }
 
 function updateSearchPreview(): void {
@@ -1298,14 +1440,21 @@ function updateSearchPreview(): void {
     pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.path, res.mode);
     searchPreviewOn = true;
+    previewHexes = res.path.length - 1; // the chip's „+N Regionen“ delta
+    renderRouteLab();
   } else if (res?.partial) {
     // no way through — show how far the closest mode got (red ✕ at the end)
     pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.partial.cells, res.partial.mode, res.partial.end);
     searchPreviewOn = true;
+    // the chip must not claim a „+N“ for an unreachable goal
+    previewHexes = null;
+    renderRouteLab();
   } else {
     view.setPreview(null);
     searchPreviewOn = false;
+    previewHexes = null;
+    renderRouteLab();
   }
 }
 
@@ -1326,6 +1475,7 @@ routeInput.addEventListener('keydown', (event) => {
       (promptSearchActive + step + promptSearchHits.length) %
       promptSearchHits.length;
     markPromptSearchActive();
+    updateActiveRowDistance();
     updateSearchPreview();
   } else if (event.key === 'Enter') {
     event.preventDefault(); // pick the hit — the form must not submit
