@@ -159,7 +159,8 @@ export function createCanvas(
 
 export type HoverListener = (
   region: Region | null,
-  cell: { x: number; y: number },
+  // null = the pointer left the canvas (no real cell); pointerleave sends null
+  cell: { x: number; y: number } | null,
 ) => void;
 export type SelectListener = (region: Region | null) => void;
 /** where the map is looking: which plane, how far in, and what part of it is on screen */
@@ -314,7 +315,7 @@ export class MapView {
     canvas.addEventListener('pointerleave', () => {
       this.hoverId = undefined;
       this.draw();
-      if (this.onHover) this.onHover(null, { x: 0, y: 0 });
+      if (this.onHover) this.onHover(null, null);
     });
   }
 

@@ -573,8 +573,58 @@ main.side-collapsed {
   color: #9ccc65;
 }
 
+/* the island's name carries the same land-green as its kind label, so a named
+   island reads as one green unit */
+.hits li.island > .name {
+  color: #9ccc65;
+}
+
+/* the query highlight inside an island name stays land-green too, so a
+   matched island does not flip to accent cyan (the .hl rule would
+   otherwise override the island colour) */
+.hits li.island .name .hl {
+  color: #9ccc65;
+}
+
 .hits li.region .kind {
   color: var(--color-accent);
+}
+
+/* the active row's route distance — text in route-red so it stands out from
+   the kind label, the milestone glyph stays muted (background-color in the
+   ::before). The mask picks up the stroke shape; no DOM/icon churn per
+   active-row change. */
+.hits .kind .dist {
+  color: var(--color-route-red);
+  font-weight: 650;
+}
+
+.hits .kind .dist::before {
+  --milestone-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 13v8'/%3E%3Cpath d='M12 3v3'/%3E%3Cpath d='M18.172 6a2 2 0 0 1 1.414.586l2.06 2.06a1.207 1.207 0 0 1 0 1.708l-2.06 2.06a2 2 0 0 1-1.414.586H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z'/%3E%3C/svg%3E");
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+  vertical-align: -2px;
+  background-color: var(--color-muted);
+  -webkit-mask: var(--milestone-glyph) no-repeat center / contain;
+  mask: var(--milestone-glyph) no-repeat center / contain;
+}
+
+/* the hexagon glyph before an island's area (N Hex) — muted, so it marks the
+   unit without competing with the bold land-green kind text */
+.hits li.island > .kind::before {
+  --hexagon-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16'/%3E%3C/svg%3E");
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+  vertical-align: -2px;
+  background-color: var(--color-muted);
+  -webkit-mask: var(--hexagon-glyph) no-repeat center / contain;
+  mask: var(--hexagon-glyph) no-repeat center / contain;
 }
 
 .hits li:hover {

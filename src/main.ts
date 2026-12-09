@@ -538,7 +538,8 @@ function updateHoverPreview(force = false): void {
 
 view.onHover = (region, cell) => {
   if (!loading.hidden) return; // the loading line owns the status bar meanwhile
-  lastHover = { region, cell };
+  // null cell = the pointer left the canvas — drop the hover, no fake (0,0)
+  lastHover = cell ? { region, cell } : null;
   if (region) {
     const island = view.islandAt(region);
     const where = island?.name
@@ -548,7 +549,9 @@ view.onHover = (region, cell) => {
         : '';
     hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
   } else if (summary)
-    hoverStatus = `${summary.regions.length} Regionen · Zeiger (${cell.x},${cell.y})`;
+    hoverStatus = cell
+      ? `${summary.regions.length} Regionen · Kein Hex (${cell.x},${cell.y})`
+      : `${summary.regions.length} Regionen`;
   else hoverStatus = 'keine Karte geladen';
   if (shiftHeld) updateHoverPreview();
   // without Shift the suffix is stale anyway — recompose cleanly
@@ -1223,12 +1226,16 @@ function hitRow(
     // on another plane may share the x,y with an unrelated island here
     const island =
       r.plane === view.currentPlane ? view.islandNameAt(r) : undefined;
-    kind.textContent =
-      (r.plane === 0 ? 'Region' : `Region · Ebene ${r.plane}`) +
-      (island ? ` · ${island}` : '') +
-      ` · (${r.x},${r.y})`;
+    // no `Region` type prefix — the terrain swatch and the row colour carry
+    // the type; the kind is just the island and the coordinates
+    const parts: string[] = [];
+    if (r.plane !== 0) parts.push(`Ebene ${r.plane}`);
+    if (island) parts.push(island);
+    parts.push(`(${r.x},${r.y})`);
+    kind.textContent = parts.join(' · ');
   } else {
-    kind.textContent = `Insel · ${place.cells} Hex`;
+    // no `Insel` type prefix — the glyph and the bold row carry it
+    kind.textContent = `${place.cells} Hex`;
   }
   // typo-tolerant hits are marked, so a fuzzy match never looks like a real name
   if (hit.distance !== undefined) kind.textContent = `≈ ${kind.textContent}`;
@@ -1398,7 +1405,17 @@ function updateActiveRowDistance(): void {
   if (!hit || !kind) return;
   const base = kind.dataset['kindBase'] ?? '';
   const dist = rowRouteHex(hit);
-  kind.textContent = dist ? `${base} · ${dist}` : base;
+  kind.textContent = base;
+  if (dist) {
+    // the route distance is set apart in route red, not crammed into the
+    // muted kind string — the eye finds it at a glance. The route glyph in
+    // front of it is pure CSS (.dist::before), so no DOM/icon churn per row.
+    kind.append(document.createTextNode(' · '));
+    const d = document.createElement('span');
+    d.className = 'dist';
+    d.textContent = dist;
+    kind.append(d);
+  }
 }
 
 /**

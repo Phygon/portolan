@@ -96,7 +96,11 @@ test('Prompt-Suche: ein führender / öffnet die Trefferbox über dem Eingabefel
   // Regionenzeilen nennen die Insel, auf der sie liegen; der gesuchte Teil
   // des Namens ist hervorgehoben, die Zeile trägt den Tastatur-Hint
   await expect(page.locator('#promptsearch li').first()).toContainText(
-    'Region · Insel Test · (0,0)',
+    'Insel Test · (0,0)',
+  );
+  // the `Region` type prefix is gone — the swatch and row colour carry it
+  await expect(page.locator('#promptsearch li').first()).not.toContainText(
+    'Region',
   );
   await expect(page.locator('#promptsearch .hl').first()).toHaveText('Test');
   // die Hint-Zeile sitzt fest unter der Scroll-Liste, nicht am Listenende
