@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide';
+import { type CopyEntry, copyEntries } from './copy.ts';
 import type { CrSummary } from './cr/parse.ts';
 import {
   buildImageExport,
@@ -2243,7 +2244,10 @@ function scheduleSession(): void {
   sessionTimer = window.setTimeout(persistSession, 400);
 }
 
-view.onView = scheduleSession;
+view.onView = () => {
+  closeCtxMenu(); // ein pan/zoom/fit lässt das Kopiermenü am alten Ort zurück
+  scheduleSession();
+};
 
 /**
  * Re-open the map this browser was last shown: unpack its bytes, run them through
@@ -2367,6 +2371,7 @@ function forgetMap(): void {
   clearRoutePrompt();
   placeIndex = emptySearchIndex();
   updateForget();
+  closeCtxMenu();
 }
 
 forgetButton.addEventListener('click', forgetMap);
@@ -2643,12 +2648,77 @@ document.addEventListener('click', (event) => {
   if (!planePanel.classList.contains('hidden') && !planeBox.contains(target)) {
     togglePanel(planePanel, false);
   }
+  if (!ctxMenu.classList.contains('hidden') && !ctxMenu.contains(target)) {
+    closeCtxMenu();
+  }
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!viewPanel.classList.contains('hidden')) togglePanel(viewPanel, false);
   if (!planePanel.classList.contains('hidden')) togglePanel(planePanel, false);
+  closeCtxMenu();
 });
+// Ein zweiter Rechtsklick schließt ein offenes Kopiermenü — in der Capture-
+// Phase, damit der Klick auf eine Region das gerade geöffnete Menü nicht
+// sofort wieder schließt (der Canvas-Handler öffnet erst in der Bubble-Phase).
+document.addEventListener(
+  'contextmenu',
+  (event) => {
+    if (!ctxMenu.contains(event.target as Node)) closeCtxMenu();
+  },
+  true,
+);
+
+/**
+ * Rechtsklick-Kontextmenü: Kopieren von Koordinaten, Name, Terrain und
+ * Inselname — csmapfx' Popup „Zwischenablage“ (`map.cpp`), ohne dessen
+ * Bearbeitungs-Einträge (Umbenennen, Terraformen, Insel benennen). Steht am
+ * Cursor, geklemmt in den Viewport; Einträge ohne Wert fehlen (`copyEntries`).
+ * Der Rechtsklick selbst ändert die Selektion nicht — wie in csmapfx.
+ */
+const ctxMenu = $<HTMLDivElement>('ctxmenu');
+
+function closeCtxMenu(): void {
+  togglePanel(ctxMenu, false);
+}
+
+view.onContextPick = (region, clientX, clientY) => {
+  ctxMenu.innerHTML = '';
+  const islandName = view.islandNameAt(region);
+  for (const entry of copyEntries(region, islandName)) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className =
+      'flex cursor-pointer items-baseline justify-between gap-4 rounded px-2 py-1 text-left hover:bg-control';
+    const label = document.createElement('span');
+    label.className = 'shrink-0 text-muted';
+    label.textContent = entry.label;
+    const value = document.createElement('span');
+    value.className = 'wrap-anywhere text-right';
+    value.textContent = entry.value;
+    item.append(label, value);
+    item.addEventListener('click', () => {
+      closeCtxMenu();
+      void copyValue(entry);
+    });
+    ctxMenu.append(item);
+  }
+  togglePanel(ctxMenu, true);
+  // am Cursor platzieren, aber im Viewport bleiben
+  const w = ctxMenu.offsetWidth;
+  const h = ctxMenu.offsetHeight;
+  ctxMenu.style.left = `${Math.max(4, Math.min(clientX, window.innerWidth - w - 4))}px`;
+  ctxMenu.style.top = `${Math.max(4, Math.min(clientY, window.innerHeight - h - 4))}px`;
+};
+
+async function copyValue(entry: CopyEntry): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(entry.value);
+    showStatus(`${entry.label} kopiert`, false);
+  } catch {
+    showStatus('Kopieren fehlgeschlagen', true);
+  }
+}
 
 islandsToggle.addEventListener('change', () => {
   view.showIslands = islandsToggle.checked;

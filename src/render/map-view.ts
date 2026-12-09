@@ -197,6 +197,14 @@ export class MapView {
    * **without moving the selection** — `main.ts` answers with the route.
    */
   onShiftCommit: ((from: Region, to: Region) => void) | null = null;
+  /**
+   * Right-click on a region: the app opens its copy menu at the cursor
+   * (csmapfx's popup, `map.cpp`). Fires only when a region was picked — an
+   * empty hex leaves the browser's own context menu alone, as csmapfx does.
+   */
+  onContextPick:
+    | ((region: Region, clientX: number, clientY: number) => void)
+    | null = null;
   /** fired when the user pans, zooms or fits, so the app can remember the view */
   onView: ((viewport: Viewport) => void) | null = null;
 
@@ -302,6 +310,7 @@ export class MapView {
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
+    canvas.addEventListener('contextmenu', this.onContextMenu);
     canvas.addEventListener('pointerleave', () => {
       this.hoverId = undefined;
       this.draw();
@@ -1757,6 +1766,9 @@ export class MapView {
       this.notifyView();
       return;
     }
+    // nur der Linksklick selektiert — Rechtsklick gehört dem Kontextmenü
+    // (csmapfx: die rechte Maustaste popuppt, selektiert nie)
+    if (e.button !== 0) return;
     const picked = this.pick(e.clientX, e.clientY);
     const current = this.selectedRegion;
     // Shift+click: route from the chain's start to the clicked region — the
@@ -1779,6 +1791,19 @@ export class MapView {
         : picked;
     if (this.onSelect) this.onSelect(this.selectedRegion);
     this.draw();
+  };
+
+  /**
+   * Rechtsklick: die Region unter dem Cursor picken und der App überlassen.
+   * Ohne Region bleibt das native Menü (csmapfx: kein Popup, kein Schlucken);
+   * mit Region wird es unterdrückt und `onContextPick` gefeuert.
+   */
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (!this.onContextPick) return;
+    const region = this.pick(e.clientX, e.clientY);
+    if (!region) return;
+    e.preventDefault();
+    this.onContextPick(region, e.clientX, e.clientY);
   };
 
   private worldCell(

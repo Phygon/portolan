@@ -426,3 +426,61 @@ test('/name in einer Route-Zeile wird aufgelöst', async ({ page }) => {
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Rechtsklick auf eine Region öffnet das Kopiermenü', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Testheim per Suche anwählen und ans Zentrum fliegen — damit sitzt der
+  // Rechtsklick deterministisch auf einer bekannten Region (0,0).
+  await page.locator('#routeinput').fill('/Testheim');
+  await expect(page.locator('#promptsearchwrap')).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText('Testheim', {
+    timeout: 5_000,
+  });
+  // der Flug zur Region animiert ~320 ms — erst danach sitzt Testheim
+  // sicher im Canvas-Zentrum
+  await page.waitForTimeout(600);
+
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.width ?? 0) / 2;
+  const cy = (box?.height ?? 0) / 2;
+  const detailBefore = await page.locator('#detail').textContent();
+
+  await page
+    .locator('#map')
+    .click({ button: 'right', position: { x: cx, y: cy } });
+
+  const menu = page.locator('#ctxmenu');
+  await expect(menu).toBeVisible();
+  // Koordinaten, Name, Terrain, Insel — alle vier Felder hat Testheim
+  await expect(menu.locator('button')).toHaveCount(4);
+  await expect(
+    menu.locator('button', { hasText: 'Koordinaten' }),
+  ).toContainText('0,0');
+  await expect(menu.locator('button', { hasText: 'Insel' })).toContainText(
+    'Test',
+  );
+
+  // Rechtsklick ändert die Selektion nicht (csmapfx: popuppt, selektiert nie)
+  expect(await page.locator('#detail').textContent()).toBe(detailBefore);
+
+  // Koordinaten copyen — im csmapfx-Format „x,y“, ohne Klammern
+  await menu.locator('button', { hasText: 'Koordinaten' }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator('#status')).toContainText('Koordinaten kopiert');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('0,0');
+
+  // Esc schließt das Menü wieder
+  await page
+    .locator('#map')
+    .click({ button: 'right', position: { x: cx, y: cy } });
+  await expect(menu).toBeVisible();
+  await page.locator('body').press('Escape');
+  await expect(menu).toBeHidden();
+});

@@ -228,6 +228,13 @@
     <main>
       <div id="canvaswrap">
         <canvas id="map" width="1200" height="800"></canvas>
+        <!-- Rechtsklick-Kontextmenü (Kopieren von Koordinaten/Name/Terrain/
+             Insel, main.ts): positioniert am Cursor, geklemmt in den
+             Viewport; hidden/flex werden gemeinsam getoggelt. -->
+        <div
+          id="ctxmenu"
+          class="fixed z-50 hidden w-max max-w-xs flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        ></div>
         <div id="loading" hidden>
           <!-- Die Karte als Panel: Export und Parse lassen den Schleier nicht
                erahnen, sondern lesen sich wie ein Dialog über der Karte. -->
