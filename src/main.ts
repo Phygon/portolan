@@ -35,13 +35,8 @@ import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
-import {
-  findPathDetailed,
-  type HexPos,
-  hexDistance,
-  type RouteMode,
-  routeCost,
-} from './route/astar.ts';
+import type { HexPos } from './route/astar.ts';
+import { computeRouteCore, type RouteOutcome } from './route/compute.ts';
 import {
   EXPR_HELP,
   VARIABLES as EXPR_VARIABLES,
@@ -460,7 +455,9 @@ function clearPreview(): void {
   applyHoverStatus();
 }
 
-function updateHoverPreview(force = false): void {
+let hoverToken = 0;
+
+async function updateHoverPreview(force = false): Promise<void> {
   const hover = lastHover;
   // while the `/` popover is open the search owns the preview; and a
   // selection on another plane never anchors a route: after a plane switch
@@ -472,6 +469,7 @@ function updateHoverPreview(force = false): void {
     selected.plane !== view.currentPlane ||
     !hover?.region
   ) {
+    ++hoverToken; // invalidate an in-flight preview so it cannot overwrite this clear
     clearPreview();
     previewSuffix = '';
     // while the popover is open the search owns the preview — its delta stays;
@@ -492,6 +490,7 @@ function updateHoverPreview(force = false): void {
   // selection — so Shift+clicks keep chaining what you see
   const start = routeStart() ?? { x: selected.x, y: selected.y };
   if (r.x === start.x && r.y === start.y) {
+    ++hoverToken; // invalidate an in-flight preview so it cannot overwrite this clear
     view.setPreview(null); // the route to yourself is a dot
     view.setBlockedCursor(false);
     previewSuffix = '';
@@ -501,12 +500,16 @@ function updateHoverPreview(force = false): void {
     applyHoverStatus();
     return;
   }
-  const res = computeRoute(
+  const token = ++hoverToken;
+  const res = await computeRouteAsync(
     start,
     { x: r.x, y: r.y },
     altHeld,
     PREVIEW_MAX_EXPAND,
   );
+  // latest wins: a newer pointermove (or a key release) posted after this one,
+  // so this result is stale — drop it, the newer preview owns the map
+  if (token !== hoverToken) return;
   if (res.ok) {
     pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.path, res.mode);
@@ -1338,14 +1341,19 @@ function closePromptSearch(): void {
  *  distance's lower bound as „≥N Hex“, the `≥` marking that the goal lies at N
  *  or beyond (the search proved it reached N-1). Null only when there is no
  *  anchor or the goal sits on another plane. */
-function rowRouteHex(hit: SearchHit): string | null {
+async function rowRouteHex(hit: SearchHit): Promise<string | null> {
   const anchor = routeStart();
   if (!anchor) return null;
   const resolved = resolvePlaceGoal(hit.place);
   if (!resolved.ok) return null;
   if (resolved.goal.x === anchor.x && resolved.goal.y === anchor.y)
     return '0 Hex';
-  const res = computeRoute(anchor, resolved.goal, false, ROW_EXPAND_BUDGET);
+  const res = await computeRouteAsync(
+    anchor,
+    resolved.goal,
+    false,
+    ROW_EXPAND_BUDGET,
+  );
   if (res.ok) return `${res.path.length - 1} Hex`;
   // Teilpfad / Budget erschöpft: „≥N Hex“, N = reach+1 — lower bound on the true distance.
   if (res.partial) return `≥${res.partial.cells.length} Hex`;
@@ -1394,7 +1402,9 @@ function markPromptSearchActive(): void {
  * `dataset.kindBase`, so the distance is appended to (or stripped from) the
  * active row without rebuilding the list; ↑/↓ and a fresh render move it.
  */
-function updateActiveRowDistance(): void {
+let rowToken = 0;
+
+async function updateActiveRowDistance(): Promise<void> {
   for (const el of promptSearch.querySelectorAll<HTMLElement>('.kind'))
     el.textContent = el.dataset['kindBase'] ?? '';
   const hit = promptSearchHits[promptSearchActive];
@@ -1404,7 +1414,9 @@ function updateActiveRowDistance(): void {
     );
   if (!hit || !kind) return;
   const base = kind.dataset['kindBase'] ?? '';
-  const dist = rowRouteHex(hit);
+  const token = ++rowToken;
+  const dist = await rowRouteHex(hit);
+  if (token !== rowToken) return; // stale: a newer ↑/↓ or render won
   kind.textContent = base;
   if (dist) {
     // the route distance is set apart in route red, not crammed into the
@@ -1436,7 +1448,9 @@ function clearSearchPreview(): void {
   renderRouteLab();
 }
 
-function updateSearchPreview(): void {
+let searchToken = 0;
+
+async function updateSearchPreview(): Promise<void> {
   const place = promptSearchWrap.hidden
     ? undefined
     : promptSearchHits[promptSearchActive]?.place;
@@ -1444,15 +1458,17 @@ function updateSearchPreview(): void {
     place && selected && selected.plane === view.currentPlane
       ? resolvePlaceGoal(place)
       : null;
+  const token = ++searchToken;
   const res =
     resolved?.ok && selected
-      ? computeRoute(
+      ? await computeRouteAsync(
           routeStart() ?? { x: selected.x, y: selected.y },
           resolved.goal,
           altHeld,
           PREVIEW_MAX_EXPAND,
         )
       : null;
+  if (token !== searchToken) return; // stale: a newer ↑/↓ or key won
   if (res?.ok) {
     pinnedStatus = null; // a fresh sketch supersedes the pinned message
     view.setPreview(res.path, res.mode);
@@ -1785,67 +1801,84 @@ promptMode
  * re-anchor it.
  */
 /**
- * The route search itself. The mode follows the start cell: a start on open
- * water (ocean or an empty cell — a ship's position) tries **sea first**, a
- * start on land tries **land first**; the other mode is always the fallback,
- * so island targets still route over water and coastal starts still reach
- * inland goals. The goal-cell exemption (a sea route ends by landing) applies
- * to sea routes only — a land route must reach its goal over land like every
- * other cell, which is what makes a land route to open water fall back to
- * the sea instead of stepping onto a raft. `maxExpand` caps the search for
- * the interactive hover preview.
+ * The route search on the main thread — the **box-write** path (Shift+click
+ * chains a route, a popover pick appends a leg). It is a one-shot, not a
+ * per-pointermove preview, so the brief block is fine; the mode choice and A*
+ * live in `route/compute.ts` (`computeRouteCore`). `maxExpand` caps the search
+ * (the interactive previews cap it low — see `computeRouteAsync`).
  */
-type RouteOutcome =
-  | { ok: true; path: HexPos[]; mode: RouteMode }
-  | {
-      ok: false;
-      /** the best partial walk either mode managed — no way through */
-      partial: { cells: HexPos[]; end: HexPos; mode: RouteMode } | null;
-    };
-
 function computeRoute(
   from: HexPos,
   goal: HexPos,
   forceSea: boolean,
   maxExpand?: number,
 ): RouteOutcome {
-  const start = view.terrainAt(from.x, from.y);
-  const seaStart = start === 'ocean' || start === undefined;
-  const modes: RouteMode[] = forceSea
-    ? ['sea']
-    : seaStart
-      ? ['sea', 'land']
-      : ['land', 'sea'];
-  let best: {
-    cells: HexPos[];
-    end: HexPos;
-    mode: RouteMode;
-    d: number;
-  } | null = null;
-  for (const mode of modes) {
-    const enter = (x: number, y: number): number =>
-      mode === 'sea' && x === goal.x && y === goal.y
-        ? 1
-        : routeCost(mode, view.terrainAt(x, y));
-    const outcome = findPathDetailed(
+  return computeRouteCore(from, goal, forceSea, maxExpand, (x, y) =>
+    view.terrainAt(x, y),
+  );
+}
+
+/**
+ * The route search **on the route worker** — off the GUI thread, so a
+ * pointermove or keystroke never blocks it. The terrain of the plane on screen
+ * is posted to the worker on map load / plane switch (`postTerrain`); each
+ * request carries an id and resolves with its outcome. The interactive previews
+ * wrap this with a latest-wins token so a stale pointermove does not overwrite
+ * a newer preview.
+ */
+let routeWorker: Worker | null = null;
+let routeReqId = 0;
+const routePending = new Map<number, (outcome: RouteOutcome) => void>();
+
+function getRouteWorker(): Worker {
+  if (!routeWorker) {
+    routeWorker = new Worker(
+      new URL('./worker/route-worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    routeWorker.addEventListener(
+      'message',
+      (event: MessageEvent<{ id: number; outcome: RouteOutcome }>) => {
+        const { id, outcome } = event.data;
+        const resolve = routePending.get(id);
+        if (resolve) {
+          routePending.delete(id);
+          resolve(outcome);
+        }
+      },
+    );
+  }
+  return routeWorker;
+}
+
+/** Post the terrain of the plane on screen to the route worker. */
+function postTerrain(): void {
+  if (!summary) return;
+  const terrain = new Map<string, Terrain>();
+  const plane = view.currentPlane;
+  for (const r of summary.regions)
+    if (r.plane === plane) terrain.set(`${r.x},${r.y}`, r.terrain);
+  getRouteWorker().postMessage({ type: 'terrain', terrain });
+}
+
+function computeRouteAsync(
+  from: HexPos,
+  goal: HexPos,
+  forceSea: boolean,
+  maxExpand?: number,
+): Promise<RouteOutcome> {
+  const id = ++routeReqId;
+  return new Promise<RouteOutcome>((resolve) => {
+    routePending.set(id, resolve);
+    getRouteWorker().postMessage({
+      type: 'route',
+      id,
       from,
       goal,
-      maxExpand === undefined ? { enter } : { enter, maxExpand },
-    );
-    if (outcome && 'cells' in outcome)
-      return { ok: true, path: outcome.cells, mode };
-    if (outcome) {
-      // the partial path that ended closest to the goal wins the display
-      const d = hexDistance(
-        outcome.failure.end.x,
-        outcome.failure.end.y,
-        goal.x,
-        goal.y,
-      );
-      if (!best || d < best.d) best = { ...outcome.failure, mode, d };
-    }
-  }
-  return { ok: false, partial: best };
+      forceSea,
+      maxExpand,
+    });
+  });
 }
 
 /**
@@ -2264,6 +2297,7 @@ function show(s: CrSummary, name: string, ms: number): void {
         ? restore.plane
         : (s.planes[0] ?? 0);
     view.setData(s.regions, plane);
+    postTerrain(); // the route worker needs the terrain of this plane
     markPlane(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
     persistSession(); // the view as it now stands: here, not from the packing that runs beside it
@@ -2470,6 +2504,7 @@ function selectPlane(plane: number): void {
   markPlane(plane);
   afterPaint(`Ebene ${plane} …`, () => {
     view.setData(s.regions, plane);
+    postTerrain(); // the route worker needs the terrain of this plane
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
     statusEl.textContent = reportLine(s, false);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
