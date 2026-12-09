@@ -6,11 +6,13 @@ import { type CrSummary, parseCr } from '../cr/parse.ts';
 interface Request {
   buffer: ArrayBuffer;
   name: string;
+  /** sequence id from the main thread, echoed back so stale answers get dropped */
+  id: number;
 }
 
 type Response =
-  | { ok: true; name: string; ms: number; summary: CrSummary }
-  | { ok: false; name: string; error: string };
+  | { ok: true; id: number; name: string; ms: number; summary: CrSummary }
+  | { ok: false; id: number; name: string; error: string };
 
 const post = (message: Response): void => {
   (self as unknown as { postMessage(m: Response): void }).postMessage(message);
@@ -24,6 +26,7 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
     const summary = parseCr(text, charset);
     post({
       ok: true,
+      id: request.id,
       name: request.name,
       ms: performance.now() - started,
       summary,
@@ -31,6 +34,7 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
   } catch (error) {
     post({
       ok: false,
+      id: request.id,
       name: request.name,
       error: error instanceof Error ? error.message : String(error),
     });

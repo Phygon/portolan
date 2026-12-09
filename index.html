@@ -84,11 +84,29 @@
           Öffnen
         </span>
       </label>
+      <!-- Karten-Menü wie das „Ansicht“-Popover: das äußere div trägt keine
+           Display-Klasse, damit das hidden-Attribut (main.ts) gewinnt. -->
+      <div id="mapsbox" class="relative">
+        <button
+          id="mapsbtn"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text"
+          title="Gespeicherte Karten — umschalten und schließen"
+          aria-haspopup="true"
+        >
+          <i data-lucide="map" width="15" height="15" aria-hidden="true"></i>
+          <span>Karten</span>
+        </button>
+        <div
+          id="mapspanel"
+          class="absolute left-0 top-full z-40 mt-1.5 hidden w-[min(30rem,calc(100vw-24px))] flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        ></div>
+      </div>
       <button
         id="forget"
         type="button"
         class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
-        title="Karte schließen und aus dem Browser löschen"
+        title="Karte schließen — sie bleibt in der Bibliothek"
         disabled
       >
         <i data-lucide="x" width="15" height="15"></i>

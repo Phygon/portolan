@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Fullscreen,
   Layers,
+  Map as MapIcon,
   MapPin,
   PanelRightClose,
   PanelRightOpen,
@@ -65,17 +66,22 @@ import {
 } from './search/search.ts';
 import {
   clearIslandNames,
-  clearReport,
+  clearSession,
+  deleteReport,
   type FlagStore,
+  listReports,
   MAX_REPORT_BYTES,
   type MapSession,
   type ReportSave,
   readIslandNames,
   readReport,
   readSession,
+  readStoredReport,
   readView,
   reportId,
+  type StoredReport,
   saveIslandName,
+  touchReport,
   writeReport,
   writeSession,
   writeView,
@@ -90,6 +96,7 @@ createIcons({
     FolderOpen,
     Fullscreen,
     Layers,
+    Map: MapIcon,
     MapPin,
     PanelRightClose,
     PictureInPicture2,
@@ -101,10 +108,10 @@ createIcons({
   },
 });
 
-type WorkerRequest = { buffer: ArrayBuffer; name: string };
+type WorkerRequest = { buffer: ArrayBuffer; name: string; id: number };
 type WorkerResponse =
-  | { ok: true; name: string; ms: number; summary: CrSummary }
-  | { ok: false; name: string; error: string };
+  | { ok: true; id: number; name: string; ms: number; summary: CrSummary }
+  | { ok: false; id: number; name: string; error: string };
 
 const $ = <T extends Element>(id: string): T => {
   const el = document.getElementById(id);
@@ -125,6 +132,9 @@ const planeBox = $<HTMLDivElement>('planebox');
 const planeButton = $<HTMLButtonElement>('planebtn');
 const planePanel = $<HTMLDivElement>('planepanel');
 const planeText = $<HTMLSpanElement>('planetext');
+const mapsBox = $<HTMLDivElement>('mapsbox');
+const mapsButton = $<HTMLButtonElement>('mapsbtn');
+const mapsPanel = $<HTMLDivElement>('mapspanel');
 const fitButton = $<HTMLButtonElement>('fit');
 const forgetButton = $<HTMLButtonElement>('forget');
 const exportCrButton = $<HTMLButtonElement>('exportcr');
@@ -186,6 +196,9 @@ const promptHelp = $<HTMLUListElement>('prompthelp');
 
 let summary: CrSummary | null = null;
 let worker: Worker | null = null;
+/** Parse-request sequence: the id of the newest request the screen waits for. */
+let workerSeq = 0;
+let wantedWorkerId = -1;
 /**
  * Island names typed into the sidebar, for the report that is open now, plus the
  * id of that report. They live in `localStorage` under that id, so the same file
@@ -232,6 +245,8 @@ function getWorker(): Worker {
       'message',
       (event: MessageEvent<WorkerResponse>) => {
         const message = event.data;
+        // a switch overtook the parse: the newer request owns the map, stale is dropped
+        if (message.id !== wantedWorkerId) return;
         if (!message.ok) {
           loading.hidden = true;
           if (!summary) drop.hidden = false; // empty viewer: hint again
@@ -243,6 +258,18 @@ function getWorker(): Worker {
     );
   }
   return worker;
+}
+
+/**
+ * Hand bytes to the parse worker under a sequence id: when a switch overtakes the
+ * parse, the response for the older id is dropped — the newer parse owns the map.
+ */
+function postParse(buffer: ArrayBuffer, name: string): void {
+  wantedWorkerId = ++workerSeq;
+  getWorker().postMessage(
+    { buffer, name, id: wantedWorkerId } satisfies WorkerRequest,
+    [buffer],
+  );
 }
 
 const view = new MapView(canvas);
@@ -2476,7 +2503,7 @@ function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
   for (const [type, count] of Object.entries(s.blockCounts))
     if (type !== 'REGION') other += count;
   return (
-    `${currentName ?? 'Karte'} · Runde ${s.turn ?? '?'} · ${s.regions.length} Regionen · ${other} andere Blöcke · ` +
+    `${currentName ?? 'Karte'} · ${s.regions.length} Regionen · Runde ${s.turn ?? '?'} · ${other} andere Blöcke · ` +
     `${s.charset}${ms === undefined ? '' : ` · ${Math.round(ms)} ms`}` +
     (spritesFailed ? ' · ohne Terrain-Bilder' : '') +
     (restored ? ' · wiederhergestellt' : '') +
@@ -2516,6 +2543,7 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
         savedAt: Date.now(),
         binary: binaryFor(s),
         data: bytes,
+        regions: s.regions.length,
       });
     } catch {
       outcome = 'failed';
@@ -2588,28 +2616,35 @@ async function upgradeReport(s: CrSummary): Promise<void> {
   const binary = binaryFor(s);
   if (!binary) return;
   try {
-    await writeReport({ ...pending, binary });
+    await writeReport({ ...pending, binary, regions: s.regions.length });
   } catch {
     // the store refused: the next visit takes the worker path again
   }
 }
 
-/**
- * Re-open the map this browser was last shown. With a binary on file the parsed
- * map is read straight back — no worker, no text parse — and the report bytes
- * sit by for the `.cr` export; without one (or with one this version cannot
- * read) the bytes go through the same worker a drop uses, and the result is
- * saved back with a binary. Either way the plane, the zoom and the pan come back.
- */
+/** Re-open the map this browser was last shown. Only with a session: after
+ *  „Schließen“ gibt es keine, und dann bleibt der Start leer — die Karte
+ *  liegt weiter in der Bibliothek und lässt sich dort wieder öffnen. */
 async function restoreReport(): Promise<void> {
-  const stored = await readReport(store);
-  if (!stored) return;
   const session = readSession(store);
-  if (session && session.report !== stored.report) {
-    report = null;
-    currentName = null;
-    return; // a leftover view of a different map: nothing to restore
-  }
+  if (!session) return; // nothing open on the last visit
+  const stored = await readReport(store);
+  if (!stored || session.report !== stored.report) return;
+  await openStored(stored, session);
+  void touchReport(stored.report);
+}
+
+/**
+ * Put one stored map on screen. With a binary on file the parsed map is read
+ * straight back — no worker, no text parse — and the report bytes sit by for the
+ * `.cr` export; without one (or with one this version cannot read) the bytes go
+ * through the same worker a drop uses, and the result is saved back with a
+ * binary. Either way the plane, the zoom and the pan come back.
+ */
+async function openStored(
+  stored: StoredReport,
+  session: MapSession | null,
+): Promise<void> {
   const bytes = stored.data; // a structured clone out of IndexedDB: ours to keep
   pendingRestore = session;
   currentBytes = bytes;
@@ -2636,10 +2671,7 @@ async function restoreReport(): Promise<void> {
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength,
   );
-  getWorker().postMessage(
-    { buffer, name: stored.name } satisfies WorkerRequest,
-    [buffer],
-  );
+  postParse(buffer, stored.name);
 }
 
 async function loadFile(file: File): Promise<void> {
@@ -2653,9 +2685,7 @@ async function loadFile(file: File): Promise<void> {
   currentName = file.name;
   storageNote = '';
   stage(`parsen ${file.name} (${size}) …`);
-  getWorker().postMessage({ buffer, name: file.name } satisfies WorkerRequest, [
-    buffer,
-  ]);
+  postParse(buffer, file.name);
 }
 
 fileInput.addEventListener('change', () => {
@@ -2707,12 +2737,18 @@ for (const box of [minimapBox, legendBox, exportBox, regionBox]) {
 }
 
 /**
- * Throw the map away: off the screen and out of storage, so the next visit opens empty
- * instead of restoring it. The typed island names go with it — they belong to this map.
+ * Take the current map off the screen — the library keeps it. The session
+ * loses its map, so the next visit starts empty instead of falling back to
+ * the library's newest entry; the typed island names stay with the map.
  */
-function forgetMap(): void {
-  void clearReport(store);
-  clearIslandNames(store);
+function closeCurrentMap(): void {
+  if (!report) return;
+  resetViewer();
+  clearSession(store);
+}
+
+/** Clear the screen back to the empty viewer — storage stays untouched. */
+function resetViewer(): void {
   view.setPath(null);
   routeAnchor = null;
   clearPreview();
@@ -2746,7 +2782,100 @@ function forgetMap(): void {
   closeCtxMenu();
 }
 
-forgetButton.addEventListener('click', forgetMap);
+forgetButton.addEventListener('click', closeCurrentMap);
+
+// --- Das Karten-Popover: die Bibliothek gespeicherter Karten -----------------
+
+/** Die Ansicht auf eine andere gespeicherte Karte umschalten; die offene
+ *  Karte schließt nur das Panel. */
+async function switchToMap(id: string): Promise<void> {
+  togglePanel(mapsPanel, false);
+  if (id === report) return; // schon auf dem Schirm
+  const stored = await readStoredReport(id);
+  if (!stored) {
+    await renderMapsPanel(); // inzwischen verschwunden: die Liste frisiert sich neu
+    return;
+  }
+  const session = readSession(store);
+  await openStored(stored, session && session.report === id ? session : null);
+  void touchReport(id);
+}
+
+/**
+ * Eine Karte schließen: aus der Bibliothek weg, ihre Inselnamen gehen mit —
+ * und vom Schirm, wenn sie die offene ist.
+ */
+async function closeMap(id: string): Promise<void> {
+  await deleteReport(id);
+  clearIslandNames(id, store);
+  if (id === report) resetViewer();
+  await renderMapsPanel();
+}
+
+/** Das Popover füllen: jede gespeicherte Karte, die offene markiert, jede
+ *  Zeile schließbar. */
+async function renderMapsPanel(): Promise<void> {
+  mapsPanel.innerHTML = '';
+  const entries = await listReports(store);
+  if (entries.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'px-2 py-1.5 text-sm text-muted';
+    empty.textContent = 'keine gespeicherten Karten';
+    mapsPanel.append(empty);
+    return;
+  }
+  for (const entry of entries) {
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-0.5 rounded hover:bg-control';
+    row.dataset['map'] = entry.report;
+    const active = entry.report === report;
+    const open = document.createElement('button');
+    open.type = 'button';
+    // eine Zeile: Name links (kürzt), Regionzahl und Größe rechtsbündig dahinter
+    open.className = `flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left${
+      active ? ' bg-control text-accent' : ''
+    }`;
+    open.title = active ? `${entry.name} ist offen` : `${entry.name} öffnen`;
+    const name = document.createElement('span');
+    name.className = 'min-w-0 flex-1 truncate';
+    // die Endung braucht die Zeile nicht zu nennen — Title und aria-label
+    // führen den vollen Dateinamen weiter
+    name.textContent = entry.name.replace(/\.(cr|txt)$/i, '');
+    const meta = document.createElement('span');
+    meta.className = 'shrink-0 text-xs tabular-nums text-muted';
+    const parts: string[] = [];
+    if (entry.regions != null) parts.push(`${entry.regions} Regionen`);
+    if (entry.turn != null) parts.push(`Runde ${entry.turn}`);
+    parts.push(`${(entry.size / (1024 * 1024)).toFixed(1)} MB`);
+    meta.textContent = parts.join(' · ');
+    open.append(name, meta);
+    open.addEventListener('click', () => {
+      void switchToMap(entry.report);
+    });
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className =
+      'cursor-pointer rounded p-1 text-base leading-none text-muted hover:text-text';
+    close.title = 'Karte aus der Bibliothek löschen';
+    close.setAttribute('aria-label', `${entry.name} löschen`);
+    // Ein Text-Glyph statt <i data-lucide>: ein zweiter createIcons-Lauf würde
+    // das ganze Dokument nach Platzhaltern durchsuchen und für die bereits
+    // gesetzten Header-Icons Warnungen streuen.
+    close.textContent = '×';
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      void closeMap(entry.report);
+    });
+    row.append(open, close);
+    mapsPanel.append(row);
+  }
+}
+
+mapsButton.addEventListener('click', () => {
+  const opening = mapsPanel.classList.contains('hidden');
+  togglePanel(mapsPanel, opening);
+  if (opening) void renderMapsPanel();
+});
 
 islandInput.addEventListener('input', syncIslandSave);
 islandInput.addEventListener('keydown', (event) => {
@@ -3022,6 +3151,9 @@ document.addEventListener('click', (event) => {
   if (!planePanel.classList.contains('hidden') && !planeBox.contains(target)) {
     togglePanel(planePanel, false);
   }
+  if (!mapsPanel.classList.contains('hidden') && !mapsBox.contains(target)) {
+    togglePanel(mapsPanel, false);
+  }
   if (!ctxMenu.classList.contains('hidden') && !ctxMenu.contains(target)) {
     closeCtxMenu();
   }
@@ -3030,6 +3162,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (!viewPanel.classList.contains('hidden')) togglePanel(viewPanel, false);
   if (!planePanel.classList.contains('hidden')) togglePanel(planePanel, false);
+  if (!mapsPanel.classList.contains('hidden')) togglePanel(mapsPanel, false);
   closeCtxMenu();
 });
 // Ein zweiter Rechtsklick schließt ein offenes Kopiermenü — in der Capture-

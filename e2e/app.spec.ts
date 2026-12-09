@@ -381,7 +381,9 @@ test('$-Cheatheet: Liste der Funktionen & Variablen, Enter fügt ein', async ({
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
-test('verwirft die Karte wieder', async ({ page }) => {
+test('Schließen nimmt die Karte vom Schirm, behält sie in der Bibliothek', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
   await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
@@ -389,6 +391,78 @@ test('verwirft die Karte wieder', async ({ page }) => {
   await page.locator('#forget').click();
   await expect(page.locator('#status')).toHaveText('keine Karte geladen');
   await expect(page.locator('#forget')).toBeDisabled();
+
+  // nur vom Schirm weg — die Bibliothek führt die Karte weiter
+  await page.locator('#mapsbtn').click();
+  await expect(page.locator('#mapspanel [data-map]')).toHaveCount(1);
+
+  // und ein Neustart fällt nicht automatisch darauf zurück
+  await page.reload();
+  await expect(page.locator('#status')).toHaveText('keine Karte geladen');
+});
+
+test('Karten-Popover listet, schaltet um und schließt', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  // Das Merken läuft nach dem ersten Paint: kurz warten, damit der Write done ist.
+  await page.waitForTimeout(500);
+
+  // Zweite Karte laden: beide liegen jetzt in der Bibliothek.
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny2.cr'));
+  await expect(page.locator('#status')).toContainText('Runde 43', {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(500);
+
+  // Popover: beide Karten, die offene markiert; die Zeile nennt Regionen und
+  // Runde vor der Größe.
+  await page.locator('#mapsbtn').click();
+  const panel = page.locator('#mapspanel');
+  await expect(panel.locator('[data-map]')).toHaveCount(2);
+  await expect(panel.locator('[data-map="tiny.cr#42"]')).toContainText(
+    '8 Regionen · Runde 42',
+  );
+  await expect(
+    panel.locator('[data-map="tiny2.cr#43"]').locator('button').first(),
+  ).toHaveClass(/text-accent/);
+
+  // Umschalten auf tiny.cr: die Zeile markiert sich als offen, tiny2 bleibt gemerkt.
+  // (Über die Status-Zeile nicht prüfbar: die Maus liegt beim Umschalten über der
+  // Karte, und die Zeile gehört dann dem Hover-Text.)
+  await panel
+    .locator('[data-map="tiny.cr#42"]')
+    .locator('button')
+    .first()
+    .click();
+  await page.locator('#mapsbtn').click();
+  await expect(panel.locator('[data-map]')).toHaveCount(2);
+  await expect(
+    panel.locator('[data-map="tiny.cr#42"]').locator('button').first(),
+  ).toHaveClass(/text-accent/);
+
+  // tiny2.cr über das × löschen: aus der Liste weg, tiny.cr#42 bleibt die offene.
+  await panel
+    .locator('[data-map="tiny2.cr#43"]')
+    .locator('button[aria-label="tiny2.cr löschen"]')
+    .click();
+  await expect(panel.locator('[data-map]')).toHaveCount(1);
+  await expect(panel.locator('[data-map]')).toHaveAttribute(
+    'data-map',
+    'tiny.cr#42',
+  );
+
+  // Die offene Karte über „Schließen" vom Schirm nehmen — die Bibliothek
+  // behält sie (gelöscht wird nur über das × in der Zeile).
+  await page.locator('#forget').click();
+  await expect(page.locator('#status')).toHaveText('keine Karte geladen');
+  await page.locator('#mapsbtn').click();
+  await expect(panel.locator('[data-map="tiny.cr#42"]')).toHaveCount(1);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
 test('/name in einer Route-Zeile wird aufgelöst', async ({ page }) => {

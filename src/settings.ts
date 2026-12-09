@@ -1,14 +1,17 @@
 /**
- * The three header checkboxes and the opened report, kept between visits.
+ * The three header checkboxes, the map library and the opened report, kept between
+ * visits.
  *
  * Small stuff (toggles, session, island names) lives in `localStorage`, which is
  * passed in rather than reached for, so the module works in a browser, in Node
  * tests, and in a browser that blocks storage (private mode) — in every blocked
- * or broken case the caller just gets the defaults. The report itself lives in
- * IndexedDB (`idb-keyval`): the parsed map as a compact binary (`encodeMap`) for
- * a fast reopen, and the report's own bytes deflated beside it — the bytes stay
- * the source for `.cr` export and for the text parser when the binary is absent
- * or from another format version.
+ * or broken case the caller just gets the defaults. The library lives in IndexedDB
+ * (`idb-keyval`): every stored map has its own record — the parsed map as a
+ * compact binary (`encodeMap`) for a fast reopen, and the report's own bytes
+ * deflated beside it (the bytes stay the source for `.cr` export and for the text
+ * parser when the binary is absent or from another format version) — and an index
+ * key holds the library's metadata (name, size, when last opened) for the Karten
+ * popover and the reopen-on-startup choice.
  */
 import { del, get, set } from 'idb-keyval';
 
@@ -51,12 +54,17 @@ export interface FlagStore {
 
 const KEY = 'portolan.view.v1';
 /**
- * The report in IndexedDB (idb-keyval's default keyval store). v3 carries the
- * binary map plus the deflated report bytes; v2 stored the report bytes as-is
- * and is migrated once (without a binary, so the first visit after the update
- * still parses text — and then re-saves with a binary).
+ * The map library in IndexedDB (idb-keyval's default keyval store). Every map is
+ * its own record under `portolan.map.v4.<report id>`; the index key lists them.
+ * The older single-report formats are migrated into this layout once: the v3
+ * record (binary + deflated bytes) under `portolan.report.v3`, the v2 bytes-as-is
+ * record under `portolan.report.v2` (migrated without a binary, so the first
+ * visit still parses text — and then re-saves with one), and the v1 packed report
+ * in `localStorage`.
  */
-const IDB_REPORT_KEY = 'portolan.report.v3';
+const MAP_KEY_PREFIX = 'portolan.map.v4.';
+const MAPS_INDEX_KEY = 'portolan.maps.v1';
+const V3_REPORT_KEY = 'portolan.report.v3';
 const V2_REPORT_KEY = 'portolan.report.v2';
 
 /** What v3 actually holds in IndexedDB. */
@@ -176,9 +184,28 @@ export interface StoredReport {
   binary: Uint8Array | null;
   /** the report's own bytes, inflated back to what a drop hands the parser */
   data: Uint8Array<ArrayBuffer>;
+  /** the parsed map's region count, for the library's line */
+  regions?: number;
 }
 
 export type ReportSave = 'stored' | 'too-large' | 'failed';
+
+/**
+ * One library entry — what the Karten popover lists, without the megabytes.
+ * `lastOpenedAt` decides which map startup reopens first.
+ */
+export interface StoredMapMeta {
+  report: string;
+  name: string;
+  savedAt: number;
+  /** the report's turn, for the popover's line; null when the record has none */
+  turn?: number | null;
+  /** the report's byte length, for the popover's line */
+  size: number;
+  /** the parsed map's region count; absent or null on entries that predate it */
+  regions?: number | null;
+  lastOpenedAt: number;
+}
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
@@ -247,6 +274,18 @@ export function writeSession(
   }
 }
 
+/** Vergisst die gespeicherte Ansicht: nach dem Schließen einer Karte soll der
+ *  Neustart leer bleiben, statt auf die neueste Karte der Bibliothek
+ *  zurückzufallen. Die Bibliothek selbst bleibt unangetastet. */
+export function clearSession(store: FlagStore | undefined): void {
+  try {
+    if (store?.removeItem) store.removeItem(SESSION_KEY);
+    else store?.setItem(SESSION_KEY, ''); // readSession liest '' als „keine"
+  } catch {
+    // der Speicher verweigert: dann ist ohnehin nichts zu vergessen
+  }
+}
+
 function fromRecordV3(
   raw: unknown,
   fallbackReport: string | null,
@@ -275,26 +314,94 @@ function fromRecordV3(
   })();
 }
 
+/** The v3 record behind a `StoredReport`: the report bytes go in deflated. */
+async function storeRecord(stored: StoredReport): Promise<void> {
+  const record: StoredRecordV3 = {
+    name: stored.name,
+    turn: stored.turn,
+    savedAt: stored.savedAt,
+    binary: stored.binary,
+    cr: await deflateBytes(stored.data),
+  };
+  await set(MAP_KEY_PREFIX + stored.report, record);
+}
+
+function isMeta(value: unknown): value is StoredMapMeta {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v['report'] === 'string' &&
+    typeof v['name'] === 'string' &&
+    typeof v['savedAt'] === 'number' &&
+    typeof v['size'] === 'number' &&
+    // `turn` and `regions` came later: an entry without them stays valid, it
+    // just shows neither in the popover's line
+    (v['turn'] === undefined ||
+      v['turn'] === null ||
+      typeof v['turn'] === 'number') &&
+    (v['regions'] === undefined ||
+      v['regions'] === null ||
+      typeof v['regions'] === 'number') &&
+    typeof v['lastOpenedAt'] === 'number'
+  );
+}
+
+async function readIndex(): Promise<StoredMapMeta[]> {
+  try {
+    const raw = (await get(MAPS_INDEX_KEY)) as
+      | { entries?: unknown }
+      | undefined;
+    if (!raw || !Array.isArray(raw['entries'])) return [];
+    return raw['entries'].filter(isMeta);
+  } catch {
+    return []; // no IndexedDB (blocked, private mode): no library
+  }
+}
+
+async function writeIndex(entries: StoredMapMeta[]): Promise<void> {
+  await set(MAPS_INDEX_KEY, { entries });
+}
+
 /**
- * The report of the last visit, from IndexedDB. A v2 record (report bytes as-is,
- * no binary) and a v1 report (deflated + base64 in `localStorage`) are moved to
- * v3 once — without a binary, so the first visit still parses text — and the old
- * keys are dropped after.
+ * The older single-report formats move into the library once, then the old keys
+ * are dropped. A refused IndexedDB leaves the copies in place for a later visit.
  */
-export async function readReport(
+async function migrateLegacyReports(
   store: FlagStore | undefined,
-): Promise<StoredReport | null> {
+): Promise<void> {
+  // v3: the single record with the binary, under its own key.
   let raw: unknown;
   try {
-    raw = await get(IDB_REPORT_KEY);
+    raw = await get(V3_REPORT_KEY);
   } catch {
-    raw = undefined; // no IndexedDB (blocked, private mode): try the legacy keys below
+    raw = undefined;
   }
-  const current = await fromRecordV3(raw, null);
-  if (current) return current;
+  if (raw !== undefined && raw !== null) {
+    const migrated = await fromRecordV3(raw, null);
+    try {
+      if (migrated) {
+        await storeRecord(migrated);
+        const entries = await readIndex();
+        if (!entries.some((e) => e.report === migrated.report)) {
+          entries.push({
+            report: migrated.report,
+            name: migrated.name,
+            savedAt: migrated.savedAt,
+            turn: migrated.turn,
+            size: migrated.data.byteLength,
+            regions: null,
+            lastOpenedAt: migrated.savedAt,
+          });
+          await writeIndex(entries);
+        }
+      }
+      await del(V3_REPORT_KEY);
+    } catch {
+      // IndexedDB refused: the v3 copy stays and migrates on a later visit
+    }
+  }
 
-  // v2 migration: the report bytes move over deflated; the binary comes with the
-  // next save (the restored map is re-saved once it has been parsed).
+  // v2: the report bytes move over deflated; the binary comes with the next save.
   let legacyV2: unknown;
   try {
     legacyV2 = await get(V2_REPORT_KEY);
@@ -316,30 +423,41 @@ export async function readReport(
       };
       try {
         await storeRecord(migrated);
+        const entries = await readIndex();
+        if (!entries.some((e) => e.report === migrated.report)) {
+          entries.push({
+            report,
+            name,
+            savedAt: migrated.savedAt,
+            turn: migrated.turn,
+            size: migrated.data.byteLength,
+            regions: null,
+            lastOpenedAt: migrated.savedAt,
+          });
+          await writeIndex(entries);
+        }
         await del(V2_REPORT_KEY);
       } catch {
         // IndexedDB refused: the v2 copy stays and migrates on a later visit
       }
-      return migrated;
     }
-    return null;
   }
 
-  // v1 migration: one packed report in localStorage, read once, moved to IndexedDB.
+  // v1: one packed report in localStorage, moved into the library once.
   let legacy: string | null = null;
   try {
     legacy = store ? store.getItem(LEGACY_REPORT_KEY) : null;
   } catch {
-    return null;
+    legacy = null;
   }
-  if (!legacy) return null;
+  if (!legacy) return;
   try {
     const stored = JSON.parse(legacy) as Partial<
       StoredReport & { data: string }
     >;
     const report = text(stored.report);
     const name = text(stored.name);
-    if (!report || !name || typeof stored.data !== 'string') return null;
+    if (!report || !name || typeof stored.data !== 'string') return;
     const data = await unpackReport(stored.data);
     const migrated: StoredReport = {
       report,
@@ -349,46 +467,136 @@ export async function readReport(
       binary: null,
       data,
     };
-    try {
-      await storeRecord(migrated);
-      store?.removeItem?.(LEGACY_REPORT_KEY);
-    } catch {
-      // IndexedDB refused: the legacy copy stays and migrates on a later visit
+    await storeRecord(migrated);
+    const entries = await readIndex();
+    if (!entries.some((e) => e.report === migrated.report)) {
+      entries.push({
+        report,
+        name,
+        savedAt: migrated.savedAt,
+        turn: migrated.turn,
+        size: migrated.data.byteLength,
+        regions: null,
+        lastOpenedAt: migrated.savedAt,
+      });
+      await writeIndex(entries);
     }
-    return migrated;
+    store?.removeItem?.(LEGACY_REPORT_KEY);
   } catch {
-    return null;
+    // IndexedDB refused: the legacy copy stays and migrates on a later visit
   }
 }
 
-/** The v3 record behind a `StoredReport`: the report bytes go in deflated. */
-async function storeRecord(stored: StoredReport): Promise<void> {
-  const record: StoredRecordV3 = {
-    name: stored.name,
-    turn: stored.turn,
-    savedAt: stored.savedAt,
-    binary: stored.binary,
-    cr: await deflateBytes(stored.data),
-  };
-  await set(IDB_REPORT_KEY, record);
+/** The whole library, most recently opened first. */
+export async function listReports(
+  store: FlagStore | undefined,
+): Promise<StoredMapMeta[]> {
+  await migrateLegacyReports(store);
+  const entries = await readIndex();
+  return entries.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 }
 
-/** Keep the opened report, unless it is too big to be worth remembering. */
+/** One stored map out of the library, or null when it is not there (anymore). */
+export async function readStoredReport(
+  report: string,
+): Promise<StoredReport | null> {
+  let raw: unknown;
+  try {
+    raw = await get(MAP_KEY_PREFIX + report);
+  } catch {
+    return null;
+  }
+  return fromRecordV3(raw, report);
+}
+
+/**
+ * The map to reopen on startup: the library's most recently opened entry.
+ * `store` is only needed for the v1 legacy migration.
+ */
+export async function readReport(
+  store: FlagStore | undefined,
+): Promise<StoredReport | null> {
+  const newest = (await listReports(store))[0];
+  return newest ? readStoredReport(newest.report) : null;
+}
+
+/** Keep a map in the library, unless it is too big to be worth remembering. */
 export async function writeReport(stored: StoredReport): Promise<ReportSave> {
   if (stored.data.byteLength > MAX_REPORT_BYTES) return 'too-large';
   try {
     await storeRecord(stored);
+    const entries = await readIndex();
+    const existing = entries.find((e) => e.report === stored.report);
+    const meta: StoredMapMeta = {
+      report: stored.report,
+      name: stored.name,
+      savedAt: stored.savedAt,
+      turn: stored.turn ?? null,
+      size: stored.data.byteLength,
+      regions: stored.regions ?? null,
+      lastOpenedAt: existing?.lastOpenedAt ?? stored.savedAt,
+    };
+    await writeIndex([
+      ...entries.filter((e) => e.report !== stored.report),
+      meta,
+    ]);
     return 'stored';
   } catch {
     return 'failed';
   }
 }
 
-export async function clearReport(store: FlagStore | undefined): Promise<void> {
+/** Note that a map was opened now, so startup reopens it first next time. */
+export async function touchReport(report: string): Promise<void> {
   try {
-    await del(IDB_REPORT_KEY);
+    const entries = await readIndex();
+    const hit = entries.find((e) => e.report === report);
+    if (!hit) return;
+    hit.lastOpenedAt = Date.now();
+    await writeIndex(entries);
+  } catch {
+    // the index stays as it was: the map still reopens, just not first
+  }
+}
+
+/** Drop one map from the library, bytes and index entry both. */
+export async function deleteReport(report: string): Promise<void> {
+  try {
+    await del(MAP_KEY_PREFIX + report);
   } catch {
     // nothing to forget
+  }
+  try {
+    const entries = await readIndex();
+    if (entries.some((e) => e.report === report)) {
+      await writeIndex(entries.filter((e) => e.report !== report));
+    }
+  } catch {
+    // nothing to forget
+  }
+}
+
+/** Forget every stored map, the library, and the view that belongs to it. */
+export async function clearReport(store: FlagStore | undefined): Promise<void> {
+  let entries: StoredMapMeta[] = [];
+  try {
+    entries = await readIndex();
+  } catch {
+    entries = [];
+  }
+  for (const entry of entries) {
+    try {
+      await del(MAP_KEY_PREFIX + entry.report);
+    } catch {
+      // keep going: the rest may still be forgettable
+    }
+  }
+  for (const key of [MAPS_INDEX_KEY, V3_REPORT_KEY, V2_REPORT_KEY]) {
+    try {
+      await del(key);
+    } catch {
+      // nothing to forget
+    }
   }
   try {
     store?.removeItem?.(LEGACY_REPORT_KEY);
@@ -399,79 +607,105 @@ export async function clearReport(store: FlagStore | undefined): Promise<void> {
 }
 
 /**
- * Island names the user typed into the sidebar, for the opened map only.
+ * Island names the user typed into the sidebar, one page per stored map.
  *
- * The same anchor hex is a different island in a different map, so the names belong to
- * one report and its id is stored with them: a reload and a plane change keep them,
- * another report and `Schließen` clear them.
+ * The same anchor hex is a different island in a different map, so the names belong
+ * to one report: a reload, a plane change and a switch to another map keep them;
+ * closing a map (`Schließen` or its row in the Karten popover) forgets its own only.
  *
- * v2: the landmass keys are `<x>,<y>,<plane>` now (v1 wrote `<plane>|<x>,<y>`), so what
- * v1 stored can no longer be matched and is not read any more.
+ * v3 keeps every report's names in one book (`{ report: { key: name } }`), so the
+ * library's maps hold their names side by side. v2 held one report's names and is
+ * moved into the book once. (v1's `<plane>|<x>,<y>` landmass keys can no longer be
+ * matched and are not read any more.)
  */
-const NAME_KEY = 'portolan.island-names.v2';
+const NAME_KEY = 'portolan.island-names.v3';
+const LEGACY_NAME_KEY = 'portolan.island-names.v2';
 
 /** Which report a set of renames belongs to. */
 export function reportId(name: string, turn: number | undefined): string {
   return `${name}#${turn ?? 0}`;
 }
 
-interface StoredNames {
-  report: string;
-  names: Record<string, string>;
-}
+/** Every stored report's names, keyed by report id. */
+type NameBook = Record<string, Record<string, string>>;
 
-function readStoredNames(store: FlagStore | undefined): StoredNames | null {
+function readNameBook(store: FlagStore | undefined): NameBook {
   let raw: string | null = null;
   try {
     raw = store ? store.getItem(NAME_KEY) : null;
   } catch {
-    return null;
+    return {};
   }
-  if (!raw) return null;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object') return parsed as NameBook;
+    } catch {
+      // broken book: fall through, the legacy key may still answer
+    }
+  }
+  // v2 migration: one report's names, moved into the book once.
+  let legacy: string | null = null;
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredNames>;
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      typeof parsed.report !== 'string' ||
-      !parsed.names ||
-      typeof parsed.names !== 'object'
-    )
-      return null;
-    return {
-      report: parsed.report,
-      names: parsed.names as Record<string, string>,
-    };
+    legacy = store ? store.getItem(LEGACY_NAME_KEY) : null;
   } catch {
-    return null;
+    return {};
+  }
+  if (!legacy) return {};
+  try {
+    const parsed = JSON.parse(legacy) as { report?: unknown; names?: unknown };
+    if (
+      typeof parsed.report === 'string' &&
+      parsed.names &&
+      typeof parsed.names === 'object'
+    ) {
+      const book: NameBook = {
+        [parsed.report]: parsed.names as Record<string, string>,
+      };
+      try {
+        store?.setItem(NAME_KEY, JSON.stringify(book));
+        store?.removeItem?.(LEGACY_NAME_KEY);
+      } catch {
+        // refused: the v2 copy stays and migrates on a later visit
+      }
+      return book;
+    }
+  } catch {
+    // not usable
+  }
+  return {};
+}
+
+function writeNameBook(book: NameBook, store: FlagStore | undefined): void {
+  try {
+    if (Object.keys(book).length === 0) store?.removeItem?.(NAME_KEY);
+    else store?.setItem(NAME_KEY, JSON.stringify(book));
+  } catch {
+    // storage full or refused: the rename still holds for this session
   }
 }
 
 /**
- * The names typed for this report. Names kept for another one are dropped here, so
- * they cannot surface again when that report is opened later.
+ * The names typed for this report. The names kept for another report sit beside
+ * them and surface again when that report is opened.
  */
 export function readIslandNames(
   report: string,
   store: FlagStore | undefined,
 ): Map<string, string> {
-  const stored = readStoredNames(store);
-  if (!stored) return new Map();
-  if (stored.report !== report) {
-    clearIslandNames(store);
-    return new Map();
-  }
+  const names = readNameBook(store)[report];
+  if (!names) return new Map();
   return new Map(
-    Object.entries(stored.names).filter(
+    Object.entries(names).filter(
       ([, name]) => typeof name === 'string' && name.trim() !== '',
     ),
   );
 }
 
 /**
- * Store one island name for the opened map. An empty name drops that entry, which
- * hands the island back to the name its report carries; with no names left the key is
- * dropped altogether.
+ * Store one island name for one map. An empty name drops that entry, which hands
+ * the island back to the name its report carries; with no names left the map's page
+ * leaves the book.
  */
 export function saveIslandName(
   report: string,
@@ -479,28 +713,22 @@ export function saveIslandName(
   name: string,
   store: FlagStore | undefined,
 ): void {
-  const kept = readStoredNames(store);
-  const names: Record<string, string> =
-    kept && kept.report === report ? { ...kept.names } : {};
+  const book = readNameBook(store);
+  const names = { ...(book[report] ?? {}) };
   if (name.trim()) names[key] = name.trim();
   else delete names[key];
-  if (Object.keys(names).length === 0) {
-    clearIslandNames(store);
-    return;
-  }
-  try {
-    store?.setItem(NAME_KEY, JSON.stringify({ report, names }));
-  } catch {
-    // storage full or refused: the rename still holds for this session
-  }
+  if (Object.keys(names).length === 0) delete book[report];
+  else book[report] = names;
+  writeNameBook(book, store);
 }
 
-/** Forget every typed island name. */
-export function clearIslandNames(store: FlagStore | undefined): void {
-  try {
-    if (store?.removeItem) store.removeItem(NAME_KEY);
-    else store?.setItem(NAME_KEY, '');
-  } catch {
-    // nothing to forget
-  }
+/** Forget the typed island names of one map. */
+export function clearIslandNames(
+  report: string,
+  store: FlagStore | undefined,
+): void {
+  const book = readNameBook(store);
+  if (!(report in book)) return;
+  delete book[report];
+  writeNameBook(book, store);
 }

@@ -4,14 +4,19 @@ import { packReport } from '../src/cr/persist.ts';
 import {
   clearIslandNames,
   clearReport,
+  clearSession,
   DEFAULT_VIEW,
+  deleteReport,
   type FlagStore,
+  listReports,
   MAX_REPORT_BYTES,
   readIslandNames,
   readReport,
   readSession,
+  readStoredReport,
   readView,
   saveIslandName,
+  touchReport,
   writeReport,
   writeSession,
   writeView,
@@ -132,6 +137,24 @@ describe('the map that was on screen', () => {
     };
     writeSession(session, store);
     expect(readSession(store)).toEqual(session);
+  });
+
+  it('clearSession vergisst die Ansicht — der Neustart bleibt leer', () => {
+    const store = memoryStore();
+    writeSession(
+      {
+        report: 'OCR.cr#1430',
+        name: 'OCR.cr',
+        plane: 0,
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+      },
+      store,
+    );
+    clearSession(store);
+    expect(readSession(store)).toBeNull();
+    clearSession(undefined); // keine Store: nichts zu vergessen, kein Wurf
   });
 
   it('keeps the Taschenrechner text, and drops an empty one', () => {
@@ -260,8 +283,80 @@ describe('the map that was on screen', () => {
     expect(back!.binary).toBeNull();
     expect(back!.data).toEqual(bytes); // deflated in, inflated back out: the very bytes
 
+    // dieselbe Karte antwortet auch über ihre Id — der Umschalt-Weg des Popovers
+    const single = await readStoredReport('a.cr#7');
+    expect(single?.data).toEqual(bytes);
+
     await clearReport(store);
     expect(await readReport(store)).toBeNull();
+    expect(await listReports(store)).toEqual([]);
+  });
+
+  it('lists the library, most recently opened first', async () => {
+    const store = await emptyPlate();
+    await writeReport({
+      report: 'a.cr#7',
+      name: 'a.cr',
+      turn: 7,
+      savedAt: 100,
+      binary: null,
+      data: Uint8Array.from([1, 2, 3]),
+    });
+    await writeReport({
+      report: 'b.cr#2',
+      name: 'b.cr',
+      turn: 2,
+      savedAt: 200,
+      binary: null,
+      data: Uint8Array.from([4, 5]),
+      regions: 4,
+    });
+    let entries = await listReports(store);
+    expect(entries.map((e) => e.report)).toEqual(['b.cr#2', 'a.cr#7']);
+    expect(entries[0]!.name).toBe('b.cr');
+    expect(entries[0]!.size).toBe(2);
+    // die Zeile des Popovers liest Regionzahl und Runde aus dem Eintrag
+    expect(entries[0]!.turn).toBe(2);
+    expect(entries[0]!.regions).toBe(4);
+    expect(entries[1]!.regions).toBeNull(); // ohne Regionzahl bleibt die Zeile gültig
+
+    // opened maps go to the front of the line, and re-saving keeps them there
+    await touchReport('a.cr#7');
+    entries = await listReports(store);
+    expect(entries.map((e) => e.report)).toEqual(['a.cr#7', 'b.cr#2']);
+    await writeReport({
+      report: 'b.cr#2',
+      name: 'b.cr',
+      turn: 2,
+      savedAt: 300,
+      binary: null,
+      data: Uint8Array.from([4, 5]),
+    });
+    expect((await listReports(store)).map((e) => e.report)).toEqual([
+      'a.cr#7',
+      'b.cr#2',
+    ]);
+  });
+
+  it('deletes one map and keeps the others', async () => {
+    const store = await emptyPlate();
+    for (const [report, name] of [
+      ['a.cr#7', 'a.cr'],
+      ['b.cr#2', 'b.cr'],
+    ] as const) {
+      await writeReport({
+        report,
+        name,
+        turn: 0,
+        savedAt: 1,
+        binary: null,
+        data: Uint8Array.from([9]),
+      });
+    }
+    await deleteReport('a.cr#7');
+    expect((await listReports(store)).map((e) => e.report)).toEqual(['b.cr#2']);
+    expect(await readStoredReport('a.cr#7')).toBeNull();
+    expect((await readStoredReport('b.cr#2'))?.name).toBe('b.cr');
   });
 
   it('keeps the binary map beside the report bytes', async () => {
@@ -302,8 +397,11 @@ describe('the map that was on screen', () => {
     expect(migrated!.binary).toBeNull(); // the first visit parses text; the save then adds one
     expect(migrated!.data).toEqual(bytes);
 
-    // second visit: the v3 copy answers, the v2 key is gone
+    // second visit: the library answers, the v2 key is gone
     expect((await readReport(store))?.report).toBe('old.cr#3');
+    expect((await listReports(store)).map((e) => e.report)).toEqual([
+      'old.cr#3',
+    ]);
     const { get } = await import('idb-keyval');
     expect(await get('portolan.report.v2')).toBeUndefined();
   });
@@ -329,9 +427,12 @@ describe('the map that was on screen', () => {
     expect(migrated!.data).toEqual(bytes);
     expect(store.has('portolan.report.v1')).toBe(false); // the legacy key is gone
 
-    // second visit: the copy in IndexedDB answers, the store is not even asked
+    // second visit: the library answers, the store is not even asked
     const blank = memoryStore();
     expect((await readReport(blank))?.report).toBe('old.cr#3');
+    expect((await listReports(blank)).map((e) => e.report)).toEqual([
+      'old.cr#3',
+    ]);
     await clearReport(blank);
   });
 
@@ -349,6 +450,7 @@ describe('the map that was on screen', () => {
       }),
     ).toBe('too-large');
     expect(await readReport(store)).toBeNull();
+    expect(await listReports(store)).toEqual([]);
   });
 
   it('survives a store that refuses to answer', async () => {
@@ -362,6 +464,7 @@ describe('the map that was on screen', () => {
     };
     expect(readSession(hostile)).toBeNull();
     expect(await readReport(hostile)).toBeNull();
+    expect(await listReports(hostile)).toEqual([]);
     expect(
       writeSession(
         {
@@ -388,13 +491,17 @@ describe('typed-in island names', () => {
     );
   });
 
-  it('another report clears them for good', () => {
+  it('names of another report sit beside them', () => {
     const store = memoryStore();
     saveIslandName('Weltkarte.cr#1430', '0|-46,-9', 'Hulrid', store);
-    expect(readIslandNames('Andune.cr#1237', store)).toEqual(new Map());
-    expect(store.has('portolan.island-names.v2')).toBe(false);
-    // and they do not surface again when the first report is opened a second time
-    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(new Map());
+    saveIslandName('Andune.cr#1237', '0,0,0', 'Aldoran', store);
+    expect(readIslandNames('Andune.cr#1237', store)).toEqual(
+      new Map([['0,0,0', 'Aldoran']]),
+    );
+    // switching away and back keeps both: the book holds every map's page
+    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(
+      new Map([['0|-46,-9', 'Hulrid']]),
+    );
   });
 
   it('an empty name hands the island back to its report', () => {
@@ -402,15 +509,29 @@ describe('typed-in island names', () => {
     saveIslandName('r#1', '0,0,0', 'Neu', store);
     saveIslandName('r#1', '0,0,0', '   ', store);
     expect(readIslandNames('r#1', store)).toEqual(new Map());
-    expect(store.has('portolan.island-names.v2')).toBe(false);
+    expect(store.has('portolan.island-names.v3')).toBe(false);
   });
 
-  it('clearIslandNames forgets them', () => {
+  it('clearIslandNames forgets one map only', () => {
     const store = memoryStore();
     saveIslandName('r#1', '0,0,0', 'Neu', store);
-    clearIslandNames(store);
+    saveIslandName('r#2', '0,0,0', 'Alte', store);
+    clearIslandNames('r#1', store);
     expect(readIslandNames('r#1', store)).toEqual(new Map());
-    expect(() => clearIslandNames(undefined)).not.toThrow();
+    expect(readIslandNames('r#2', store)).toEqual(new Map([['0,0,0', 'Alte']]));
+    expect(() => clearIslandNames('r#1', undefined)).not.toThrow();
+  });
+
+  it('moves a v2 name set into the book once', () => {
+    const store = memoryStore();
+    store.setItem(
+      'portolan.island-names.v2',
+      JSON.stringify({ report: 'r#1', names: { '0,0,0': 'Neu' } }),
+    );
+    expect(readIslandNames('r#1', store)).toEqual(new Map([['0,0,0', 'Neu']]));
+    expect(store.has('portolan.island-names.v2')).toBe(false);
+    // the migrated page answers again
+    expect(readIslandNames('r#1', store)).toEqual(new Map([['0,0,0', 'Neu']]));
   });
 
   it('reads as empty when nothing or nothing usable is stored', () => {
@@ -418,7 +539,7 @@ describe('typed-in island names', () => {
     expect(readIslandNames('r#1', undefined)).toEqual(new Map());
 
     const broken = memoryStore();
-    broken.setItem('portolan.island-names.v2', 'not json');
+    broken.setItem('portolan.island-names.v3', 'not json');
     expect(readIslandNames('r#1', broken)).toEqual(new Map());
 
     const hostile: FlagStore = {
@@ -431,6 +552,6 @@ describe('typed-in island names', () => {
     };
     expect(readIslandNames('r#1', hostile)).toEqual(new Map());
     expect(() => saveIslandName('r#1', '0,0,0', 'Neu', hostile)).not.toThrow();
-    expect(() => clearIslandNames(hostile)).not.toThrow();
+    expect(() => clearIslandNames('r#1', hostile)).not.toThrow();
   });
 });
