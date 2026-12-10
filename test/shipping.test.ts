@@ -41,14 +41,46 @@ describe('shipping overlay rules', () => {
   });
 
   it('the lighthouse zone is the hexagonal disk of its drift radius', () => {
-    // size 100 → radius 3 → rings 1 + 6 + 12 + 18 = 37 hexes
+    // size 100 → radius 3 → 37 hexes, minus the tower's own land hex = 36
     const zone = lighthouseZone([region({ lighthouses: [{ size: 100 }] })]);
-    expect(zone.cells).toHaveLength(37);
+    expect(zone.cells).toHaveLength(36);
     const has = (x: number, y: number) =>
       zone.cells.some(([cx, cy]) => cx === x && cy === y);
-    expect(has(0, 0)).toBe(true);
+    expect(has(0, 0)).toBe(false); // the tower hex is land, not washed
     expect(has(3, 0)).toBe(true); // three steps east: on the border
     expect(has(4, 0)).toBe(false); // one step too far
+  });
+
+  it('land regions stay out of the zone; the border runs along the coast', () => {
+    // a second region inside the first tower's radius removes its hex
+    const zone = lighthouseZone([
+      region({ x: 0, y: 0, lighthouses: [{ size: 100 }] }),
+      region({ x: 1, y: 0 }),
+    ]);
+    const has = (x: number, y: number) =>
+      zone.cells.some(([cx, cy]) => cx === x && cy === y);
+    expect(has(1, 0)).toBe(false); // land region: no wash
+    expect(has(3, 0)).toBe(true); // the ring still grows past the land hex
+    // (0,1) is a zone hex whose south-east neighbour is the land hex (1,0)
+    // (axial: (0,1)+(1,-1)): that edge faces land and must be outlined
+    expect(
+      zone.outline.some((e) => e.x === 0 && e.y === 1 && e.edge === 5),
+    ).toBe(true);
+  });
+
+  it('ocean and mahlstrom regions stay in the zone — they are water', () => {
+    // ocean/mahlstrom hexes are real regions in a CR report; the wash must
+    // cover them, only land regions are excluded
+    const zone = lighthouseZone([
+      region({ x: 0, y: 0, lighthouses: [{ size: 100 }] }),
+      region({ x: 1, y: 0, terrain: 'ocean' }),
+      region({ x: 0, y: 1, terrain: 'mahlstrom' }),
+    ]);
+    const has = (x: number, y: number) =>
+      zone.cells.some(([cx, cy]) => cx === x && cy === y);
+    expect(has(1, 0)).toBe(true); // ocean region: washed
+    expect(has(0, 1)).toBe(true); // mahlstrom region: washed
+    expect(has(0, 0)).toBe(false); // the tower's land hex: not washed
   });
 
   it('an ineffective lighthouse (size < 10) protects no hexes', () => {
@@ -74,8 +106,8 @@ describe('shipping overlay rules', () => {
     const zone = lighthouseZone([region({ lighthouses: [{ size: 100 }] })]);
     const at = (x: number, y: number) =>
       zone.outline.filter((e) => e.x === x && e.y === y);
-    // the centre hex is ringed by zone hexes: no border edges from it
-    expect(at(0, 0)).toHaveLength(0);
+    // a water hex next to the tower faces the land hex: that edge is outlined
+    expect(at(1, 0).length).toBeGreaterThan(0);
     // a border hex has edges facing the outside
     expect(at(3, 0).length).toBeGreaterThan(0);
     // no outline edge may point at a neighbour that is itself in the zone

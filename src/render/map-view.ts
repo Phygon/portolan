@@ -52,9 +52,11 @@ const ROUTE_ARROW = '#ff6257';
 const LANDING_RING_K = 0.9;
 /**
  * Lighthouse-zone wash and border, after the grey-“landmass” world-map
- * reference: a neutral grey fill over the protected hexes and a bright
- * outline on the zone border. The fill is one wash per hex (zones are unioned
- * in `lighthouseZone`), so overlapping lighthouse zones never double up.
+ * reference: a neutral grey fill over the protected water hexes and a bright
+ * outline on the zone border. Land regions stay out of the wash — drift only
+ * happens on open water — so the border runs along the coast. The fill is one
+ * wash per hex (zones are unioned in `lighthouseZone`), so overlapping
+ * lighthouse zones never double up.
  */
 const LIGHTHOUSE_ZONE_FILL = 'rgba(158, 162, 168, 0.2)';
 const LIGHTHOUSE_ZONE_OUTLINE = 'rgba(255, 255, 255, 0.4)';
@@ -890,9 +892,10 @@ export class MapView {
 
   /**
    * The shipping overlays (DESIGN.md §10): lighthouse zones under everything,
-   * then landing rings, then harbor/lighthouse and ship icons. Icons are
-   * screen-constant (drawIcon); the whole layer only exists above
-   * SHIPPING_MIN_HEX_PX, where a hex can hold one.
+   * then landing rings, then harbor/lighthouse and ship icons. The zones draw
+   * at every zoom level — they are washes, not icons, and stay readable on
+   * small hexes. Rings and icons are screen-constant (drawIcon) and only
+   * exist above SHIPPING_MIN_HEX_PX, where a hex can hold one.
    */
   private drawShipping(
     viewMinX: number,
@@ -900,61 +903,80 @@ export class MapView {
     viewMaxX: number,
     viewMaxY: number,
   ): void {
+    // zones first, at every zoom level — a wash, not an icon
+    if (this.showLighthouseRadius)
+      this.drawLighthouseZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
-    if (
-      !this.showHarbors &&
-      !this.showShips &&
-      !this.showLanding &&
-      !this.showLighthouseRadius
-    )
-      return;
+    if (!this.showHarbors && !this.showShips && !this.showLanding) return;
+    this.drawShippingIcons(viewMinX, viewMinY, viewMaxX, viewMaxY);
+  }
 
+  /**
+   * The lighthouse protection zone: a grey wash under rings and icons over
+   * the protected water hexes (land regions excluded, drift is water-only),
+   * outlined on the zone border. The zone is the union of all towers' radii,
+   * so overlapping zones merge into one wash (each hex filled once) instead
+   * of stacking alpha.
+   */
+  private drawLighthouseZones(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    const { ctx } = this;
+    const s = this.scale;
+    const zone = lighthouseZone(this.regions);
+
+    const fill = new Path2D();
+    for (const [x, y] of zone.cells) {
+      const { px, py } = cellToPixel(x, y);
+      if (
+        px + CELL_W < viewMinX ||
+        px > viewMaxX ||
+        py + CELL_W < viewMinY ||
+        py > viewMaxY
+      )
+        continue;
+      hexOutline(fill, px, py);
+    }
+    ctx.fillStyle = LIGHTHOUSE_ZONE_FILL;
+    ctx.fill(fill);
+
+    const border = new Path2D();
+    for (const { x, y, edge } of zone.outline) {
+      const { px, py } = cellToPixel(x, y);
+      if (
+        px + CELL_W < viewMinX ||
+        px > viewMaxX ||
+        py + CELL_W < viewMinY ||
+        py > viewMaxY
+      )
+        continue;
+      const [a, b] = NEIGHBOUR_EDGES[edge]!;
+      const va = HEX_VERTICES[a]!;
+      const vb = HEX_VERTICES[b]!;
+      border.moveTo(px + va[0], py + va[1]);
+      border.lineTo(px + vb[0], py + vb[1]);
+    }
+    ctx.strokeStyle = LIGHTHOUSE_ZONE_OUTLINE;
+    ctx.lineWidth = 2 / s;
+    ctx.stroke(border);
+  }
+
+  /**
+   * Landing rings, harbor/lighthouse and ship icons — the screen-constant
+   * icon layer, only drawn where a hex is wide enough to hold one.
+   */
+  private drawShippingIcons(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
     const { ctx } = this;
     const s = this.scale;
     const icons = shippingIcons();
-
-    // lighthouse zones first — a grey wash under rings and icons over every
-    // hex an effective lighthouse protects, outlined on the zone border. The
-    // zone is the union of all towers' radii, so overlapping zones merge into
-    // one wash (each hex filled once) instead of stacking alpha.
-    if (this.showLighthouseRadius) {
-      const zone = lighthouseZone(this.regions);
-
-      const fill = new Path2D();
-      for (const [x, y] of zone.cells) {
-        const { px, py } = cellToPixel(x, y);
-        if (
-          px + CELL_W < viewMinX ||
-          px > viewMaxX ||
-          py + CELL_W < viewMinY ||
-          py > viewMaxY
-        )
-          continue;
-        hexOutline(fill, px, py);
-      }
-      ctx.fillStyle = LIGHTHOUSE_ZONE_FILL;
-      ctx.fill(fill);
-
-      const border = new Path2D();
-      for (const { x, y, edge } of zone.outline) {
-        const { px, py } = cellToPixel(x, y);
-        if (
-          px + CELL_W < viewMinX ||
-          px > viewMaxX ||
-          py + CELL_W < viewMinY ||
-          py > viewMaxY
-        )
-          continue;
-        const [a, b] = NEIGHBOUR_EDGES[edge]!;
-        const va = HEX_VERTICES[a]!;
-        const vb = HEX_VERTICES[b]!;
-        border.moveTo(px + va[0], py + va[1]);
-        border.lineTo(px + vb[0], py + vb[1]);
-      }
-      ctx.strokeStyle = LIGHTHOUSE_ZONE_OUTLINE;
-      ctx.lineWidth = 2 / s;
-      ctx.stroke(border);
-    }
 
     for (const region of this.regions) {
       const { px, py } = cellToPixel(region.x, region.y);

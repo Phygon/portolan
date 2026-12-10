@@ -7,6 +7,16 @@
 import type { Region, Ship, Terrain } from '../model.ts';
 import { NEIGHBOURS } from './hex.ts';
 
+/**
+ * Terrains that are water: drift happens on them, so the protection wash
+ * covers them. Ocean and Mahlstrom hexes are real regions in a CR report —
+ * they must not be filtered out as "land".
+ */
+const WATER_TERRAINS: ReadonlySet<Terrain> = new Set<Terrain>([
+  'ocean',
+  'mahlstrom',
+]);
+
 /** A harbor works only when fully built (wiki „Andere Gebäude": max size 25). */
 export const COMPLETE_HARBOR_SIZE = 25;
 /** A lighthouse prevents storm drift from size 10 (wiki „Schiffsreise"). */
@@ -30,10 +40,15 @@ export function driftRadius(size: number): number {
 
 /**
  * The lighthouse-protection zone: the union of every hex covered by at least
- * one effective lighthouse. A tower of size ≥ 10 protects the hexes within
- * `driftRadius(size)` steps; hex distance is a whole number, so the fractional
- * radius rounds down (size 50 → 2.7 → 2 hexes). Zones merge into one set — a
- * hex is in it once, so overlapping towers never stack the overlay.
+ * one effective lighthouse, minus the land regions — drift only happens on
+ * open water, so the tower's own hex and every other land region stay out of
+ * the wash. Water regions (Ozean, Mahlstrom) stay in: they are regions too,
+ * but they are the water the wash is for. A tower of size ≥ 10 protects the
+ * hexes within `driftRadius(size)`
+ * steps; hex distance is a whole number, so the fractional radius rounds down
+ * (size 50 → 2.7 → 2 hexes). Zones merge into one set — a hex is in it once,
+ * so overlapping towers never stack the overlay. The ring growth still passes
+ * through land hexes (the radius is hex distance), but they are not drawn.
  *
  * `cells` are the zone hexes. `outline` lists the border edges to stroke: for
  * every zone hex, the neighbour directions whose neighbour lies outside the
@@ -47,6 +62,12 @@ export interface LighthouseZone {
 
 export function lighthouseZone(regions: Region[]): LighthouseZone {
   const set = new Set<string>();
+  // land = every region hex that is not water; drift protection is water-only
+  const land = new Set(
+    regions
+      .filter((r) => !WATER_TERRAINS.has(r.terrain))
+      .map((r) => `${r.x},${r.y}`),
+  );
   for (const region of regions) {
     const lighthouses = region.lighthouses;
     if (lighthouses === undefined || lighthouses.length === 0) continue;
@@ -75,13 +96,17 @@ export function lighthouseZone(regions: Region[]): LighthouseZone {
   const cells: [number, number][] = [];
   const outline: { x: number; y: number; edge: number }[] = [];
   for (const key of set) {
+    if (land.has(key)) continue;
     const comma = key.indexOf(',');
     const x = Number(key.slice(0, comma));
     const y = Number(key.slice(comma + 1));
     cells.push([x, y]);
     for (let k = 0; k < NEIGHBOURS.length; k++) {
       const [dx, dy] = NEIGHBOURS[k]!;
-      if (!set.has(`${x + dx},${y + dy}`)) outline.push({ x, y, edge: k });
+      // a land neighbour is outside the wash: the zone border runs along the
+      // coast where the protected water meets the shore
+      if (!set.has(`${x + dx},${y + dy}`) || land.has(`${x + dx},${y + dy}`))
+        outline.push({ x, y, edge: k });
     }
   }
   return { cells, outline };

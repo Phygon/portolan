@@ -639,8 +639,11 @@ Insassen (≤4) Schiffssichtungen bis `1+log10(Größe)` Felder weit (Wahrnehmun
 Distanz×3). Der **Leuchtturm-Schutzbereich** ist eine graue Fläche + weißer
 Umriss auf allen Hexes in diesem Radius (Union über alle wirksamen Türme —
 überlappende Zonen mergen zu einer Fläche, kein Aufstacken), nur ab Größe 10 —
-eine Näherung: Abdrift passiert nur bei _Fahrt_ über offenes Meer, und nur im
-Report sichtbare Leuchttürme zählen.
+ohne die **Landregionen**: Abdrift passiert nur auf offenem Wasser, die Turm-
+Hexe und alle anderen Land-Regionen bleiben unaufgedeckt, der Umriss läuft
+entlang der Küste. Wasser-Regionen (Ozean, Mahlstrom — im CR echte Regionen)
+bleiben in der Zone. Eine Näherung: Abdrift passiert nur bei _Fahrt_ über offenes Meer, und
+nur im Report sichtbare Leuchttürme zählen.
 
 **Zeichen-Kit:** Gebäude als Lucide-Stroke-Icons (`Lighthouse`, `Anchor`),
 Schiffe als gefüllte Rumpf-Silhouetten von game-icons.net (`Trireme`,
@@ -649,8 +652,9 @@ Schiffe als gefüllte Rumpf-Silhouetten von game-icons.net (`Trireme`,
 (screen-konstant via `1/s`-Scaling, Casing `#12161c`: Stroke bei Lucide,
 Stroke-under-Fill bei den Silhouetten). Slots nach csmapfx: Leuchtturm oben
 rechts (warmes Weiß/Amber), Hafen oben links (gedimmt im Bau, `Größe < 25`),
-Schiff unten Mitte mit Badge. Icons erst ab einer Zoom-Schwelle (44 px Hex —
-auf kleineren Hexen würden die 24/26-px-Icons fast voll sein).
+Schiff unten Mitte mit Badge. Zonen-Fläche und Umriss zeichnen bei **jeder
+Zoomstufe** (Wash, kein Icon); Rings und Icons erst ab einer Zoom-Schwelle
+(44 px Hex — auf kleineren Hexen würden die 24/26-px-Icons fast voll sein).
 
 **Umsetzung:** 1. ✅ **Parser** (erledigt 2026-12-09): `currentRegion`-
 Attribution + `Region`-Felder (`harbor`, `lighthouses[]`, `ships[]`,
