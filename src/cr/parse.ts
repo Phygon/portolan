@@ -1,4 +1,4 @@
-import { type Region, type Terrain, terrainOf } from '../model.ts';
+import { type Region, type Ship, type Terrain, terrainOf } from '../model.ts';
 
 /**
  * Minimal parser for the Eressea computer report (CR) grammar, ported from
@@ -9,7 +9,11 @@ import { type Region, type Terrain, terrainOf } from '../model.ts';
  *                    `REGION 3 7`, `UNIT 1234`, `FACTION n`, `;` starts a comment
  *   a tag:           starts with `"`, `-` or a digit, `"value";Key` or `123;Key`
  *
- * Everything that is not a region is counted but dropped; the MVP only draws terrain.
+ * The report is a flat block sequence: child blocks stand between two
+ * `REGION` headers and belong to the region before them (verified against
+ * `test/fixtures/real/Report_1474.cr`; global `MESSAGE` blocks come before
+ * the first region). `SCHIFF`, `BURG` and `DURCHSCHIFFUNG` children are
+ * attributed to that region; everything else is counted but dropped.
  */
 
 export interface CrTag {
@@ -115,6 +119,108 @@ function toInt(text: string | undefined): number | null {
   return Number.parseInt(t, 10);
 }
 
+/**
+ * A `SCHIFF` block: `Typ` is required, everything else optional.
+ * `Groesse` is the type's construction wood, not a capacity; ids are kept
+ * verbatim (base36 in some dialects).
+ */
+function shipOf(block: CrBlock): Ship | null {
+  let typ: string | undefined;
+  let anzahl = 1;
+  let name: string | undefined;
+  let kueste: number | undefined;
+  let schaden: number | undefined;
+  let groesse: number | undefined;
+  let capacity: number | undefined;
+  let cargo: number | undefined;
+  let speed: number | undefined;
+  let kapitaen: string | undefined;
+  let partei: string | undefined;
+
+  for (const tag of block.tags) {
+    const n = toInt(tag.value);
+    switch (tag.key) {
+      case 'Typ':
+        typ = tag.value;
+        break;
+      case 'Anzahl':
+        if (n !== null) anzahl = n;
+        break;
+      case 'Name':
+        name = tag.value;
+        break;
+      case 'Kueste':
+        if (n !== null) kueste = n;
+        break;
+      case 'Schaden':
+        if (n !== null) schaden = n;
+        break;
+      case 'Groesse':
+        if (n !== null) groesse = n;
+        break;
+      case 'capacity':
+        if (n !== null) capacity = n;
+        break;
+      case 'cargo':
+        if (n !== null) cargo = n;
+        break;
+      case 'speed':
+        if (n !== null) speed = n;
+        break;
+      case 'Kapitaen':
+        kapitaen = tag.value;
+        break;
+      case 'Partei':
+        partei = tag.value;
+        break;
+      default:
+        break;
+    }
+  }
+
+  if (typ === undefined || typ === '') return null;
+
+  const ship: Ship = { typ, anzahl };
+  if (name !== undefined && name !== '') ship.name = name;
+  if (kueste !== undefined) ship.kueste = kueste;
+  if (schaden !== undefined) ship.schaden = schaden;
+  if (groesse !== undefined) ship.groesse = groesse;
+  if (capacity !== undefined) ship.capacity = capacity;
+  if (cargo !== undefined) ship.cargo = cargo;
+  if (speed !== undefined) ship.speed = speed;
+  if (kapitaen !== undefined && kapitaen !== '') ship.kapitaen = kapitaen;
+  if (partei !== undefined && partei !== '') ship.partei = partei;
+  return ship;
+}
+
+/**
+ * A `BURG` block: only harbors and lighthouses get their own field. The
+ * server writes `Typ` as the *apparent* type (illusion spells) and
+ * `wahrerTyp` as the true type — but only for the viewer's own buildings;
+ * an enemy's illusion stays an illusion. So `wahrerTyp ?? Typ` is the best
+ * knowledge the report carries. `Groesse` is omitted by the server at size 0
+ * (foundation), hence the 0 default.
+ */
+function applyBuilding(region: Region, block: CrBlock): void {
+  let apparent: string | undefined;
+  let trueType: string | undefined;
+  let size = 0;
+  for (const tag of block.tags) {
+    if (tag.key === 'Typ') apparent = tag.value;
+    else if (tag.key === 'wahrerTyp') trueType = tag.value;
+    else if (tag.key === 'Groesse') {
+      const n = toInt(tag.value);
+      if (n !== null) size = n;
+    }
+  }
+  const typ = trueType ?? apparent;
+  if (typ === 'Hafen') region.harbor = { size };
+  else if (typ === 'Leuchtturm') {
+    if (!region.lighthouses) region.lighthouses = [];
+    region.lighthouses.push({ size });
+  }
+}
+
 function regionOf(block: CrBlock): Region {
   let terrain: Terrain = 'unknown';
   let terrainRaw: string | undefined;
@@ -172,6 +278,8 @@ export function parseCr(
 
   let current: CrBlock | null = null;
   let currentIsVersion = false;
+  /** the region child blocks between REGION headers belong to */
+  let lastRegion: Region | null = null;
 
   const flush = (): void => {
     if (!current) return;
@@ -180,6 +288,19 @@ export function parseCr(
       regions.push(region);
       planesSeen.add(region.plane);
       if (region.terrain === 'unknown') regionsWithoutTerrain++;
+      lastRegion = region;
+    } else if (lastRegion !== null) {
+      if (current.type === 'SCHIFF') {
+        const ship = shipOf(current);
+        if (ship) {
+          if (!lastRegion.ships) lastRegion.ships = [];
+          lastRegion.ships.push(ship);
+        }
+      } else if (current.type === 'BURG') {
+        applyBuilding(lastRegion, current);
+      } else if (current.type === 'DURCHSCHIFFUNG') {
+        lastRegion.shipTravel = true;
+      }
     }
     if (currentIsVersion) {
       for (const tag of current.tags) {

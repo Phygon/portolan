@@ -16,9 +16,18 @@
  *     n × i16 x · n × i16 y · n × i32 plane · n × u8 terrain index
  *     four bitmaps (name, island, id, terrainRaw), one bit per region
  *     for each set bitmap: the u32 string-table index, in region order
+ *     n × u8 shipping flags (bit0 shipTravel, bit1 harbor, bit2 lighthouses,
+ *       bit3 ships), then per region in order, only where its flag is set:
+ *       harbor: i32 size · lighthouses: u16 count + count × i32 sizes ·
+ *       ships: u16 count + per ship u32 typ string index + i32 anzahl +
+ *       u16 presence mask (bit0 name, bit1 kueste, bit2 schaden, bit3 groesse,
+ *       bit4 capacity, bit5 cargo, bit6 speed, bit7 kapitaen, bit8 partei) +
+ *       the present fields: name/kapitaen/partei as u32 string index,
+ *       kueste as u8, schaden/groesse/capacity/cargo/speed as i32
  *
  * Optional fields cost one bit per region plus an index only where set — names
  * and ids are mostly unique per region, so the string table carries them.
+ * Ship types intern to a handful of distinct strings the same way.
  *
  * Planes are i32, not the smaller they usually are: OCR reports carry fog
  * planes like 59034966.
@@ -31,10 +40,15 @@
  * `BINARY_FORMAT_VERSION` whenever the region semantics change.
  */
 
-import { type Region, TERRAIN_LABELS, type Terrain } from '../model.ts';
+import {
+  type Region,
+  type Ship,
+  TERRAIN_LABELS,
+  type Terrain,
+} from '../model.ts';
 import type { CrSummary } from './parse.ts';
 
-export const BINARY_FORMAT_VERSION = 1;
+export const BINARY_FORMAT_VERSION = 2;
 
 const MAGIC = [0x50, 0x4f, 0x52, 0x4d]; // 'PORM'
 
@@ -219,11 +233,32 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
   const { regions } = summary;
   const n = regions.length;
 
+  const fitsI32 = (value: number): boolean =>
+    Number.isInteger(value) && value >= I32_MIN && value <= I32_MAX;
+
   for (const region of regions) {
     if (region.x < I16_MIN || region.x > I16_MAX) return null;
     if (region.y < I16_MIN || region.y > I16_MAX) return null;
     if (region.plane < I32_MIN || region.plane > I32_MAX) return null;
     if (!TERRAIN_INDEX.has(region.terrain)) return null;
+    if (region.harbor !== undefined && !fitsI32(region.harbor.size))
+      return null;
+    for (const lighthouse of region.lighthouses ?? []) {
+      if (!fitsI32(lighthouse.size)) return null;
+    }
+    for (const ship of region.ships ?? []) {
+      if (!fitsI32(ship.anzahl)) return null;
+      if (!fitsI32(ship.schaden ?? 0)) return null;
+      if (!fitsI32(ship.groesse ?? 0)) return null;
+      if (!fitsI32(ship.capacity ?? 0)) return null;
+      if (!fitsI32(ship.cargo ?? 0)) return null;
+      if (!fitsI32(ship.speed ?? 0)) return null;
+      if (
+        ship.kueste !== undefined &&
+        (!Number.isInteger(ship.kueste) || ship.kueste < 0 || ship.kueste > 255)
+      )
+        return null;
+    }
   }
   if (
     summary.turn !== undefined &&
@@ -280,6 +315,17 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     }
   }
 
+  // ship strings must be in the table before it is written — the payload
+  // loop below only looks up indices from here on
+  for (const region of regions) {
+    for (const ship of region.ships ?? []) {
+      intern(ship.typ);
+      if (ship.name !== undefined) intern(ship.name);
+      if (ship.kapitaen !== undefined) intern(ship.kapitaen);
+      if (ship.partei !== undefined) intern(ship.partei);
+    }
+  }
+
   const put = new Put();
   put.bytes(Uint8Array.from(MAGIC));
   put.u8(BINARY_FORMAT_VERSION);
@@ -321,7 +367,61 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
   for (const index of idIndices) put.u32(index);
   for (const index of rawIndices) put.u32(index);
 
+  // shipping overlays (format v2): flags first, then per-region payloads
+  const shipFlags = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const region = regions[i]!;
+    let flags = 0;
+    if (region.shipTravel) flags |= 1;
+    if (region.harbor !== undefined) flags |= 2;
+    if (region.lighthouses !== undefined) flags |= 4;
+    if (region.ships !== undefined) flags |= 8;
+    shipFlags[i] = flags;
+  }
+  put.bytes(shipFlags);
+
+  for (const region of regions) {
+    if (region.harbor !== undefined) put.i32(region.harbor.size);
+    if (region.lighthouses !== undefined) {
+      put.u16(region.lighthouses.length);
+      for (const lighthouse of region.lighthouses) put.i32(lighthouse.size);
+    }
+    if (region.ships !== undefined) {
+      put.u16(region.ships.length);
+      for (const ship of region.ships) writeShip(put, intern, ship);
+    }
+  }
+
   return put.result();
+}
+
+function writeShip(
+  put: Put,
+  intern: (value: string) => number,
+  ship: Ship,
+): void {
+  put.u32(intern(ship.typ));
+  put.i32(ship.anzahl);
+  let mask = 0;
+  if (ship.name !== undefined) mask |= 1;
+  if (ship.kueste !== undefined) mask |= 2;
+  if (ship.schaden !== undefined) mask |= 4;
+  if (ship.groesse !== undefined) mask |= 8;
+  if (ship.capacity !== undefined) mask |= 16;
+  if (ship.cargo !== undefined) mask |= 32;
+  if (ship.speed !== undefined) mask |= 64;
+  if (ship.kapitaen !== undefined) mask |= 128;
+  if (ship.partei !== undefined) mask |= 256;
+  put.u16(mask);
+  if (ship.name !== undefined) put.u32(intern(ship.name));
+  if (ship.kueste !== undefined) put.u8(ship.kueste);
+  if (ship.schaden !== undefined) put.i32(ship.schaden);
+  if (ship.groesse !== undefined) put.i32(ship.groesse);
+  if (ship.capacity !== undefined) put.i32(ship.capacity);
+  if (ship.cargo !== undefined) put.i32(ship.cargo);
+  if (ship.speed !== undefined) put.i32(ship.speed);
+  if (ship.kapitaen !== undefined) put.u32(intern(ship.kapitaen));
+  if (ship.partei !== undefined) put.u32(intern(ship.partei));
 }
 
 /** `null` for anything that is not a whole, current binary map of this version. */
@@ -430,6 +530,26 @@ function read(bytes: Uint8Array): CrSummary {
     regions[i] = region;
   }
 
+  // shipping overlays (format v2), in region order
+  const shipFlags = get.bytes(n);
+  for (let i = 0; i < n; i++) {
+    const flags = shipFlags[i]!;
+    const region = regions[i]!;
+    if ((flags & 1) !== 0) region.shipTravel = true;
+    if ((flags & 2) !== 0) region.harbor = { size: get.i32() };
+    if ((flags & 4) !== 0) {
+      const count = get.u16();
+      const sizes = get.array(count, () => get.i32());
+      region.lighthouses = sizes.map((size) => ({ size }));
+    }
+    if ((flags & 8) !== 0) {
+      const count = get.u16();
+      const ships: Ship[] = [];
+      for (let s = 0; s < count; s++) ships.push(readShip(get, strings));
+      region.ships = ships;
+    }
+  }
+
   const summary: CrSummary = {
     charset,
     regions,
@@ -440,4 +560,26 @@ function read(bytes: Uint8Array): CrSummary {
   if (game !== undefined) summary.game = game;
   if (turn >= 0) summary.turn = turn;
   return summary;
+}
+
+function readShip(get: Get, strings: string[]): Ship {
+  const typIndex = get.u32();
+  if (typIndex >= strings.length) throw new RangeError(`ship typ index`);
+  const ship: Ship = { typ: strings[typIndex]!, anzahl: get.i32() };
+  const mask = get.u16();
+  const stringField = (): string => {
+    const index = get.u32();
+    if (index >= strings.length) throw new RangeError(`ship string index`);
+    return strings[index]!;
+  };
+  if ((mask & 1) !== 0) ship.name = stringField();
+  if ((mask & 2) !== 0) ship.kueste = get.u8();
+  if ((mask & 4) !== 0) ship.schaden = get.i32();
+  if ((mask & 8) !== 0) ship.groesse = get.i32();
+  if ((mask & 16) !== 0) ship.capacity = get.i32();
+  if ((mask & 32) !== 0) ship.cargo = get.i32();
+  if ((mask & 64) !== 0) ship.speed = get.i32();
+  if ((mask & 128) !== 0) ship.kapitaen = stringField();
+  if ((mask & 256) !== 0) ship.partei = stringField();
+  return ship;
 }

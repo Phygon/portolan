@@ -748,3 +748,53 @@ test('eine Neuladung öffnet die gemerkte Karte über die Binärdaten', async ({
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Schifffahrts-Overlays: der Hover-Text nennt Hafen, Leuchtturm und Konvois', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page
+    .locator('#file')
+    .setInputFiles(resolve('test/fixtures/shipping.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  const center = async (): Promise<{ x: number; y: number }> => {
+    const box = await page.locator('#map').boundingBox();
+    return {
+      x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+      y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    };
+  };
+
+  // Bauhafen (2,1): Hafen im Bau + wirksamer Leuchtturm Größe 100.
+  await page.locator('#routeinput').fill('/Bauhafen');
+  await page.locator('#routeinput').press('Shift+Enter');
+  await expect(page.locator('#status')).toContainText('Bauhafen', {
+    timeout: 5_000,
+  });
+  await page.waitForTimeout(600); // der Flug animiert ~320 ms
+  const c1 = await center();
+  await page.mouse.move(c1.x, c1.y);
+  await expect(page.locator('#status')).toContainText(
+    'Hafen im Bau (Größe 12)',
+    { timeout: 5_000 },
+  );
+  await expect(page.locator('#status')).toContainText(
+    'Leuchtturm (Größe 100, Radius 3)',
+  );
+
+  // Karavellestrom (3,0): ein Konvoi über siebzig Schiffe.
+  await page.locator('#routeinput').fill('/Karavellestrom');
+  await page.locator('#routeinput').press('Shift+Enter');
+  await page.waitForTimeout(600);
+  const c2 = await center();
+  await page.mouse.move(c2.x, c2.y);
+  await expect(page.locator('#status')).toContainText('Karavelle ×77', {
+    timeout: 5_000,
+  });
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});

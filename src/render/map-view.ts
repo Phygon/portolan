@@ -14,9 +14,12 @@ import {
   cellCenter,
   cellToPixel,
   HEX_VERTICES,
+  NEIGHBOUR_EDGES,
+  NEIGHBOURS,
   pixelToCell,
   ROW_STEP_Y,
 } from './hex.ts';
+import { drawIcon, shippingIcons } from './icons.ts';
 import {
   cellId,
   type IslandMap,
@@ -26,6 +29,14 @@ import {
   resolveIslands,
 } from './islands.ts';
 import {
+  isCompleteHarbor,
+  isLandingSpot,
+  lighthouseZone,
+  representativeShip,
+  shipIcon,
+  touchesOcean,
+} from './shipping.ts';
+import {
   type FlipbookOverlay,
   pickBucket,
   type TerrainSprites,
@@ -34,6 +45,19 @@ import {
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
 const ROUTE_ARROW = '#ff6257';
+/**
+ * Landing-ring scale: a touch inside the hex border (k=1.0), so the ring runs
+ * clear of the region mark and the island coastline that trace that same edge.
+ */
+const LANDING_RING_K = 0.9;
+/**
+ * Lighthouse-zone wash and border, after the grey-“landmass” world-map
+ * reference: a neutral grey fill over the protected hexes and a bright
+ * outline on the zone border. The fill is one wash per hex (zones are unioned
+ * in `lighthouseZone`), so overlapping lighthouse zones never double up.
+ */
+const LIGHTHOUSE_ZONE_FILL = 'rgba(158, 162, 168, 0.2)';
+const LIGHTHOUSE_ZONE_OUTLINE = 'rgba(255, 255, 255, 0.4)';
 /** Sea routes read as water: the path line turns blue where land stays red. */
 const PATH_SEA = '#4fb8ff';
 /** dark casing under the route strokes — the sea blue vanishes on coastal
@@ -47,6 +71,21 @@ const ROUTE_PAD = 5;
 // A whole Eressea map is roughly 525 x 650 cells (~54,000 x 31,000 world px),
 // so fitting it into a laptop window needs a scale around 0.02.
 const MIN_SCALE = 0.01;
+// Shipping icons only appear once a hex is wide enough on screen to hold one.
+// Icons are 24/26 px (screen-constant), so the hex must be ≥ 44 px wide or an
+// icon would fill almost the whole hex (csmapfx hides its symbols below 30).
+const SHIPPING_MIN_HEX_PX = 44;
+// Icon sizes and slot offsets in screen px (DESIGN.md §10): harbor top-left,
+// lighthouse top-right, ships bottom-centre with the ×N badge to their right.
+// Icon sizes are screen px (constant at any zoom); the slots are world px
+// anchored to the hex (bottom vertex +32, top vertex −32), so an icon stays
+// glued to its edge of the hex while zooming instead of drifting over the
+// centred label — DESIGN.md §10: ships at the bottom edge, buildings up top.
+const BUILDING_ICON_PX = 24;
+const SHIP_ICON_PX = 26;
+const SLOT_BUILDING_X = 13;
+const SLOT_BUILDING_Y = -19;
+const SLOT_SHIP_Y = 20;
 const MAX_SCALE = 8;
 const LABEL_SCALE = 0.5;
 const MAX_LABELS = 4000;
@@ -227,6 +266,15 @@ export class MapView {
 
   /** the coordinate line of the on-screen label layer (above LABEL_SCALE) */
   showCoords = true;
+
+  /** harbor and lighthouse icons on regions (BURG blocks), DESIGN.md §10 */
+  showHarbors = true;
+  /** ship icons with the ×N convoy badge (SCHIFF blocks) */
+  showShips = true;
+  /** landing rings on shore hexes with plains/forest or a finished harbor */
+  showLanding = true;
+  /** lighthouse protection zone: grey wash + outline on protected hexes */
+  showLighthouseRadius = true;
 
   private deepOn = true;
 
@@ -657,6 +705,8 @@ export class MapView {
     // Island marking is only the coastline, and only where it can be seen.
     if (this.showHighlight) this.drawHighlight();
 
+    this.drawShipping(viewMinX, viewMinY, viewMaxX, viewMaxY);
+
     if (
       this.scale >= LABEL_SCALE &&
       (this.showRegionNames || this.showCoords)
@@ -836,6 +886,198 @@ export class MapView {
       ctx.fillText(String(++n), bx, by);
     }
     ctx.restore();
+  }
+
+  /**
+   * The shipping overlays (DESIGN.md §10): lighthouse zones under everything,
+   * then landing rings, then harbor/lighthouse and ship icons. Icons are
+   * screen-constant (drawIcon); the whole layer only exists above
+   * SHIPPING_MIN_HEX_PX, where a hex can hold one.
+   */
+  private drawShipping(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
+    if (
+      !this.showHarbors &&
+      !this.showShips &&
+      !this.showLanding &&
+      !this.showLighthouseRadius
+    )
+      return;
+
+    const { ctx } = this;
+    const s = this.scale;
+    const icons = shippingIcons();
+
+    // lighthouse zones first — a grey wash under rings and icons over every
+    // hex an effective lighthouse protects, outlined on the zone border. The
+    // zone is the union of all towers' radii, so overlapping zones merge into
+    // one wash (each hex filled once) instead of stacking alpha.
+    if (this.showLighthouseRadius) {
+      const zone = lighthouseZone(this.regions);
+
+      const fill = new Path2D();
+      for (const [x, y] of zone.cells) {
+        const { px, py } = cellToPixel(x, y);
+        if (
+          px + CELL_W < viewMinX ||
+          px > viewMaxX ||
+          py + CELL_W < viewMinY ||
+          py > viewMaxY
+        )
+          continue;
+        hexOutline(fill, px, py);
+      }
+      ctx.fillStyle = LIGHTHOUSE_ZONE_FILL;
+      ctx.fill(fill);
+
+      const border = new Path2D();
+      for (const { x, y, edge } of zone.outline) {
+        const { px, py } = cellToPixel(x, y);
+        if (
+          px + CELL_W < viewMinX ||
+          px > viewMaxX ||
+          py + CELL_W < viewMinY ||
+          py > viewMaxY
+        )
+          continue;
+        const [a, b] = NEIGHBOUR_EDGES[edge]!;
+        const va = HEX_VERTICES[a]!;
+        const vb = HEX_VERTICES[b]!;
+        border.moveTo(px + va[0], py + va[1]);
+        border.lineTo(px + vb[0], py + vb[1]);
+      }
+      ctx.strokeStyle = LIGHTHOUSE_ZONE_OUTLINE;
+      ctx.lineWidth = 2 / s;
+      ctx.stroke(border);
+    }
+
+    for (const region of this.regions) {
+      const { px, py } = cellToPixel(region.x, region.y);
+      if (
+        px + 64 < viewMinX ||
+        px > viewMaxX ||
+        py + 64 < viewMinY ||
+        py > viewMaxY
+      )
+        continue;
+      const c = cellCenter(region.x, region.y);
+
+      // landing ring: dashed hex on shore hexes a ship over a Boot can use
+      // (plains, forest, or a finished harbor — DESIGN.md §10 decision 2). It
+      // traces the region border (the hex edge), hugging the island coast from
+      // the inside, so it reads as a coastline mark rather than a floating ring
+      if (
+        this.showLanding &&
+        isLandingSpot(region, touchesOcean(region, this.terrainAt.bind(this)))
+      ) {
+        ctx.save();
+        ctx.setLineDash([6 / s, 8 / s]);
+        ctx.lineWidth = 2.5 / s;
+        ctx.strokeStyle = ROUTE_ARROW;
+        // only the edges that face the sea: for each of the six neighbours,
+        // stroke the hex edge it shares (NEIGHBOUR_EDGES[k]) when that
+        // neighbour is ocean — the ring hugs the coast from the land side and
+        // never runs along a land boundary. The vertices are scaled about the
+        // cell centre (LANDING_RING_K) so the ring sits just inside the border
+        // instead of on top of the region mark and coastline.
+        for (let k = 0; k < NEIGHBOURS.length; k++) {
+          const [dx, dy] = NEIGHBOURS[k]!;
+          if (this.terrainAt(region.x + dx, region.y + dy) !== 'ocean')
+            continue;
+          const [a, b] = NEIGHBOUR_EDGES[k]!;
+          const va = HEX_VERTICES[a]!;
+          const vb = HEX_VERTICES[b]!;
+          ctx.beginPath();
+          // HEX_VERTICES are box-relative (0..64); cellCenter is the box centre
+          // (32, 32), so (v - 32) * k scales the edge toward the centre
+          ctx.moveTo(
+            c.px + (va[0] - 32) * LANDING_RING_K,
+            c.py + (va[1] - 32) * LANDING_RING_K,
+          );
+          ctx.lineTo(
+            c.px + (vb[0] - 32) * LANDING_RING_K,
+            c.py + (vb[1] - 32) * LANDING_RING_K,
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // harbor: anchor top-left, dimmed while it is still a foundation
+      if (this.showHarbors && region.harbor !== undefined) {
+        ctx.save();
+        if (!isCompleteHarbor(region.harbor.size)) ctx.globalAlpha = 0.45;
+        drawIcon(
+          ctx,
+          icons.anchor,
+          c.px - SLOT_BUILDING_X,
+          c.py + SLOT_BUILDING_Y,
+          s,
+          BUILDING_ICON_PX,
+          '#2563eb',
+        );
+        ctx.restore();
+      }
+
+      // lighthouse: top-right, warm amber — the tower itself, effective or not
+      if (
+        this.showHarbors &&
+        region.lighthouses !== undefined &&
+        region.lighthouses.length > 0
+      ) {
+        drawIcon(
+          ctx,
+          icons.lighthouse,
+          c.px + SLOT_BUILDING_X,
+          c.py + SLOT_BUILDING_Y,
+          s,
+          BUILDING_ICON_PX,
+          '#ffd166',
+        );
+      }
+
+      // ships: the largest convoy represents the region; the badge shows its
+      // count — a region can hold several convoys, the hover text lists all
+      if (
+        this.showShips &&
+        region.ships !== undefined &&
+        region.ships.length > 0
+      ) {
+        const ship = representativeShip(region);
+        if (ship) {
+          drawIcon(
+            ctx,
+            shipIcon(ship.typ) === 'sailboat' ? icons.sailboat : icons.ship,
+            c.px,
+            c.py + SLOT_SHIP_Y,
+            s,
+            SHIP_ICON_PX,
+            '#eef4f8',
+          );
+          if (ship.anzahl > 1) {
+            // badge right of the ship icon, in screen space at the icon's slot
+            ctx.save();
+            ctx.translate(c.px, c.py + SLOT_SHIP_Y);
+            ctx.scale(1 / s, 1 / s);
+            ctx.font = '700 9px system-ui, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#12161c';
+            const badgeX = SHIP_ICON_PX / 2 + 4;
+            ctx.strokeText(`×${ship.anzahl}`, badgeX, 0);
+            ctx.fillStyle = '#f5f7fa';
+            ctx.fillText(`×${ship.anzahl}`, badgeX, 0);
+            ctx.restore();
+          }
+        }
+      }
+    }
   }
 
   /**

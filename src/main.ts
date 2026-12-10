@@ -38,6 +38,7 @@ import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
+import { shippingHover } from './render/shipping.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import type { HexPos } from './route/astar.ts';
 import { computeRouteCore, type RouteOutcome } from './route/compute.ts';
@@ -166,6 +167,10 @@ const deepToggle = $<HTMLInputElement>('deep');
 const regionNamesToggle = $<HTMLInputElement>('regnames');
 const coordsToggle = $<HTMLInputElement>('coords');
 const coastalToggle = $<HTMLInputElement>('coastal');
+const harborsToggle = $<HTMLInputElement>('harbors');
+const shipsToggle = $<HTMLInputElement>('ships');
+const landingToggle = $<HTMLInputElement>('landing');
+const lhradiusToggle = $<HTMLInputElement>('lhradius');
 const side = $<HTMLElement>('side');
 const mainEl = document.querySelector<HTMLElement>('main');
 const sideToggle = $<HTMLButtonElement>('sidetoggle');
@@ -387,6 +392,14 @@ coordsToggle.checked = savedView.coords;
 view.showCoords = savedView.coords;
 coastalToggle.checked = savedView.coastalHighlight;
 view.showCoastal = savedView.coastalHighlight;
+harborsToggle.checked = savedView.harbors;
+view.showHarbors = savedView.harbors;
+shipsToggle.checked = savedView.ships;
+view.showShips = savedView.ships;
+landingToggle.checked = savedView.landing;
+view.showLanding = savedView.landing;
+lhradiusToggle.checked = savedView.lighthouseRadius;
+view.showLighthouseRadius = savedView.lighthouseRadius;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
 minimapBox.open = savedView.minimapOpen;
@@ -414,6 +427,10 @@ const persistView = (): void =>
       regionNames: regionNamesToggle.checked,
       coords: coordsToggle.checked,
       coastalHighlight: coastalToggle.checked,
+      harbors: harborsToggle.checked,
+      ships: shipsToggle.checked,
+      landing: landingToggle.checked,
+      lighthouseRadius: lhradiusToggle.checked,
     },
     store,
   );
@@ -680,7 +697,8 @@ view.onHover = (region, cell) => {
       : island
         ? ` · unbenannte Insel (${island.cells.length} Hex)`
         : '';
-    hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}`;
+    const shipping = shippingHover(region);
+    hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}${shipping ? ` · ${shipping}` : ''}`;
   } else if (summary)
     hoverStatus = cell
       ? `${summary.regions.length} Regionen · Kein Hex (${cell.x},${cell.y})`
@@ -3124,6 +3142,30 @@ coastalToggle.addEventListener('change', () => {
   view.showCoastal = coastalToggle.checked;
   view.draw();
   minimap.refresh(); // der Overview-Bake wird bei der Wahl neu gebacken
+  persistView();
+});
+
+harborsToggle.addEventListener('change', () => {
+  view.showHarbors = harborsToggle.checked;
+  view.draw();
+  persistView();
+});
+
+shipsToggle.addEventListener('change', () => {
+  view.showShips = shipsToggle.checked;
+  view.draw();
+  persistView();
+});
+
+landingToggle.addEventListener('change', () => {
+  view.showLanding = landingToggle.checked;
+  view.draw();
+  persistView();
+});
+
+lhradiusToggle.addEventListener('change', () => {
+  view.showLighthouseRadius = lhradiusToggle.checked;
+  view.draw();
   persistView();
 });
 

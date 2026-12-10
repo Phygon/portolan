@@ -564,3 +564,115 @@ Der Rechtsklick auf eine Region öffnet ein Kopiermenü — portolan's Version v
   a software-rendered browser.
 - Deploy: static build (`npm run build`) is pages-friendly; `base: './'` already
   set.
+- **Schifffahrts-Overlays**: decided 2026-12-09 — §10.
+
+## 10. Schifffahrts-Overlays (decided 2026-12-09)
+
+Hafen, Leuchttürme, Schiffe und die Anlande-/Sturm-Regeln als Karten-Overlays.
+Regelquelle: wiki.eressea.de „Schiffsreise", „Schiff", „Andere Gebäude" (Hafen,
+Leuchtturm); Darstellungsvorbild csmapfx `map.cpp` (Region-Icons aus Flags) —
+dessen GIFs werden **nicht** kopiert (GPL), die Icons werden als Lucide-Pfade
+selbst gezeichnet.
+
+**Entscheidungen:**
+
+1. **Schiff = Klassen-Variante + Konvoi-Badge**: `Sailboat` für Boot/Langboot,
+   `Ship` für Drachenschiff und größer; bei `Anzahl > 1` ein kleines „×N“-Badge
+   am Icon (Konvois bis 777 Schiffe im Fixture sonst unsichtbar). `Kueste` wird
+   nicht rotiert (Flimmer bei sechs Richtungen) — die Küstenrichtung steht im
+   Hover-Text. Das Icon repräsentiert den größten Konvoi; **bei Gleichstand
+   gewinnt die Schiffsklasse** — ein alleiniger Boot vor einer alleinigen
+   Trireme zeigt den `Ship`-Icon, die Parse-Reihenfolge entscheidet nicht
+   (echte Reports packen viele einzelne Konvois verschiedener Klassen in diesel
+   Küsten-Hex).
+2. **Anlandungs-Ring nur küstennah**: gestrichelte Binnen-Hex-Umrisslinie in
+   Küsten-Teal auf Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
+   fertigen Hafen haben. Binnen-Ebenen/Walde bleiben unmarkiert: ein Schiff
+   erreicht nur an den Ozean angrenzende Hexes, und ~60 % des Kontents zu ringen
+   wäre Rauschen. Ein Hafen auf Bergen bekommt trotzdem den Ring (die
+   Hafen-Bedingung greift) — „Hafen enables landing in jedem Terrain" bleibt
+   abgebildet.
+3. **Keine Legende, Hover-Text**: die Statuszeile identifiziert beim Hovern das
+   Symbol („Hafen (im Bau)", „Leuchtturm (Größe 100, Radius 3)",
+   „Karavelle ×77"). Ein Legenden-Panel nur als späterer Nachrüster, falls sich
+   etwas als unklar erweist.
+4. **Vier Checkboxen, alle per Default an**, Zustand in `settings.ts`:
+   _Häfen & Leuchttürme_ / _Schiffe_ / _Anlandbarkeit_ / _Leuchtturm-Radius_.
+   Die csmapfx-Durchschiffungs-Spur (`DURCHSCHIFFUNG` → `shiptravel`, 524× im
+   Fixture) ist **nicht** dabei — offene Option, Daten liegen bereit.
+
+**Datenbasis (verifiziert an `test/fixtures/real/Report_1474.cr` und am
+Server-Quellcode `github.com/eressea/server`):** Das CR-Format ist **flach** —
+Kinderblöcke stehen zwischen zwei `REGION`-Headern und gehören der letzten REGION
+(globale `MESSAGE`-Blöcke stehen vor der ersten REGION). Der Parser
+(`src/cr/parse.ts`) braucht dafür nur eine `currentRegion`-Variable, keinen
+Indentation-Stack. `SCHIFF` trägt `Typ`, `Anzahl` (Konvoigröße), `Groesse`
+(**= Bauholz**, nicht Kapazität — Boot 5, Langboot 50, Trireme 200, Galeone 2000;
+der Server lässt das Tag bei 0 weg → Parser-Default 0), `Kapitaen`, `Partei`,
+`Kueste` — plus `Schaden` (%; 97× im Fixture) und, nur für die eigene Partei,
+`capacity`/`cargo`/`speed` (`creport.c:690–716`). `Kueste` ist das Server-enum
+`direction_t` (`kernel/direction.h`): **0=NW 1=NO 2=O 3=SO 4=SW 5=W**, steht nur
+bei Schiffen in **Landregionen** und ist die Richtung, aus der das Schiff kam
+(„Ostküste”; `move.c:set_coast` = `reldirection(rnext, r)`); Ablegen ist in
+`Kueste ± 1` erlaubt (`move.c:1843–1851`). `BURG` mit `"Hafen";Typ` /
+`"Leuchtturm";Typ` plus `Groesse`: Hafen funktioniert erst **voll ausgebaut**
+(max. Größe 25), Leuchtturm wirkt **ab Größe 10**. `wahrerTyp` = wahrer Typ
+des Gebäudes (bei Illusion ist `Typ` der scheinbare; nur eigene Gebäude haben
+Namen → `creport.c:812–826`) — der Parser nutzt `wahrerTyp ?? Typ`.
+**Hafen kommt pro Region nur einmal vor** (78 Blöcke / 78 Regionen im Fixture),
+**Leuchtturm
+nicht** (112 Blöcke / 110 Regionen; eine Region hat 3, Größen 1/10000/100000) →
+das Model trägt ein `lighthouses[]`-Array. Fixture-Zahlen: 1803 SCHIFF-Blöcke
+(180 Konvois, 247 mit Kueste, 97 mit Schaden), 524 shipTravel-Regionen, 78 Häfen
+(alle Größe 25), 110 Leuchtturm-Regionen (Größen 1–302809). Caveat: der Report
+ist persönlich — nur eigene Schiffe und nur sichtbare Gebäude; die Overlays sind
+eine Sicht, keine Weltkarte.
+
+**Regeln, die die Overlays abbilden:** Anlanden (>Boot) nur in Ebenen/Wald, sonst
+nur mit Hafen; Attempt in ungeeigneter Region → Schaden. Abtreiben durch Stürme
+passiert **nur auf hoher See** (Ozean ohne Land-Nachbarn) — Küstengewässer sind
+sicher und bereits farbig unterschieden (`COASTAL_OCEAN` hell vs. `DEEP_OCEAN`
+dunkel), brauchen also keine eigene Markierung, nur Hover-Erklärung. Leuchtturm ab
+Größe 10 verhindert Abdrift im Umkreis `log10(Größe)+1` Hexe; ab Größe 10 gibt er
+Insassen (≤4) Schiffssichtungen bis `1+log10(Größe)` Felder weit (Wahrnehmung ≥
+Distanz×3). Der **Leuchtturm-Schutzbereich** ist eine graue Fläche + weißer
+Umriss auf allen Hexes in diesem Radius (Union über alle wirksamen Türme —
+überlappende Zonen mergen zu einer Fläche, kein Aufstacken), nur ab Größe 10 —
+eine Näherung: Abdrift passiert nur bei _Fahrt_ über offenes Meer, und nur im
+Report sichtbare Leuchttürme zählen.
+
+**Zeichen-Kit:** Lucide-Icons (`Lighthouse`, `Anchor`, `Ship`, `Sailboat` — alle in
+lucide 1.88 vorhanden) als `Path2D` aufs Canvas, im Pin-Muster aus `drawPin`
+(screen-konstant via `1/s`-Scaling, Stroke `#12161c`). Slots nach csmapfx:
+Leuchtturm oben rechts (warmes Weiß/Amber), Hafen oben links (gedimmt im Bau,
+`Größe < 25`), Schiff unten Mitte mit Badge. Icons erst ab einer Zoom-Schwelle
+(~28 px Hex, wie csmapfx `regionSize < 30`).
+
+**Umsetzung:** 1. ✅ **Parser** (erledigt 2026-12-09): `currentRegion`-
+Attribution + `Region`-Felder (`harbor`, `lighthouses[]`, `ships[]`,
+`shipTravel`), `src/cr` bleibt pure, Fixture-Unit-Tests (Anzahl/Typ/Kueste,
+Hafen Größe 25 vs. 10, Leuchtturm-Größen, Illusion). Das Binärformat ist
+**v2** (`binary.ts`: shipFlags-Byte + Per-Region-Payload, Schiffstypen
+interned wie Namen/IDs) — alte v1-Binaries werden verworfen und aus dem Text
+neu geparst (`main.ts`-Fallback existiert).
+2. ✅ **Icon-Kit** (erledigt 2026-12-09): `src/render/icons.ts` konvertiert
+Lucide-`IconNode`s in `Path2D` (lazy — `Path2D` ist browser-only), `drawIcon`
+stroked das Pin-Rezept (dunkle Casing 3.4 + Farbe 2, screen-konstant via
+`1/s`). Slots hex-verankert (World-Px, damit sie beim Zoomen an ihrer Hex-
+Kante bleiben statt über die zentrierte Beschriftung zu wandern): Hafen oben
+links, Leuchtturm oben rechts, Schiff unten am Rand mit `×N`-Badge rechts
+daneben; Icon-Größen screen-konstant.
+3. ✅ **Overlays** (erledigt 2026-12-09): `MapView.drawShipping` —
+Leuchtturm-Schutzbereich zuerst (graue Fläche + weißer Umriss auf den
+Union-Hexes im Radius `log10(size)+1`), dann Anlandungs-Ring (nur
+ozeanzugewandte Kanten, `#ff6257`, knapp innerhalb der Hex-Kante), dann Icons:
+Hafen `#dbe4ee` (im Bau Alpha 0.45), Leuchtturm `#ffd166`, Schiff `#eef4f8` mit
+`×N`-Badge; Schwelle `SHIPPING_MIN_HEX_PX = 28`. Pure Regeln in
+`src/render/shipping.ts` (`isLandingSpot`, `representativeShip`,
+`shippingHover`, …) mit Unit-Tests; der Hover-Text hängt sich in `main.ts`
+an die Statuszeile; vier Checkboxen im Ansicht-Popover (Default an,
+persistiert in `settings.ts`). Synthetische Fixture
+`test/fixtures/shipping.cr` + e2e-Hover-Test.
+**Offen:** Der PNG-Export rendert die Overlays nicht (`export-image.ts` ist
+bewusst kein `MapView.draw`); die DURCHSCHIFFUNG-Spur bleibt offene Option;
+die Daten stammen nur aus persönlichen Reports.

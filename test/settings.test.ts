@@ -44,7 +44,7 @@ function memoryStore(): Map<string, string> & FlagStore {
 }
 
 describe('saved view toggles', () => {
-  it('starts with everything on when nothing is stored', () => {
+  it('starts from the defaults when nothing is stored', () => {
     expect(readView(memoryStore())).toEqual(DEFAULT_VIEW);
     expect(readView(undefined)).toEqual(DEFAULT_VIEW);
   });
@@ -66,6 +66,10 @@ describe('saved view toggles', () => {
         regionNames: false,
         coords: false,
         coastalHighlight: true,
+        harbors: false,
+        ships: true,
+        landing: false,
+        lighthouseRadius: true,
       },
       store,
     );
@@ -83,6 +87,10 @@ describe('saved view toggles', () => {
       regionNames: false,
       coords: false,
       coastalHighlight: true,
+      harbors: false,
+      ships: true,
+      landing: false,
+      lighthouseRadius: true,
     });
   });
 

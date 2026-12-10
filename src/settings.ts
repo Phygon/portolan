@@ -44,6 +44,16 @@ export interface ViewSettings {
   coords: boolean;
   /** coastal waters (ocean with land neighbours) in their own teal tone */
   coastalHighlight: boolean;
+  /** harbor and lighthouse icons on regions (BURG blocks) */
+  harbors: boolean;
+  /** ship icons on regions (SCHIFF blocks), with the ×N convoy badge */
+  ships: boolean;
+  /** landing spots: shore hexes with plains/forest or a finished harbor ringed */
+  landing: boolean;
+  /** lighthouse protection zone: grey wash + white outline on the hexes within
+   *  drift radius (log10(size)+1) of effective lighthouses (size ≥ 10) — where
+   *  storms can't drift ships */
+  lighthouseRadius: boolean;
 }
 
 export interface FlagStore {
@@ -92,6 +102,10 @@ export const DEFAULT_VIEW: ViewSettings = {
   regionNames: true,
   coords: true,
   coastalHighlight: false,
+  harbors: true,
+  ships: true,
+  landing: true,
+  lighthouseRadius: true,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -125,6 +139,13 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       coastalHighlight: bool(
         stored.coastalHighlight,
         DEFAULT_VIEW.coastalHighlight,
+      ),
+      harbors: bool(stored.harbors, DEFAULT_VIEW.harbors),
+      ships: bool(stored.ships, DEFAULT_VIEW.ships),
+      landing: bool(stored.landing, DEFAULT_VIEW.landing),
+      lighthouseRadius: bool(
+        stored.lighthouseRadius,
+        DEFAULT_VIEW.lighthouseRadius,
       ),
     };
   } catch {

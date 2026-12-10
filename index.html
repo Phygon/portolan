@@ -223,6 +223,42 @@
             <input id="highlight" class="accent-accent" type="checkbox" checked />
             <span>Insel beim Hovern markieren</span>
           </label>
+          <div class="my-1 border-t border-line"></div>
+          <div
+            class="px-2 pt-1 pb-1 text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+          >
+            Schifffahrt
+          </div>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Hafen- und Leuchtturm-Icons auf den Regionen (im Bau gedimmt); Details im Hover-Text"
+          >
+            <input id="harbors" class="accent-accent" type="checkbox" checked />
+            <span>Häfen &amp; Leuchttürme</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Schiff-Icons (SCHIFF-Blöcke): Segler für Boot/Langboot, Schiff für größere; ×N bei Konvois"
+          >
+            <input id="ships" class="accent-accent" type="checkbox" checked />
+            <span>Schiffe</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Anlandbarkeit für Schiffe über Boot: küstennahe Hexe mit Ebene/Wald oder fertigem Hafen ringen"
+          >
+            <input id="landing" class="accent-accent" type="checkbox" checked />
+            <span>Anlandbarkeit</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ff6257" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ml-auto"><defs><clipPath id="hex-half-right"><rect x="12" y="0" width="12" height="24" /></clipPath></defs><path clip-path="url(#hex-half-right)" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16" /></svg>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Schutzbereich wirksamer Leuchttürme (Größe ≥ 10): im Radius log₁₀(Größe)+1 kein Abtreiben durch Stürme"
+          >
+            <input id="lhradius" class="accent-accent" type="checkbox" checked />
+            <span>Leuchtturm-Radius</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" class="ml-auto"><path fill="rgba(158,162,168,0.35)" stroke="rgba(255,255,255,0.6)" stroke-width="2.5" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16"/></svg>
+          </label>
         </div>
       </div>
       <!-- Long status text must not push the bar wider than the window:

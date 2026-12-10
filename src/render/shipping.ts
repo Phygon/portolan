@@ -1,0 +1,210 @@
+/**
+ * Pure rules for the shipping overlays (DESIGN.md §10): thresholds, the
+ * landing-ring predicate, which ship a region's icon represents, and the
+ * hover text. No canvas in here — `map-view.ts` draws what this module
+ * decides, and the unit tests check the decisions against real fixtures.
+ */
+import type { Region, Ship, Terrain } from '../model.ts';
+import { NEIGHBOURS } from './hex.ts';
+
+/** A harbor works only when fully built (wiki „Andere Gebäude": max size 25). */
+export const COMPLETE_HARBOR_SIZE = 25;
+/** A lighthouse prevents storm drift from size 10 (wiki „Schiffsreise"). */
+export const EFFECTIVE_LIGHTHOUSE_SIZE = 10;
+
+export function isCompleteHarbor(size: number): boolean {
+  return size >= COMPLETE_HARBOR_SIZE;
+}
+
+export function isEffectiveLighthouse(size: number): boolean {
+  return size >= EFFECTIVE_LIGHTHOUSE_SIZE;
+}
+
+/**
+ * Drift-protection radius in hexes: `log10(size) + 1` — meaningful only from
+ * size 10 up (size 10 → 2 hexes, 100 → 3, 1000 → 4).
+ */
+export function driftRadius(size: number): number {
+  return Math.log10(size) + 1;
+}
+
+/**
+ * The lighthouse-protection zone: the union of every hex covered by at least
+ * one effective lighthouse. A tower of size ≥ 10 protects the hexes within
+ * `driftRadius(size)` steps; hex distance is a whole number, so the fractional
+ * radius rounds down (size 50 → 2.7 → 2 hexes). Zones merge into one set — a
+ * hex is in it once, so overlapping towers never stack the overlay.
+ *
+ * `cells` are the zone hexes. `outline` lists the border edges to stroke: for
+ * every zone hex, the neighbour directions whose neighbour lies outside the
+ * zone. Inner edges — where two zones overlap — are left out, so the border is
+ * drawn once and overlaps read as a single wash, not a double-bright seam.
+ */
+export interface LighthouseZone {
+  cells: [number, number][];
+  outline: { x: number; y: number; edge: number }[];
+}
+
+export function lighthouseZone(regions: Region[]): LighthouseZone {
+  const set = new Set<string>();
+  for (const region of regions) {
+    const lighthouses = region.lighthouses;
+    if (lighthouses === undefined || lighthouses.length === 0) continue;
+    const maxSize = Math.max(...lighthouses.map((l) => l.size));
+    if (!isEffectiveLighthouse(maxSize)) continue;
+    const maxStep = Math.floor(driftRadius(maxSize));
+    // grow one hex ring per step from the tower's hex; `set` dedupes towers
+    let frontier: [number, number][] = [[region.x, region.y]];
+    set.add(`${region.x},${region.y}`);
+    for (let step = 0; step < maxStep; step++) {
+      const next: [number, number][] = [];
+      for (const [x, y] of frontier) {
+        for (const [dx, dy] of NEIGHBOURS) {
+          const nx = x + dx;
+          const ny = y + dy;
+          const key = `${nx},${ny}`;
+          if (set.has(key)) continue;
+          set.add(key);
+          next.push([nx, ny]);
+        }
+      }
+      frontier = next;
+    }
+  }
+
+  const cells: [number, number][] = [];
+  const outline: { x: number; y: number; edge: number }[] = [];
+  for (const key of set) {
+    const comma = key.indexOf(',');
+    const x = Number(key.slice(0, comma));
+    const y = Number(key.slice(comma + 1));
+    cells.push([x, y]);
+    for (let k = 0; k < NEIGHBOURS.length; k++) {
+      const [dx, dy] = NEIGHBOURS[k]!;
+      if (!set.has(`${x + dx},${y + dy}`)) outline.push({ x, y, edge: k });
+    }
+  }
+  return { cells, outline };
+}
+
+/** Ship class → icon variant: the two small boats get the sailboat, all else the ship. */
+export type ShipIcon = 'sailboat' | 'ship';
+export function shipIcon(typ: string): ShipIcon {
+  return typ === 'Boot' || typ === 'Langboot' ? 'sailboat' : 'ship';
+}
+
+/**
+ * Does the region touch a known ocean hex? Missing or fogged neighbours do
+ * not count — only a real `ocean` makes a hex shore-reachable.
+ */
+export function touchesOcean(
+  region: Region,
+  terrainAt: (x: number, y: number) => Terrain | undefined,
+): boolean {
+  for (const [dx, dy] of NEIGHBOURS) {
+    if (terrainAt(region.x + dx, region.y + dy) === 'ocean') return true;
+  }
+  return false;
+}
+
+/**
+ * Landing spot for ships larger than a Boot: the hex must touch the ocean
+ * (a ship only sails into neighbours of where it lies) and be plains, forest,
+ * or carry a finished harbor — the harbor works in any terrain (DESIGN §10).
+ */
+export function isLandingSpot(region: Region, oceanNeighbor: boolean): boolean {
+  if (!oceanNeighbor) return false;
+  if (region.terrain === 'plains' || region.terrain === 'forest') return true;
+  return region.harbor !== undefined && isCompleteHarbor(region.harbor.size);
+}
+
+/**
+ * The ship a region's icon represents: the largest convoy. Equal sizes prefer
+ * the ship class — a region hosting a proper ship gets the ship icon, and the
+ * sailboat stays only when no ship-class ship is present. Real reports pack
+ * many lone convoys of different classes into the same coastal hex, so the
+ * parse order must not pick the icon there (a lone Boot ahead of a lone
+ * Trireme read as „small boats only”).
+ */
+export function representativeShip(region: Region): Ship | null {
+  let best: Ship | null = null;
+  for (const ship of region.ships ?? []) {
+    if (best === null) {
+      best = ship;
+      continue;
+    }
+    if (ship.anzahl > best.anzahl) {
+      best = ship;
+    } else if (
+      ship.anzahl === best.anzahl &&
+      shipIcon(ship.typ) === 'ship' &&
+      shipIcon(best.typ) !== 'ship'
+    ) {
+      best = ship;
+    }
+  }
+  return best;
+}
+
+/** Radius formatting for the hover text: 3 stays „3", 6.481 becomes „6.5". */
+function fmtRadius(r: number): string {
+  const s = r.toFixed(1);
+  return s.endsWith('.0') ? s.slice(0, -2) : s;
+}
+
+/**
+ * The status-line suffix describing what the overlays say about a region
+ * (DESIGN §10 decision 3 — hover text instead of a legend panel), e.g.
+ * „Hafen (Größe 25) · Leuchtturm (Größe 100, Radius 3) · Karavelle ×77".
+ */
+export function shippingHover(region: Region): string | null {
+  const parts: string[] = [];
+
+  if (region.harbor !== undefined) {
+    const size = region.harbor.size;
+    parts.push(
+      isCompleteHarbor(size)
+        ? `Hafen (Größe ${size})`
+        : `Hafen im Bau (Größe ${size})`,
+    );
+  }
+
+  const lighthouses = region.lighthouses;
+  if (lighthouses !== undefined && lighthouses.length > 0) {
+    if (lighthouses.length === 1) {
+      const size = lighthouses[0]!.size;
+      parts.push(
+        isEffectiveLighthouse(size)
+          ? `Leuchtturm (Größe ${size}, Radius ${fmtRadius(driftRadius(size))})`
+          : `Leuchtturm (Größe ${size})`,
+      );
+    } else {
+      const max = Math.max(...lighthouses.map((l) => l.size));
+      parts.push(`${lighthouses.length} Leuchttürme (größter ${max})`);
+    }
+  }
+
+  const ships = region.ships;
+  if (ships !== undefined && ships.length > 0) {
+    const byType = new Map<string, number>();
+    for (const ship of ships)
+      byType.set(ship.typ, (byType.get(ship.typ) ?? 0) + ship.anzahl);
+    const sorted = [...byType.entries()].sort((a, b) => b[1] - a[1]);
+    const shown = sorted.slice(0, 3);
+    if (sorted.length === 1) {
+      const [typ, n] = shown[0]!;
+      parts.push(n > 1 ? `${typ} ×${n}` : typ);
+    } else {
+      const total = ships.reduce((sum, s) => sum + s.anzahl, 0);
+      const list = shown
+        .map(([typ, n]) => (n > 1 ? `${typ} ×${n}` : typ))
+        .join(', ');
+      const rest = sorted.length - shown.length;
+      parts.push(
+        `${total} Schiffe (${list}${rest > 0 ? ` +${rest} weitere` : ''})`,
+      );
+    }
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : null;
+}

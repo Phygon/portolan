@@ -16,7 +16,30 @@ function summary(): CrSummary {
     game: 'Eressea',
     turn: 1474,
     regions: [
-      { x: 0, y: 0, plane: 0, terrain: 'ocean' },
+      {
+        x: 0,
+        y: 0,
+        plane: 0,
+        terrain: 'ocean',
+        shipTravel: true,
+        lighthouses: [{ size: 10 }, { size: 302_809 }],
+        ships: [
+          {
+            typ: 'Karavelle',
+            anzahl: 777,
+            name: 'Stolz',
+            kueste: 5,
+            schaden: 17,
+            groesse: 250,
+            capacity: 3000,
+            cargo: 1200,
+            speed: 7,
+            kapitaen: '2941',
+            partei: '1',
+          },
+          { typ: 'Boot', anzahl: 1 },
+        ],
+      },
       { x: -275, y: 516, plane: 0, terrain: 'plains', name: 'Hulrid' },
       { x: 8761, y: -3634, plane: 59_034_966, terrain: 'fog' }, // OCR fog plane
       {
@@ -28,6 +51,7 @@ function summary(): CrSummary {
         name: 'Wüste ß ✅',
         island: 'Nebelland',
         id: '1634833622',
+        harbor: { size: 25 },
       },
     ],
     planes: [0, 1, 59_034_966],
@@ -118,5 +142,8 @@ describe('real reports in test/fixtures/real', () => {
         expect(bytes!.length, file).lessThan(buffer.length);
       }
     },
+    // 27 MB of real reports through decodeCr + parseCr + encodeMap + decodeMap;
+    // alone it runs ~4.4 s, but under the parallel workers it needs headroom
+    30000,
   );
 });

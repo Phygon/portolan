@@ -127,6 +127,50 @@ export const TERRAIN_LABELS: Record<Terrain, string> = {
   unknown: 'Unbekannt',
 };
 
+/**
+ * A ship or convoy of identical ships in a region (CR `SCHIFF` block).
+ * A convoy (`GIB capt`) is one block with `anzahl` > 1 — same type only.
+ */
+export interface Ship {
+  typ: string;
+  /** convoy size (`Anzahl`), 1 for a single ship */
+  anzahl: number;
+  name?: string;
+  /**
+   * Coast direction the ship lies at (`Kueste`), only present in land
+   * regions: the direction the ship came from (server `direction_t`:
+   * 0=NW 1=NO 2=O 3=SO 4=SW 5=W; "Ostküste" = came from the east).
+   * Departure is allowed into `kueste` and its two neighbour directions.
+   */
+  kueste?: number;
+  /** damage in percent (`Schaden`); 100 = sunk with all hands */
+  schaden?: number;
+  /** construction wood of the type (`Groesse`): Boot 5 … Galeone 2000 */
+  groesse?: number;
+  /** capacity / loaded weight / speed — own faction's ships only */
+  capacity?: number;
+  cargo?: number;
+  speed?: number;
+  /** captain unit id, verbatim CR value */
+  kapitaen?: string;
+  /** faction id, verbatim CR value */
+  partei?: string;
+}
+
+/** Harbor max size — a harbor works only when fully built (wiki „Andere Gebäude“). */
+export const HARBOR_MAX_SIZE = 25;
+
+/** Lighthouse size from which drift protection and ship sightings apply. */
+export const LIGHTHOUSE_MIN_SIZE = 10;
+
+export function harborIsComplete(size: number): boolean {
+  return size >= HARBOR_MAX_SIZE;
+}
+
+export function lighthouseIsEffective(size: number): boolean {
+  return size >= LIGHTHOUSE_MIN_SIZE;
+}
+
 /** A region as far as the terrain-only map cares about it. */
 export interface Region {
   x: number;
@@ -139,6 +183,17 @@ export interface Region {
   name?: string;
   island?: string;
   id?: string;
+  /** harbor building (CR `BURG`); size 0 = foundation, works from 25.
+   *  Unique per region — the rules allow exactly one harbor. */
+  harbor?: { size: number };
+  /** lighthouse buildings (CR `BURG`); effective from size 10 each.
+   *  Not unique — one fixture region carries three; take the max size
+   *  for the drift-protection radius. */
+  lighthouses?: { size: number }[];
+  /** ships in the region; a convoy is one entry with `anzahl` > 1 */
+  ships?: Ship[];
+  /** a ship travelled through the region this turn (CR `DURCHSCHIFFUNG`) */
+  shipTravel?: boolean;
 }
 
 export function terrainOf(raw: string | undefined): {
