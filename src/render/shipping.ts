@@ -87,10 +87,23 @@ export function lighthouseZone(regions: Region[]): LighthouseZone {
   return { cells, outline };
 }
 
-/** Ship class → icon variant: the two small boats get the sailboat, all else the ship. */
-export type ShipIcon = 'sailboat' | 'ship';
+/**
+ * Ship type → map icon (game-icons hull silhouettes, DESIGN.md §10): the
+ * region's icon is the hull of its largest convoy — a Boot leaves a raft on
+ * the water, a Langboot a sailboat, and every larger ship (Karavelle,
+ * Trireme, Galeone, …) the trireme. Unknown types default to the trireme so
+ * an unexpected hull still reads as a warship.
+ */
+export type ShipIcon = 'raft' | 'sailboat' | 'trireme';
 export function shipIcon(typ: string): ShipIcon {
-  return typ === 'Boot' || typ === 'Langboot' ? 'sailboat' : 'ship';
+  if (typ === 'Boot') return 'raft';
+  if (typ === 'Langboot') return 'sailboat';
+  return 'trireme';
+}
+
+/** Icon class order for tie-breaks: the bigger hull represents the region. */
+function iconRank(icon: ShipIcon): number {
+  return icon === 'trireme' ? 2 : icon === 'sailboat' ? 1 : 0;
 }
 
 /**
@@ -120,8 +133,8 @@ export function isLandingSpot(region: Region, oceanNeighbor: boolean): boolean {
 
 /**
  * The ship a region's icon represents: the largest convoy. Equal sizes prefer
- * the ship class — a region hosting a proper ship gets the ship icon, and the
- * sailboat stays only when no ship-class ship is present. Real reports pack
+ * the bigger hull class — a region hosting a trireme-class ship gets the
+ * trireme icon even when a lone Boot sits in the same hex. Real reports pack
  * many lone convoys of different classes into the same coastal hex, so the
  * parse order must not pick the icon there (a lone Boot ahead of a lone
  * Trireme read as „small boats only”).
@@ -137,8 +150,7 @@ export function representativeShip(region: Region): Ship | null {
       best = ship;
     } else if (
       ship.anzahl === best.anzahl &&
-      shipIcon(ship.typ) === 'ship' &&
-      shipIcon(best.typ) !== 'ship'
+      iconRank(shipIcon(ship.typ)) > iconRank(shipIcon(best.typ))
     ) {
       best = ship;
     }

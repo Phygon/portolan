@@ -19,7 +19,7 @@ import {
   pixelToCell,
   ROW_STEP_Y,
 } from './hex.ts';
-import { drawIcon, shippingIcons } from './icons.ts';
+import { drawFilledIcon, drawIcon, shippingIcons } from './icons.ts';
 import {
   cellId,
   type IslandMap,
@@ -1050,9 +1050,9 @@ export class MapView {
       ) {
         const ship = representativeShip(region);
         if (ship) {
-          drawIcon(
+          drawFilledIcon(
             ctx,
-            shipIcon(ship.typ) === 'sailboat' ? icons.sailboat : icons.ship,
+            icons[shipIcon(ship.typ)],
             c.px,
             c.py + SLOT_SHIP_Y,
             s,

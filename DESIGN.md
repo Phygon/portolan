@@ -576,17 +576,18 @@ selbst gezeichnet.
 
 **Entscheidungen:**
 
-1. **Schiff = Klassen-Variante + Konvoi-Badge**: `Sailboat` für Boot/Langboot,
-   `Ship` für Drachenschiff und größer; bei `Anzahl > 1` ein kleines „×N“-Badge
-   am Icon (Konvois bis 777 Schiffe im Fixture sonst unsichtbar). `Kueste` wird
-   nicht rotiert (Flimmer bei sechs Richtungen) — die Küstenrichtung steht im
-   Hover-Text. Das Icon repräsentiert den größten Konvoi; **bei Gleichstand
-   gewinnt die Schiffsklasse** — ein alleiniger Boot vor einer alleinigen
-   Trireme zeigt den `Ship`-Icon, die Parse-Reihenfolge entscheidet nicht
-   (echte Reports packen viele einzelne Konvois verschiedener Klassen in diesel
-   Küsten-Hex).
-2. **Anlandungs-Ring nur küstennah**: gestrichelte Binnen-Hex-Umrisslinie in
-   Küsten-Teal auf Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
+1. **Schiff = Rumpf-Silhouette + Konvoi-Badge**: game-icons.net (CC BY 3.0,
+   Delapouite) — `Raft` für Boot, `Sailboat` für Langboot, `Trireme` für alle
+   größeren Schiffe (Karavelle, Galeone, Drachenschiff, …); bei `Anzahl > 1` ein
+   kleines „×N“-Badge am Icon (Konvois bis 777 Schiffe im Fixture sonst
+   unsichtbar). `Kueste` wird nicht rotiert (Flimmer bei sechs Richtungen) — die
+   Küstenrichtung steht im Hover-Text. Das Icon repräsentiert den größten
+   Konvoi; **bei Gleichstand gewinnt der größere Rumpf** — ein alleiniger Boot
+   vor einer alleinigen Trireme zeigt den `Trireme`-Icon, die Parse-Reihenfolge
+   entscheidet nicht (echte Reports packen viele einzelne Konvois
+   verschiedener Klassen in diesel Küsten-Hex).
+2. **Anlandungs-Ring nur küstennah**: gestrichelte Ozean-Kanten in
+   Route-Rot (`#ff6257`) auf Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
    fertigen Hafen haben. Binnen-Ebenen/Walde bleiben unmarkiert: ein Schiff
    erreicht nur an den Ozean angrenzende Hexes, und ~60 % des Kontents zu ringen
    wäre Rauschen. Ein Hafen auf Bergen bekommt trotzdem den Ring (die
@@ -641,12 +642,15 @@ Umriss auf allen Hexes in diesem Radius (Union über alle wirksamen Türme —
 eine Näherung: Abdrift passiert nur bei _Fahrt_ über offenes Meer, und nur im
 Report sichtbare Leuchttürme zählen.
 
-**Zeichen-Kit:** Lucide-Icons (`Lighthouse`, `Anchor`, `Ship`, `Sailboat` — alle in
-lucide 1.88 vorhanden) als `Path2D` aufs Canvas, im Pin-Muster aus `drawPin`
-(screen-konstant via `1/s`-Scaling, Stroke `#12161c`). Slots nach csmapfx:
-Leuchtturm oben rechts (warmes Weiß/Amber), Hafen oben links (gedimmt im Bau,
-`Größe < 25`), Schiff unten Mitte mit Badge. Icons erst ab einer Zoom-Schwelle
-(~28 px Hex, wie csmapfx `regionSize < 30`).
+**Zeichen-Kit:** Gebäude als Lucide-Stroke-Icons (`Lighthouse`, `Anchor`),
+Schiffe als gefüllte Rumpf-Silhouetten von game-icons.net (`Trireme`,
+`Sailboat`, `Raft` — CC BY 3.0, Delapouite; der Raft ohne Wasserlinie) im
+512×512-Icon-Raum. Beides als `Path2D` aufs Canvas im Pin-Muster aus `drawPin`
+(screen-konstant via `1/s`-Scaling, Casing `#12161c`: Stroke bei Lucide,
+Stroke-under-Fill bei den Silhouetten). Slots nach csmapfx: Leuchtturm oben
+rechts (warmes Weiß/Amber), Hafen oben links (gedimmt im Bau, `Größe < 25`),
+Schiff unten Mitte mit Badge. Icons erst ab einer Zoom-Schwelle (44 px Hex —
+auf kleineren Hexen würden die 24/26-px-Icons fast voll sein).
 
 **Umsetzung:** 1. ✅ **Parser** (erledigt 2026-12-09): `currentRegion`-
 Attribution + `Region`-Felder (`harbor`, `lighthouses[]`, `ships[]`,
@@ -655,19 +659,21 @@ Hafen Größe 25 vs. 10, Leuchtturm-Größen, Illusion). Das Binärformat ist
 **v2** (`binary.ts`: shipFlags-Byte + Per-Region-Payload, Schiffstypen
 interned wie Namen/IDs) — alte v1-Binaries werden verworfen und aus dem Text
 neu geparst (`main.ts`-Fallback existiert).
-2. ✅ **Icon-Kit** (erledigt 2026-12-09): `src/render/icons.ts` konvertiert
-Lucide-`IconNode`s in `Path2D` (lazy — `Path2D` ist browser-only), `drawIcon`
-stroked das Pin-Rezept (dunkle Casing 3.4 + Farbe 2, screen-konstant via
-`1/s`). Slots hex-verankert (World-Px, damit sie beim Zoomen an ihrer Hex-
-Kante bleiben statt über die zentrierte Beschriftung zu wandern): Hafen oben
-links, Leuchtturm oben rechts, Schiff unten am Rand mit `×N`-Badge rechts
-daneben; Icon-Größen screen-konstant.
+2. ✅ **Icon-Kit** (erledigt 2026-12-09, Schiffe umgestellt 2026-12-10):
+`src/render/icons.ts` konvertiert Lucide-`IconNode`s in `Path2D` (lazy —
+`Path2D` ist browser-only); `drawIcon` stroked das Pin-Rezept (dunkle Casing
+3.4 + Farbe 2). Die Schiffe sind game-icons-Silhouetten (512×512, CC BY 3.0):
+`drawFilledIcon` casert mit dunklem Stroke (36 im 512-Raum) und füllt darüber.
+Größen 24 px (Gebäude) / 26 px (Schiff), screen-konstant. Slots hex-verankert
+(World-Px, damit sie beim Zoomen an ihrer Hex-Kante bleiben statt über die
+zentrierte Beschriftung zu wandern): Hafen oben links, Leuchtturm oben rechts,
+Schiff unten am Rand mit `×N`-Badge rechts daneben.
 3. ✅ **Overlays** (erledigt 2026-12-09): `MapView.drawShipping` —
 Leuchtturm-Schutzbereich zuerst (graue Fläche + weißer Umriss auf den
 Union-Hexes im Radius `log10(size)+1`), dann Anlandungs-Ring (nur
 ozeanzugewandte Kanten, `#ff6257`, knapp innerhalb der Hex-Kante), dann Icons:
-Hafen `#dbe4ee` (im Bau Alpha 0.45), Leuchtturm `#ffd166`, Schiff `#eef4f8` mit
-`×N`-Badge; Schwelle `SHIPPING_MIN_HEX_PX = 28`. Pure Regeln in
+Hafen Navy `#2563eb` (im Bau Alpha 0.45), Leuchtturm `#ffd166`, Schiff
+`#eef4f8` mit `×N`-Badge; Schwelle `SHIPPING_MIN_HEX_PX = 44`. Pure Regeln in
 `src/render/shipping.ts` (`isLandingSpot`, `representativeShip`,
 `shippingHover`, …) mit Unit-Tests; der Hover-Text hängt sich in `main.ts`
 an die Statuszeile; vier Checkboxen im Ansicht-Popover (Default an,

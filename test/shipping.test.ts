@@ -86,14 +86,14 @@ describe('shipping overlay rules', () => {
     }
   });
 
-  it('Boot and Langboot get the sailboat, everything else the ship', () => {
-    expect(shipIcon('Boot')).toBe('sailboat');
+  it('Boot leaves a raft, Langboot a sailboat, everything else the trireme', () => {
+    expect(shipIcon('Boot')).toBe('raft');
     expect(shipIcon('Langboot')).toBe('sailboat');
-    expect(shipIcon('Drachenschiff')).toBe('ship');
-    expect(shipIcon('Trireme')).toBe('ship');
-    expect(shipIcon('Galeone')).toBe('ship');
-    expect(shipIcon('Karavelle')).toBe('ship');
-    expect(shipIcon('Ein unbekannter Typ')).toBe('ship');
+    expect(shipIcon('Drachenschiff')).toBe('trireme');
+    expect(shipIcon('Trireme')).toBe('trireme');
+    expect(shipIcon('Galeone')).toBe('trireme');
+    expect(shipIcon('Karavelle')).toBe('trireme');
+    expect(shipIcon('Ein unbekannter Typ')).toBe('trireme');
   });
 
   it('touchesOcean only counts a real ocean neighbour', () => {
@@ -123,16 +123,16 @@ describe('shipping overlay rules', () => {
     expect(isLandingSpot(region({ terrain: 'plains' }), false)).toBe(false);
   });
 
-  it('the largest convoy represents the region, equal sizes prefer the ship class', () => {
+  it('the largest convoy represents the region, equal sizes prefer the bigger hull', () => {
     const ships: Ship[] = [
       { typ: 'Boot', anzahl: 3 },
       { typ: 'Karavelle', anzahl: 12 },
       { typ: 'Trireme', anzahl: 12 },
     ];
-    // both ship-class at 12: the first stays
+    // both trireme-class at 12: the first stays
     expect(representativeShip(region({ ships }))?.typ).toBe('Karavelle');
     // the 3,-7 case from the real report: a lone Boot ahead of a lone
-    // Trireme — the ship class wins, not the parse order
+    // Trireme — the bigger hull wins, not the parse order
     expect(
       representativeShip(
         region({
@@ -143,7 +143,7 @@ describe('shipping overlay rules', () => {
         }),
       )?.typ,
     ).toBe('Trireme');
-    // two small boats stay the first sailboat
+    // a tied Boot and Langboot: the sailboat hull represents the region
     expect(
       representativeShip(
         region({
@@ -153,7 +153,7 @@ describe('shipping overlay rules', () => {
           ],
         }),
       )?.typ,
-    ).toBe('Boot');
+    ).toBe('Langboot');
     // a bigger convoy beats the class preference
     expect(
       representativeShip(
@@ -269,11 +269,11 @@ describe('real Report_1474.cr', () => {
       expect(shipRegions).toBeGreaterThan(0);
 
       // the reported case: 3,-7 holds a lone Boot and a lone Trireme — the
-      // ship class is the representative, the parse order must not decide
+      // bigger hull is the representative, the parse order must not decide
       const case37 = byCell.get('3,-7');
       expect(case37?.ships?.length).toBe(2);
       expect(representativeShip(case37!)?.typ).toBe('Trireme');
-      expect(shipIcon(representativeShip(case37!)!.typ)).toBe('ship');
+      expect(shipIcon(representativeShip(case37!)!.typ)).toBe('trireme');
     },
   );
 });
