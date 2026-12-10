@@ -686,3 +686,103 @@ persistiert in `settings.ts`). Synthetische Fixture
 **Offen:** Der PNG-Export rendert die Overlays nicht (`export-image.ts` ist
 bewusst kein `MapView.draw`); die DURCHSCHIFFUNG-Spur bleibt offene Option;
 die Daten stammen nur aus persönlichen Reports.
+
+## 11. Benutzer-Zonen (decided 2026-12-10)
+
+Malebare Overlays neben den Schifffahrts-Overlays: hex-runde Zonen (Zentrum +
+Radius) in der Optik der Leuchtturm-Schutzbereiche (farbige Wash-Fläche +
+heller Umriss), verschieb- und löschbar, pro Report persistiert. Freie Form ist
+späteres Mitglied der Shape-Union — der Renderer braucht dafür keinen Umbau.
+
+**Kernidee: Die Leuchtturm-Pipeline ist formagnostic.** `src/render/zones.ts`
+stellt die zwei geteilten Teile: `diskCells(center, radius)` (das
+Frontier-Wachstum, ein Ring pro Schritt, Zentrum zuerst) und `zoneOutline`
+(die Kanten, deren Nachbar nicht in der Menge liegt — die Silhouette der Zone;
+Innenkanten fehlen, also mergen überlappende Zonen desselben Erzeugers zu
+einem Wash). `lighthouseZone` darauf umgebaut (Verhalten bleibt, alte Tests
+grün); die Land-Exklusion passiert vorgelagert (die Zellen enthalten nur
+Wasser-Hexes), der Umriss läuft deshalb natürlich entlang der Küste.
+Benutzer-Zonen sind der zweite Erzeuger, freie Form der dritte (Pinsel- oder
+Polygon-Flüllung) — Renderer und Umrisscode ändern sich dann nicht.
+
+**Datenmodell** (`src/render/zones.ts`):
+
+```ts
+interface UserZone {
+  id: string;
+  plane: number; // Zonen leben auf einer Ebene, wie die Selektion
+  color: ZoneColorId; // feste Palette, s. u.
+  shape:
+    | { kind: 'disk'; center: { x: number; y: number }; radius: number }
+    | { kind: 'free'; cells: [number, number][] }; // später
+  hidden?: boolean; // Augen-Schalter in der Liste
+}
+```
+
+Die Union hält die Editierbarkeit: bei `disk` ist Verschieben ein neues Zentrum,
+Ändern des Radius ein neues Radius-Feld; bei `free` ist die Zellliste
+eingefroren. `MAX_ZONE_RADIUS = 10` (Entscheidung 2026-12-10),
+`clampZoneRadius` clampst beim Zeichnen und beim Laden.
+
+**Interaktion.** Expliziter Tool-Modus (`CircleDashed`-Button im Header,
+aktiver Zustand über `aria-pressed` + Akzent-Klassen; Esc **oder Rechtsklick**
+verlässt den Modus — im Modus öffnet der Rechtsklick kein natives Menü und
+kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
+
+- Ein Geste zeichnen: Druck setzt das Zentrum, Drag zeigt den Radius als
+  Live-Wash (Hexdistanz, auf 10 begrenzt), Loslassen bestätigt. Ein Klick
+  ohne Drag gibt Radius 0, also ein Hex.
+- Im Modus verschiebt ein Drag auf einer vorhandenen Zone die Zone (Treffer =
+  Zeigerzelle in der Zellmenge, oberste zuerst). Der Modus besitzt die Karte:
+  der Drag auf freiem Grund ist das Zeichen-Geste, Kart-Pan bleibt nur der
+  Rechte-Drag — der beim Loslassen den Modus verlässt.
+- Klick wählt eine Zone (hellerer, dickerer Umriss), `Delete` löscht. Hover
+  nennt sie in der Statuszeile („Zone · Rot · Radius 3"), wie `shippingHover`.
+- Jede Zone trägt einen Mittel-Marker: einen screen-konstanten Punkt mit
+  dunkler Casing in Zonenfarbe — bei der Disk im Zentrum, bei freier Form am
+  Centroid der Zellmitten. Er folgt dem Verschiebe- und dem Zeichen-Preview.
+- Keine Kollision mit Shift+click (Route): der Modus ist sichtbar gewechselt,
+  die Route steht währenddessen still.
+
+**Farben und Zeichen-Reihenfolge.** Feste Palette aus sechs Existing-Farben der
+Karte: Route-Rot `#ff6257`, See-Blau `#4fb8ff`, Amber `#ffd166`, Navy
+`#2563eb`, plus Grün `#5fd38b` und Violett `#b78bfa` zur Abgrenzung, dazu
+Anthrazit `#3d444d` als dunkler Neutralton — heller als die Marker-Casing
+`#12161c`, damit der Mittel-Punkt auch auf dunklem Terrain lesbar bleibt. Wash-Alpha
+0.35 plus Umriss-Alpha 0.6 (Entscheidung 2026-12-10), dasselbe Rezept wie
+`LIGHTHOUSE_ZONE_FILL`/`OUTLINE`, damit sich alles als eine Familie liest.
+`drawUserZones` zeichnet neben `drawLighthouseZones`, unter den Schiffs-Icons.
+Jede Benutzer-Zone trägt zusätzlich einen **Kern-Hex-Umriss** um ihren
+Mittelpunkt — der Umriss des zentralen Hexes (bei freier Form das Hexagon am
+Centroid), im gleichen Rezept wie der Rand; die Auswahl macht beides heller und
+dicker (Entscheidung 2026-12-10). Benutzer-Zonen mergen nicht mit
+Leuchtturm-Zonen; Überlappung bleibt sichtbare Überlappung.
+
+**Persistenz.** Das NameBook-Muster aus `settings.ts`, exakt wie die Inselnamen:
+ein Buch (`portolan.user-zones.v1`) in localStorage, pro Report aufgeschlüsselt
+(`reportId`). `readUserZones(report)` validiert jeden Eintrag (unbekannte Farbe,
+malforme Shape, kein ganzzahliges Plane → Eintrag fällt raus; der Radius wird
+auf 10 begrenzt), `saveUserZones` ersetzt den Satz (leere Liste entfernt den
+Eintrag).
+Zonen-Editierungen fließen über `MapView.onZonesChange` zurück und persistieren
+unter dem offenen Report; beim Öffnen (`show()`) kommen die Zonen mit der Karte
+zurück, beim Ebenenwechsel folgt die Liste der Ebene.
+
+**Kosten.** Pro Zone gecacht `{cells, cellSet, outline}` (`zoneGeometry`), neu
+berechnet nur bei Bearbeitung. Radius 10 sind 331 Hexe; ein paar Dutzend Zonen
+pro Frame sind billig, Routen zeichnen bereits pro Frame. Keine
+Chunk-Cache-Invalidierung nötig.
+
+**Umsetzung:** 1. ✅ `src/render/zones.ts` pure (`diskCells`, `zoneOutline`,
+`hexDistance`, `clampZoneRadius`, Palette, `UserZone`, `shapeCells`,
+`zoneCenter`) + `test/zones.test.ts`; `lighthouseZone` umgebaut. 2. ✅
+Persistenz in `settings.ts` (`readUserZones`, `saveUserZones`) + Tests
+(malformed Drop, Clamp, pro Report). 3. ✅ `MapView`: `setUserZones`,
+`setZoneTool`, `setZoneColor`, `zoneAtCell`, `selectZone`, `setZoneHidden`,
+`deleteZone`, `drawUserZones` (nur aktuelle Ebene), Geometrie-Cache,
+Live-Draw-/Move-Vorschau. 4. ✅ `main.ts`: Tool-Button, Farbstreifen (aktiver
+Ring), Zonenliste (Augen-Schalter, Löschen, Klick zentriert), Statuszeilen-
+Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen → Reload → Zone noch da.
+**Offen:** Freie Form als Pinsel-/Polygon-Flüllung (Shape-Union-Mitglied, kein
+Renderer-Umbau). Der PNG-Export rendert weder Schifffahrts-Overlays noch
+Benutzer-Zonen (dieselbe offene Frage wie §10).

@@ -6,6 +6,7 @@
  */
 import type { Region, Ship, Terrain } from '../model.ts';
 import { NEIGHBOURS } from './hex.ts';
+import { diskCells, type ZoneOutlineEdge, zoneOutline } from './zones.ts';
 
 /**
  * Terrains that are water: drift happens on them, so the protection wash
@@ -57,7 +58,7 @@ export function driftRadius(size: number): number {
  */
 export interface LighthouseZone {
   cells: [number, number][];
-  outline: { x: number; y: number; edge: number }[];
+  outline: ZoneOutlineEdge[];
 }
 
 export function lighthouseZone(regions: Region[]): LighthouseZone {
@@ -73,43 +74,23 @@ export function lighthouseZone(regions: Region[]): LighthouseZone {
     if (lighthouses === undefined || lighthouses.length === 0) continue;
     const maxSize = Math.max(...lighthouses.map((l) => l.size));
     if (!isEffectiveLighthouse(maxSize)) continue;
-    const maxStep = Math.floor(driftRadius(maxSize));
     // grow one hex ring per step from the tower's hex; `set` dedupes towers
-    let frontier: [number, number][] = [[region.x, region.y]];
-    set.add(`${region.x},${region.y}`);
-    for (let step = 0; step < maxStep; step++) {
-      const next: [number, number][] = [];
-      for (const [x, y] of frontier) {
-        for (const [dx, dy] of NEIGHBOURS) {
-          const nx = x + dx;
-          const ny = y + dy;
-          const key = `${nx},${ny}`;
-          if (set.has(key)) continue;
-          set.add(key);
-          next.push([nx, ny]);
-        }
-      }
-      frontier = next;
-    }
+    const maxStep = Math.floor(driftRadius(maxSize));
+    for (const [x, y] of diskCells({ x: region.x, y: region.y }, maxStep))
+      set.add(`${x},${y}`);
   }
 
   const cells: [number, number][] = [];
-  const outline: { x: number; y: number; edge: number }[] = [];
   for (const key of set) {
     if (land.has(key)) continue;
     const comma = key.indexOf(',');
     const x = Number(key.slice(0, comma));
     const y = Number(key.slice(comma + 1));
     cells.push([x, y]);
-    for (let k = 0; k < NEIGHBOURS.length; k++) {
-      const [dx, dy] = NEIGHBOURS[k]!;
-      // a land neighbour is outside the wash: the zone border runs along the
-      // coast where the protected water meets the shore
-      if (!set.has(`${x + dx},${y + dy}`) || land.has(`${x + dx},${y + dy}`))
-        outline.push({ x, y, edge: k });
-    }
   }
-  return { cells, outline };
+  // a land neighbour is outside the wash: the border runs along the coast
+  // where the protected water meets the shore
+  return { cells, outline: zoneOutline(cells) };
 }
 
 /**

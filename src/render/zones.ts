@@ -1,0 +1,168 @@
+/**
+ * Pure zone math and types for the user-drawn overlays (DESIGN.md §11) — no
+ * canvas, no DOM. The lighthouse protection zone (DESIGN.md §10) is built on
+ * the same two pieces: a set of hexes and its border edges. `map-view.ts`
+ * draws what this module decides; `test/zones.test.ts` checks the geometry.
+ */
+import { NEIGHBOURS } from './hex.ts';
+
+/** A user zone stops at this hex radius (decision 2026-12-10). */
+export const MAX_ZONE_RADIUS = 10;
+
+/** Clamp a drawn or stored radius into [0, MAX_ZONE_RADIUS]. */
+export function clampZoneRadius(radius: number): number {
+  if (!Number.isFinite(radius)) return 0;
+  return Math.min(MAX_ZONE_RADIUS, Math.max(0, Math.floor(radius)));
+}
+
+/**
+ * Every hex within `radius` steps of the centre hex — hex distance, grown one
+ * ring per step, centre first. The same ring growth the lighthouse zone uses,
+ * so a user disk and a tower's protection area read alike. Uncapped here: the
+ * lighthouse radius follows the rule (`log10(size)+1`), user zones clamp at
+ * their boundary with `clampZoneRadius`. A negative radius yields the centre.
+ */
+export function diskCells(
+  center: { x: number; y: number },
+  radius: number,
+): [number, number][] {
+  // hex rings are whole steps: floor, clamp negatives, treat unusable as 0
+  const r = Number.isFinite(radius) ? Math.max(0, Math.floor(radius)) : 0;
+  const set = new Set<string>();
+  let frontier: [number, number][] = [[center.x, center.y]];
+  set.add(`${center.x},${center.y}`);
+  for (let step = 0; step < r; step++) {
+    const next: [number, number][] = [];
+    for (const [x, y] of frontier) {
+      for (const [dx, dy] of NEIGHBOURS) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const key = `${nx},${ny}`;
+        if (set.has(key)) continue;
+        set.add(key);
+        next.push([nx, ny]);
+      }
+    }
+    frontier = next;
+  }
+  const cells: [number, number][] = [];
+  for (const key of set) {
+    const comma = key.indexOf(',');
+    cells.push([Number(key.slice(0, comma)), Number(key.slice(comma + 1))]);
+  }
+  return cells;
+}
+
+/** Hex distance of two axial cells — the ring count a disk of radius r covers. */
+export function hexDistance(a: [number, number], b: [number, number]): number {
+  const dx = a[0] - b[0];
+  const dy = a[1] - b[1];
+  return (Math.abs(dx) + Math.abs(dy) + Math.abs(dx + dy)) / 2;
+}
+
+/** One border edge to stroke: the `edge`-th neighbour side of cell (x, y). */
+export interface ZoneOutlineEdge {
+  x: number;
+  y: number;
+  edge: number;
+}
+
+/**
+ * Border edges of a cell set: for every cell, the neighbour directions whose
+ * neighbour lies outside the set. Edges between two cells of the set are left
+ * out, so overlapping zones merge into one wash with the border drawn once
+ * instead of a double-bright seam. Cells the caller keeps out of the wash
+ * (the lighthouse zone leaves out land regions) simply are not in the set, so
+ * a kept cell outlines the side that faces them and the border runs along
+ * that gap — the coast, for the lighthouse zone.
+ */
+export function zoneOutline(
+  cells: Iterable<[number, number]>,
+): ZoneOutlineEdge[] {
+  const set = new Set<string>();
+  for (const [x, y] of cells) set.add(`${x},${y}`);
+  const outline: ZoneOutlineEdge[] = [];
+  for (const key of set) {
+    const comma = key.indexOf(',');
+    const x = Number(key.slice(0, comma));
+    const y = Number(key.slice(comma + 1));
+    for (let k = 0; k < NEIGHBOURS.length; k++) {
+      const [dx, dy] = NEIGHBOURS[k]!;
+      if (!set.has(`${x + dx},${y + dy}`)) outline.push({ x, y, edge: k });
+    }
+  }
+  return outline;
+}
+
+/**
+ * The seven fixed user-zone colours (DESIGN.md §11): hues the map already knows,
+ * plus a dark neutral (Anthrazit) — lighter than the near-black marker casing
+ * (`#12161c`), so its centre dot stays readable against dark terrain.
+ */
+export const ZONE_COLORS = [
+  { id: 'red', hex: '#ff6257', label: 'Rot' },
+  { id: 'blue', hex: '#4fb8ff', label: 'Blau' },
+  { id: 'amber', hex: '#ffd166', label: 'Amber' },
+  { id: 'navy', hex: '#2563eb', label: 'Navy' },
+  { id: 'green', hex: '#5fd38b', label: 'Grün' },
+  { id: 'violet', hex: '#b78bfa', label: 'Violett' },
+  { id: 'anthracite', hex: '#3d444d', label: 'Anthrazit' },
+] as const;
+
+export type ZoneColorId = (typeof ZONE_COLORS)[number]['id'];
+
+export function isZoneColorId(id: unknown): id is ZoneColorId {
+  return ZONE_COLORS.some((c) => c.id === id);
+}
+
+/** The hex colour and German label of a palette entry. */
+export function zoneColor(id: ZoneColorId): { hex: string; label: string } {
+  const c = ZONE_COLORS.find((entry) => entry.id === id) ?? ZONE_COLORS[0]!;
+  return { hex: c.hex, label: c.label };
+}
+
+/**
+ * The shape union (decision 2026-12-10): a disk keeps centre and radius
+ * editable — moving it is a new centre, resizing a new radius. `free` is the
+ * planned free-form shape, a frozen list of hexes from a brush or polygon
+ * fill. Both reduce to the same cell set the renderer and the outline walk
+ * consume, so free-form adds a producer, never a second renderer.
+ */
+export type ZoneShape =
+  | { kind: 'disk'; center: { x: number; y: number }; radius: number }
+  | { kind: 'free'; cells: [number, number][] };
+
+/** A user-drawn overlay: one shape, one colour, one plane. */
+export interface UserZone {
+  id: string;
+  /** the plane it was drawn on; it draws only while that plane is on screen */
+  plane: number;
+  color: ZoneColorId;
+  shape: ZoneShape;
+  /** hidden on the map but kept in the list (the list's eye toggle) */
+  hidden?: boolean;
+}
+
+/** The cell set a shape covers — the renderer's only input. */
+export function shapeCells(shape: ZoneShape): [number, number][] {
+  return shape.kind === 'disk'
+    ? diskCells(shape.center, shape.radius)
+    : shape.cells;
+}
+
+/**
+ * The hex a zone sits on: a disk's centre, a free shape's cell average. The
+ * list's row click centres the map on it.
+ */
+export function zoneCenter(zone: UserZone): { x: number; y: number } {
+  if (zone.shape.kind === 'disk') return zone.shape.center;
+  const cells = zone.shape.cells;
+  if (cells.length === 0) return { x: 0, y: 0 };
+  let sx = 0;
+  let sy = 0;
+  for (const [x, y] of cells) {
+    sx += x;
+    sy += y;
+  }
+  return { x: Math.round(sx / cells.length), y: Math.round(sy / cells.length) };
+}

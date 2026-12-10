@@ -14,8 +14,10 @@ import {
   readReport,
   readSession,
   readStoredReport,
+  readUserZones,
   readView,
   saveIslandName,
+  saveUserZones,
   touchReport,
   writeReport,
   writeSession,
@@ -561,5 +563,88 @@ describe('typed-in island names', () => {
     expect(readIslandNames('r#1', hostile)).toEqual(new Map());
     expect(() => saveIslandName('r#1', '0,0,0', 'Neu', hostile)).not.toThrow();
     expect(() => clearIslandNames('r#1', hostile)).not.toThrow();
+  });
+});
+
+describe('user zones', () => {
+  const disk = (id: string, plane: number, radius: number) => ({
+    id,
+    plane,
+    color: 'red' as const,
+    shape: { kind: 'disk' as const, center: { x: 3, y: -2 }, radius },
+  });
+
+  it('come back for the same report', () => {
+    const store = memoryStore();
+    saveUserZones([disk('z1', 0, 4)], 'r#1', store);
+    expect(readUserZones('r#1', store)).toEqual([disk('z1', 0, 4)]);
+  });
+
+  it('zones of another report sit beside them', () => {
+    const store = memoryStore();
+    saveUserZones([disk('z1', 0, 4)], 'r#1', store);
+    saveUserZones([{ ...disk('z2', 1, 2), color: 'blue' }], 'r#2', store);
+    expect(readUserZones('r#2', store)).toEqual([
+      { ...disk('z2', 1, 2), color: 'blue' },
+    ]);
+    expect(readUserZones('r#1', store)).toEqual([disk('z1', 0, 4)]);
+  });
+
+  it('an empty list removes the entry', () => {
+    const store = memoryStore();
+    saveUserZones([disk('z1', 0, 4)], 'r#1', store);
+    saveUserZones([], 'r#1', store);
+    expect(readUserZones('r#1', store)).toEqual([]);
+    expect(store.has('portolan.user-zones.v1')).toBe(false);
+  });
+
+  it('keeps the hidden flag of a zone', () => {
+    const store = memoryStore();
+    saveUserZones([{ ...disk('z1', 0, 4), hidden: true }], 'r#1', store);
+    expect(readUserZones('r#1', store)).toEqual([
+      { ...disk('z1', 0, 4), hidden: true },
+    ]);
+  });
+
+  it('drops malformed entries and clamps an over-long radius', () => {
+    const store = memoryStore();
+    store.setItem(
+      'portolan.user-zones.v1',
+      JSON.stringify({
+        'r#1': [
+          disk('z1', 0, 4),
+          { ...disk('z2', 0, 3), color: 'rainbow' }, // unknown palette colour
+          disk('z3', 0, 99), // radius clamps into the palette's cap
+          { id: 'z4', plane: 0.5, color: 'red' }, // plane must be a whole hex
+          'junk',
+        ],
+      }),
+    );
+    expect(readUserZones('r#1', store)).toEqual([
+      disk('z1', 0, 4),
+      { ...disk('z3', 0, 10) },
+    ]);
+  });
+
+  it('reads as empty when nothing or nothing usable is stored', () => {
+    expect(readUserZones('r#1', memoryStore())).toEqual([]);
+    expect(readUserZones('r#1', undefined)).toEqual([]);
+
+    const broken = memoryStore();
+    broken.setItem('portolan.user-zones.v1', 'not json');
+    expect(readUserZones('r#1', broken)).toEqual([]);
+
+    const hostile: FlagStore = {
+      getItem: () => {
+        throw new Error('storage blocked');
+      },
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(readUserZones('r#1', hostile)).toEqual([]);
+    expect(() =>
+      saveUserZones([disk('z1', 0, 4)], 'r#1', hostile),
+    ).not.toThrow();
   });
 });

@@ -798,3 +798,41 @@ test('Schifffahrts-Overlays: der Hover-Text nennt Hafen, Leuchtturm und Konvois'
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Zonen-Werkzeug einschalten: das Panel erscheint, die Zählung ist leer.
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonepanel')).toBeVisible();
+  await expect(page.locator('#zonetool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#zonecount')).toHaveText('');
+
+  // Ein Drag auf der Karte zeichnet eine Zone: Druck setzt das Zentrum, der
+  // Drag den Radius, der Loslassen bestätigt.
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+
+  // Reload: die App öffnet den Report über die Session wieder, und die Zone
+  // kommt aus dem Zonen-Buch zurück.
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});

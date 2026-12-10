@@ -139,6 +139,18 @@
       >
         <i data-lucide="fullscreen" width="15" height="15"></i>
       </button>
+      <!-- Zonen-Werkzeug (DESIGN.md §11): runde Zonen malen, verschieben,
+           löschen. Aktiver Zustand über aria-pressed + Akzent-Klassen (main.ts). -->
+      <button
+        id="zonetool"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        aria-pressed="false"
+        aria-label="Zonen-Werkzeug"
+        title="Zonen-Werkzeug — Klick: 1 Hex · Drag: Radius · Drag auf Zone: verschieben · Delete löscht · Esc beendet"
+      >
+        <i data-lucide="circle-dashed" width="15" height="15"></i>
+      </button>
       <div id="viewmenu" class="relative">
         <button
           id="viewbtn"
@@ -289,6 +301,26 @@
           id="ctxmenu"
           class="fixed z-50 hidden w-max max-w-xs flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
         ></div>
+        <!-- Zonen-Panel (DESIGN.md §11): Farbstreifen + Zonenliste dieser
+             Ebene, sichtbar nur im Zonen-Werkzeug. hidden/flex werden gemeinsam
+             getoggelt (main.ts), damit keine Display-Klasse gegen die andere gewinnt. -->
+        <div
+          id="zonepanel"
+          class="absolute right-3 top-3 z-30 hidden w-60 flex-col gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <span
+              class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+              >Zonen</span
+            >
+            <span id="zonecount" class="text-[11px] text-muted tabular-nums"></span>
+          </div>
+          <div id="zonecolors" class="flex flex-wrap gap-1.5"></div>
+          <div id="zonelist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
+          <p class="text-[11px] leading-snug text-muted">
+            Klick: 1 Hex · Drag: Radius · Drag auf Zone: verschieben · Esc: beenden
+          </p>
+        </div>
         <div id="loading" hidden>
           <!-- Die Karte als Panel: Export und Parse lassen den Schleier nicht
                erahnen, sondern lesen sich wie ein Dialog über der Karte. -->

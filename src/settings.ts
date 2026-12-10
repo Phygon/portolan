@@ -16,6 +16,11 @@
 import { del, get, set } from 'idb-keyval';
 
 import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
+import {
+  clampZoneRadius,
+  isZoneColorId,
+  type UserZone,
+} from './render/zones.ts';
 
 export interface ViewSettings {
   /** region graphics instead of flat colours */
@@ -752,4 +757,134 @@ export function clearIslandNames(
   if (!(report in book)) return;
   delete book[report];
   writeNameBook(book, store);
+}
+
+// ---------------------------------------------------------------------------
+// User zones (DESIGN.md §11)
+// ---------------------------------------------------------------------------
+
+/** The user-drawn map zones, one localStorage key, like the island names. */
+const ZONE_KEY = 'portolan.user-zones.v1';
+
+/** Every stored report's user zones, keyed by report id. */
+type ZoneBook = Record<string, UserZone[]>;
+
+function readZoneBook(store: FlagStore | undefined): ZoneBook {
+  let raw: string | null = null;
+  try {
+    raw = store ? store.getItem(ZONE_KEY) : null;
+  } catch {
+    return {};
+  }
+  if (raw == null) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    return {};
+  return parsed as ZoneBook;
+}
+
+function writeZoneBook(book: ZoneBook, store: FlagStore | undefined): void {
+  try {
+    if (Object.keys(book).length === 0) store?.removeItem?.(ZONE_KEY);
+    else store?.setItem(ZONE_KEY, JSON.stringify(book));
+  } catch {
+    // storage full or blocked: zones just won't persist
+  }
+}
+
+/**
+ * Validate one stored zone. Anything malformed is dropped, never trusted: a
+ * hand-edited or half-written entry must not crash the map, and a disk radius
+ * is clamped into the palette the tool offers (decision 2026-12-10).
+ */
+function parseZone(raw: unknown): UserZone | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const zone = raw as Record<string, unknown>;
+  const id = zone['id'];
+  const plane = zone['plane'];
+  const color = zone['color'];
+  const shape = zone['shape'];
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof plane !== 'number' || !Number.isInteger(plane)) return null;
+  if (!isZoneColorId(color)) return null;
+  if (typeof shape !== 'object' || shape === null) return null;
+  const s = shape as Record<string, unknown>;
+  const kind = s['kind'];
+  const hidden = zone['hidden'] === true ? true : undefined;
+  if (kind === 'disk') {
+    const center = s['center'];
+    if (typeof center !== 'object' || center === null) return null;
+    const c = center as Record<string, unknown>;
+    const cx = c['x'];
+    const cy = c['y'];
+    const radius = s['radius'];
+    if (typeof cx !== 'number' || !Number.isFinite(cx)) return null;
+    if (typeof cy !== 'number' || !Number.isFinite(cy)) return null;
+    if (typeof radius !== 'number' || !Number.isFinite(radius)) return null;
+    return {
+      id,
+      plane,
+      color,
+      shape: {
+        kind: 'disk',
+        center: { x: cx, y: cy },
+        radius: clampZoneRadius(radius),
+      },
+      ...(hidden === undefined ? {} : { hidden }),
+    };
+  }
+  if (kind === 'free' && Array.isArray(s['cells'])) {
+    const cells: [number, number][] = [];
+    for (const cell of s['cells'] as unknown[]) {
+      if (!Array.isArray(cell) || cell.length !== 2) return null;
+      const [x, y] = cell as [unknown, unknown];
+      if (typeof x !== 'number' || !Number.isFinite(x)) return null;
+      if (typeof y !== 'number' || !Number.isFinite(y)) return null;
+      cells.push([x, y]);
+    }
+    return {
+      id,
+      plane,
+      color,
+      shape: { kind: 'free', cells },
+      ...(hidden === undefined ? {} : { hidden }),
+    };
+  }
+  return null;
+}
+
+/** Every user zone of one report, malformed entries dropped. */
+export function readUserZones(
+  report: string,
+  store: FlagStore | undefined,
+): UserZone[] {
+  const zones = readZoneBook(store)[report];
+  if (!Array.isArray(zones)) return [];
+  const valid: UserZone[] = [];
+  for (const raw of zones) {
+    const zone = parseZone(raw);
+    if (zone) valid.push(zone);
+  }
+  return valid;
+}
+
+/** Store the user zones of one report (an empty list removes the entry). */
+export function saveUserZones(
+  zones: readonly UserZone[],
+  report: string,
+  store: FlagStore | undefined,
+): void {
+  const book = readZoneBook(store);
+  if (zones.length === 0) {
+    if (!(report in book)) return;
+    delete book[report];
+  } else {
+    book[report] = zones.map((z) => ({ ...z }));
+  }
+  writeZoneBook(book, store);
 }

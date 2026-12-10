@@ -13,7 +13,9 @@ import {
   CELL_W,
   cellCenter,
   cellToPixel,
+  HEX_H,
   HEX_VERTICES,
+  HEX_W,
   NEIGHBOUR_EDGES,
   NEIGHBOURS,
   pixelToCell,
@@ -41,6 +43,17 @@ import {
   pickBucket,
   type TerrainSprites,
 } from './sprites.ts';
+import {
+  clampZoneRadius,
+  diskCells,
+  hexDistance,
+  shapeCells,
+  type UserZone,
+  type ZoneColorId,
+  type ZoneOutlineEdge,
+  zoneColor,
+  zoneOutline,
+} from './zones.ts';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
@@ -60,6 +73,14 @@ const LANDING_RING_K = 0.9;
  */
 const LIGHTHOUSE_ZONE_FILL = 'rgba(158, 162, 168, 0.2)';
 const LIGHTHOUSE_ZONE_OUTLINE = 'rgba(255, 255, 255, 0.4)';
+/**
+ * User-zone wash and outline (DESIGN.md §11, decision 2026-12-10): the same
+ * recipe as the lighthouse zone in the palette colour, a touch stronger —
+ * 0.35 wash, 0.6 outline. Overlapping user zones stay visible overlaps;
+ * only lighthouse zones merge into one wash.
+ */
+const USER_ZONE_WASH_ALPHA = 0.35;
+const USER_ZONE_OUTLINE_ALPHA = 0.6;
 /** Sea routes read as water: the path line turns blue where land stays red. */
 const PATH_SEA = '#4fb8ff';
 /** dark casing under the route strokes — the sea blue vanishes on coastal
@@ -117,6 +138,14 @@ function hexOutline(path: Path2D, px: number, py: number): Path2D {
   for (const [dx, dy] of rest) path.lineTo(px + dx, py + dy);
   path.closePath();
   return path;
+}
+
+/** `#rrggbb` plus an alpha, for the user-zone wash and outline. */
+function zoneRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /** Regions grouped into hex rows, screen top first, each row ordered by x. */
@@ -233,6 +262,12 @@ export class MapView {
 
   onHover: HoverListener | null = null;
   onSelect: SelectListener | null = null;
+
+  /**
+   * Fired after a user zone was added, moved, recoloured or deleted, with the
+   * full list — `main.ts` answers by persisting it (DESIGN.md §11).
+   */
+  onZonesChange: ((zones: UserZone[]) => void) | null = null;
 
   /**
    * Shift+click commits a route from the selection to the clicked region
@@ -387,6 +422,7 @@ export class MapView {
     this.highlights.clear();
     this.hoverId = undefined;
     this.route = null; // a route belongs to the plane and selection it was typed on
+    this.selectedZoneId = null; // a zone selection belongs to the plane too
     this.fit();
   }
 
@@ -906,6 +942,8 @@ export class MapView {
     // zones first, at every zoom level — a wash, not an icon
     if (this.showLighthouseRadius)
       this.drawLighthouseZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
+    // user zones join the wash layer, under the shipping icons
+    this.drawUserZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
     if (!this.showHarbors && !this.showShips && !this.showLanding) return;
     this.drawShippingIcons(viewMinX, viewMinY, viewMaxX, viewMaxY);
@@ -962,6 +1000,336 @@ export class MapView {
     ctx.strokeStyle = LIGHTHOUSE_ZONE_OUTLINE;
     ctx.lineWidth = 2 / s;
     ctx.stroke(border);
+  }
+
+  // -------------------------------------------------------------------------
+  // User zones (DESIGN.md §11)
+  // -------------------------------------------------------------------------
+
+  /** The user-drawn zones of every plane; only the current plane's draw. */
+  private userZones: UserZone[] = [];
+  /** per-zone cell set and border, recomputed only when a zone changes */
+  private zoneGeometry = new Map<
+    string,
+    {
+      cells: [number, number][];
+      cellSet: Set<string>;
+      outline: ZoneOutlineEdge[];
+    }
+  >();
+  private zoneTool = false;
+  private zoneColorId: ZoneColorId = 'red';
+  private selectedZoneId: string | null = null;
+  /** the live disk while a draw drag runs (centre set, radius grows) */
+  private zoneDraw: {
+    center: { x: number; y: number };
+    radius: number;
+  } | null = null;
+  /** the live offset of the zone being moved */
+  private zoneMove: { id: string; dx: number; dy: number } | null = null;
+  /** the pressed cell a zone gesture started from */
+  private zoneAnchor: { x: number; y: number } | null = null;
+
+  /** Replace the zone list (report open); the selection drops with it. */
+  setUserZones(zones: readonly UserZone[]): void {
+    this.userZones = zones.map((z) => ({ ...z }));
+    this.selectedZoneId = null;
+    this.zoneDraw = null;
+    this.zoneMove = null;
+    this.invalidateZoneGeometry();
+    this.draw();
+  }
+
+  /** Zone-tool mode on or off; leaving it drops the live gestures. */
+  setZoneTool(on: boolean): void {
+    if (this.zoneTool === on) return;
+    this.zoneTool = on;
+    this.zoneDraw = null;
+    this.zoneMove = null;
+    this.zoneAnchor = null;
+    if (!on) this.selectedZoneId = null;
+    this.draw();
+  }
+
+  get zoneToolActive(): boolean {
+    return this.zoneTool;
+  }
+
+  /**
+   * The palette colour new zones get; with a zone selected it recolours that
+   * zone instead — the strip doubles as the selection's paint.
+   */
+  setZoneColor(id: ZoneColorId): void {
+    this.zoneColorId = id;
+    if (this.selectedZoneId === null) return;
+    const selected = this.selectedZoneId;
+    this.userZones = this.userZones.map((z) =>
+      z.id === selected ? { ...z, color: id } : z,
+    );
+    this.notifyZones();
+    this.draw();
+  }
+
+  /** The topmost visible zone covering a cell of the current plane. */
+  zoneAtCell(x: number, y: number): UserZone | null {
+    const key = `${x},${y}`;
+    for (let i = this.userZones.length - 1; i >= 0; i--) {
+      const zone = this.userZones[i]!;
+      if (zone.plane !== this.plane || zone.hidden) continue;
+      if (this.zoneGeometryOf(zone).cellSet.has(key)) return zone;
+    }
+    return null;
+  }
+
+  /** The zones as they stand, for the panel's list. */
+  get userZoneList(): readonly UserZone[] {
+    return this.userZones;
+  }
+
+  /** The id of the zone the tool has selected, null when none is. */
+  get selectedZone(): string | null {
+    return this.selectedZoneId;
+  }
+
+  /** Select a zone by id (null clears); the panel's rows do this on click. */
+  selectZone(id: string | null): void {
+    this.selectedZoneId = id;
+    this.draw();
+  }
+
+  /** Hide or show one zone — the list's eye toggle; hidden zones stay listed. */
+  setZoneHidden(id: string, hidden: boolean): void {
+    this.userZones = this.userZones.map((z) => {
+      if (z.id !== id) return z;
+      const copy = { ...z };
+      if (hidden) copy.hidden = true;
+      else delete copy.hidden;
+      return copy;
+    });
+    this.notifyZones();
+    this.draw();
+  }
+
+  /** Delete one zone by id; false when no zone carries it. */
+  deleteZone(id: string): boolean {
+    if (!this.userZones.some((z) => z.id === id)) return false;
+    this.userZones = this.userZones.filter((z) => z.id !== id);
+    if (this.selectedZoneId === id) this.selectedZoneId = null;
+    this.invalidateZoneGeometry();
+    this.notifyZones();
+    this.draw();
+    return true;
+  }
+
+  /** Delete the selected zone; false when nothing is selected. */
+  deleteSelectedZone(): boolean {
+    return this.selectedZoneId !== null && this.deleteZone(this.selectedZoneId);
+  }
+
+  private notifyZones(): void {
+    if (this.onZonesChange) this.onZonesChange(this.userZones);
+  }
+
+  private invalidateZoneGeometry(): void {
+    this.zoneGeometry.clear();
+  }
+
+  private zoneGeometryOf(zone: UserZone): {
+    cells: [number, number][];
+    cellSet: Set<string>;
+    outline: ZoneOutlineEdge[];
+  } {
+    let geo = this.zoneGeometry.get(zone.id);
+    if (!geo) {
+      const cells = shapeCells(zone.shape);
+      geo = {
+        cells,
+        cellSet: new Set(cells.map(([x, y]) => `${x},${y}`)),
+        outline: zoneOutline(cells),
+      };
+      this.zoneGeometry.set(zone.id, geo);
+    }
+    return geo;
+  }
+
+  private addZone(center: { x: number; y: number }, radius: number): void {
+    const zone: UserZone = {
+      id: crypto.randomUUID(),
+      plane: this.plane,
+      color: this.zoneColorId,
+      shape: { kind: 'disk', center, radius: clampZoneRadius(radius) },
+    };
+    this.userZones = [...this.userZones, zone];
+    this.selectedZoneId = zone.id;
+    this.invalidateZoneGeometry();
+    this.notifyZones();
+    this.draw();
+  }
+
+  private commitZoneMove(id: string, dx: number, dy: number): void {
+    this.userZones = this.userZones.map((z) => {
+      if (z.id !== id) return z;
+      if (z.shape.kind === 'disk')
+        return {
+          ...z,
+          shape: {
+            kind: 'disk',
+            center: {
+              x: z.shape.center.x + dx,
+              y: z.shape.center.y + dy,
+            },
+            radius: z.shape.radius,
+          },
+        };
+      return {
+        ...z,
+        shape: {
+          kind: 'free',
+          cells: z.shape.cells.map(
+            ([x, y]) => [x + dx, y + dy] as [number, number],
+          ),
+        },
+      };
+    });
+    this.invalidateZoneGeometry();
+    this.notifyZones();
+  }
+
+  /**
+   * The user-drawn zones: the lighthouse-zone recipe (wash over the cell hexes,
+   * outline on the border edges) in the palette colour, under the shipping
+   * icons. The selected zone gets a brighter, thicker outline; the draw drag
+   * shows a live disk in the current colour; a move drag previews the zone at
+   * its offset centre.
+   */
+  private drawUserZones(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    const { ctx } = this;
+    const s = this.scale;
+
+    const wash = (cells: [number, number][], hex: string, alpha: number) => {
+      const path = new Path2D();
+      for (const [x, y] of cells) {
+        const { px, py } = cellToPixel(x, y);
+        if (
+          px + CELL_W < viewMinX ||
+          px > viewMaxX ||
+          py + CELL_W < viewMinY ||
+          py > viewMaxY
+        )
+          continue;
+        hexOutline(path, px, py);
+      }
+      ctx.fillStyle = zoneRgba(hex, alpha);
+      ctx.fill(path);
+    };
+    const stroke = (
+      outline: ZoneOutlineEdge[],
+      hex: string,
+      alpha: number,
+      width: number,
+    ) => {
+      const path = new Path2D();
+      for (const { x, y, edge } of outline) {
+        const { px, py } = cellToPixel(x, y);
+        if (
+          px + CELL_W < viewMinX ||
+          px > viewMaxX ||
+          py + CELL_W < viewMinY ||
+          py > viewMaxY
+        )
+          continue;
+        const [a, b] = NEIGHBOUR_EDGES[edge]!;
+        const va = HEX_VERTICES[a]!;
+        const vb = HEX_VERTICES[b]!;
+        path.moveTo(px + va[0], py + va[1]);
+        path.lineTo(px + vb[0], py + vb[1]);
+      }
+      ctx.strokeStyle = zoneRgba(hex, alpha);
+      ctx.lineWidth = width / s;
+      ctx.stroke(path);
+    };
+    // screen-konstanter Punkt mit dunkler Casing — markiert die Mitte
+    const dot = (px: number, py: number, hex: string) => {
+      const r = 3 / s;
+      ctx.fillStyle = '#12161c';
+      ctx.beginPath();
+      ctx.arc(px, py, r + 1.5 / s, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = hex;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, 2 * Math.PI);
+      ctx.fill();
+    };
+
+    for (const zone of this.userZones) {
+      if (zone.plane !== this.plane || zone.hidden) continue;
+      const geo = this.zoneGeometryOf(zone);
+      let cells = geo.cells;
+      let outline = geo.outline;
+      const move = this.zoneMove;
+      const shift = move !== null && move.id === zone.id ? move : null;
+      if (shift !== null && (shift.dx !== 0 || shift.dy !== 0)) {
+        cells = cells.map(
+          ([x, y]) => [x + shift.dx, y + shift.dy] as [number, number],
+        );
+        outline = zoneOutline(cells);
+      }
+      const color = zoneColor(zone.color);
+      wash(cells, color.hex, USER_ZONE_WASH_ALPHA);
+      const selected = zone.id === this.selectedZoneId;
+      const lineAlpha = selected ? 1 : USER_ZONE_OUTLINE_ALPHA;
+      const lineWidth = selected ? 3 : 2;
+      stroke(outline, color.hex, lineAlpha, lineWidth);
+      // Mittelpunkt: Punkt und Umriss des Kern-Hexes — bei der Disk das
+      // Zentrum, bei freier Form der Centroid der Zellmitten; beides folgt
+      // dem Verschiebe-Preview.
+      let cx = 0;
+      let cy = 0;
+      if (zone.shape.kind === 'disk') {
+        const c = zone.shape.center;
+        const p = cellCenter(c.x + (shift?.dx ?? 0), c.y + (shift?.dy ?? 0));
+        cx = p.px;
+        cy = p.py;
+      } else if (cells.length > 0) {
+        let sx = 0;
+        let sy = 0;
+        for (const [x, y] of cells) {
+          const p = cellCenter(x, y);
+          sx += p.px;
+          sy += p.py;
+        }
+        cx = sx / cells.length;
+        cy = sy / cells.length;
+      } else {
+        continue; // leere freie Form: kein Zentrum, nichts zu markieren
+      }
+      dot(cx, cy, color.hex);
+      const core = hexOutline(new Path2D(), cx - HEX_W / 2, cy - HEX_H / 2);
+      ctx.strokeStyle = zoneRgba(color.hex, lineAlpha);
+      ctx.lineWidth = lineWidth / s;
+      ctx.stroke(core);
+    }
+
+    if (this.zoneDraw) {
+      const cells = diskCells(this.zoneDraw.center, this.zoneDraw.radius);
+      const color = zoneColor(this.zoneColorId);
+      wash(cells, color.hex, USER_ZONE_WASH_ALPHA);
+      stroke(zoneOutline(cells), color.hex, USER_ZONE_OUTLINE_ALPHA, 2);
+      const { px, py } = cellCenter(
+        this.zoneDraw.center.x,
+        this.zoneDraw.center.y,
+      );
+      dot(px, py, color.hex);
+      const core = hexOutline(new Path2D(), px - HEX_W / 2, py - HEX_H / 2);
+      ctx.strokeStyle = zoneRgba(color.hex, USER_ZONE_OUTLINE_ALPHA);
+      ctx.lineWidth = 2 / s;
+      ctx.stroke(core);
+    }
   }
 
   /**
@@ -2025,9 +2393,40 @@ export class MapView {
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.canvas.setPointerCapture(e.pointerId);
+    if (this.zoneTool && e.button === 0) {
+      // zone tool: press on a zone selects it and arms a move; press on open
+      // map arms a disk draw (centre = pressed cell, radius grows with the
+      // drag). Panning stays out of the mode — Esc leaves it.
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
+      const hit = this.zoneAtCell(x, y);
+      if (hit) {
+        this.selectedZoneId = hit.id;
+        this.zoneMove = { id: hit.id, dx: 0, dy: 0 };
+      } else {
+        this.zoneDraw = { center: { x, y }, radius: 0 };
+      }
+      this.zoneAnchor = { x, y };
+      this.draw();
+    }
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.zoneTool) {
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
+      if (this.zoneDraw) {
+        this.zoneDraw.radius = clampZoneRadius(
+          hexDistance([this.zoneDraw.center.x, this.zoneDraw.center.y], [x, y]),
+        );
+        this.draw();
+        return;
+      }
+      if (this.zoneMove && this.zoneAnchor) {
+        this.zoneMove.dx = x - this.zoneAnchor.x;
+        this.zoneMove.dy = y - this.zoneAnchor.y;
+        this.draw();
+        return;
+      }
+    }
     if (this.dragging) {
       const dx = e.clientX - this.lastX;
       const dy = e.clientY - this.lastY;
@@ -2051,6 +2450,31 @@ export class MapView {
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
+    if (this.zoneTool) {
+      // the zone tool owns the whole gesture: a draw drag commits the disk
+      // (a click without drag gives radius 0), a move drag commits the
+      // offset, a right-drag just panned the map
+      if (this.zoneDraw) {
+        const { center, radius } = this.zoneDraw;
+        this.zoneDraw = null;
+        this.zoneAnchor = null;
+        this.addZone(center, radius);
+        return;
+      }
+      if (this.zoneMove) {
+        const move = this.zoneMove;
+        this.zoneMove = null;
+        this.zoneAnchor = null;
+        if (move.dx !== 0 || move.dy !== 0)
+          this.commitZoneMove(move.id, move.dx, move.dy);
+        this.draw();
+        return;
+      }
+      this.zoneAnchor = null;
+      // ein Drag ohne Zone-Geste (rechte Maustaste) hat die Karte verschoben
+      if (this.dragged) this.notifyView();
+      return;
+    }
     if (this.dragged) {
       this.notifyView();
       return;
@@ -2088,6 +2512,9 @@ export class MapView {
    * mit Region wird es unterdrückt und `onContextPick` gefeuert.
    */
   private readonly onContextMenu = (e: MouseEvent): void => {
+    // Zone-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
+    // Modus (main.ts besitzt den Tool-State und schließt ihn dort)
+    if (this.zoneTool) return;
     if (!this.onContextPick) return;
     const region = this.pick(e.clientX, e.clientY);
     if (!region) return;

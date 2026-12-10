@@ -1,5 +1,6 @@
 import {
   Calculator,
+  CircleDashed,
   Compass,
   createIcons,
   FolderOpen,
@@ -40,6 +41,12 @@ import { MapView } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
 import { shippingHover } from './render/shipping.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
+import {
+  ZONE_COLORS,
+  type ZoneColorId,
+  zoneCenter,
+  zoneColor,
+} from './render/zones.ts';
 import type { HexPos } from './route/astar.ts';
 import { computeRouteCore, type RouteOutcome } from './route/compute.ts';
 import {
@@ -78,10 +85,12 @@ import {
   readReport,
   readSession,
   readStoredReport,
+  readUserZones,
   readView,
   reportId,
   type StoredReport,
   saveIslandName,
+  saveUserZones,
   touchReport,
   writeReport,
   writeSession,
@@ -93,6 +102,7 @@ import {
 createIcons({
   icons: {
     Calculator,
+    CircleDashed,
     Compass,
     FolderOpen,
     Fullscreen,
@@ -171,6 +181,11 @@ const harborsToggle = $<HTMLInputElement>('harbors');
 const shipsToggle = $<HTMLInputElement>('ships');
 const landingToggle = $<HTMLInputElement>('landing');
 const lhradiusToggle = $<HTMLInputElement>('lhradius');
+const zonetoolButton = $<HTMLButtonElement>('zonetool');
+const zonePanel = $<HTMLDivElement>('zonepanel');
+const zoneColors = $<HTMLDivElement>('zonecolors');
+const zoneList = $<HTMLDivElement>('zonelist');
+const zoneCount = $<HTMLSpanElement>('zonecount');
 const side = $<HTMLElement>('side');
 const mainEl = document.querySelector<HTMLElement>('main');
 const sideToggle = $<HTMLButtonElement>('sidetoggle');
@@ -435,6 +450,143 @@ const persistView = (): void =>
     store,
   );
 
+// ---------------------------------------------------------------------------
+// User zones (DESIGN.md §11): the tool button toggles the zone mode, the panel
+// offers the palette strip and the list of the plane's zones. Every mutation
+// flows back through `view.onZonesChange`, which persists it under the open
+// report — the same per-report book as the island names.
+// ---------------------------------------------------------------------------
+
+view.onZonesChange = (zones) => {
+  if (report !== null) saveUserZones(zones, report, store);
+  renderZoneList();
+};
+
+/** The palette strip: one swatch per entry; the active one is ringed. */
+const colorButtons = new Map<ZoneColorId, HTMLButtonElement>();
+for (const c of ZONE_COLORS) {
+  const swatch = document.createElement('button');
+  swatch.type = 'button';
+  swatch.title = `Neue Zone in ${c.label}`;
+  swatch.className =
+    'h-5 w-5 flex-none cursor-pointer rounded-full border border-line';
+  swatch.style.backgroundColor = c.hex;
+  swatch.addEventListener('click', () => {
+    view.setZoneColor(c.id);
+    for (const [id, btn] of colorButtons) {
+      btn.classList.toggle('ring-2', id === c.id);
+      btn.classList.toggle('ring-white/80', id === c.id);
+    }
+  });
+  zoneColors.appendChild(swatch);
+  colorButtons.set(c.id, swatch);
+}
+colorButtons.get('red')?.classList.add('ring-2', 'ring-white/80');
+
+/** One row per zone of the plane on screen: dot, label, delete. */
+function renderZoneList(): void {
+  zoneList.replaceChildren();
+  const plane = view.currentPlane;
+  let index = 0;
+  let total = 0;
+  for (const zone of view.userZoneList) {
+    total++;
+    if (zone.plane !== plane) continue;
+    const color = zoneColor(zone.color);
+    const row = document.createElement('div');
+    row.className =
+      'flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 hover:bg-control' +
+      (zone.id === view.selectedZone ? ' bg-control' : '');
+    row.title = 'Klick zentriert die Karte auf die Zone';
+
+    // the dot toggles visibility: filled = shown, hollow = hidden
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.title = zone.hidden ? 'Zone zeigen' : 'Zone verstecken';
+    dot.className = 'h-3 w-3 flex-none cursor-pointer rounded-full border';
+    dot.style.borderColor = color.hex;
+    if (!zone.hidden) dot.style.backgroundColor = color.hex;
+    dot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      view.setZoneHidden(zone.id, !zone.hidden);
+    });
+
+    const label = document.createElement('span');
+    label.className = 'min-w-0 flex-1 truncate text-[12px]';
+    const shape =
+      zone.shape.kind === 'disk'
+        ? `Radius ${zone.shape.radius}`
+        : `${zone.shape.cells.length} Hex`;
+    label.textContent = `Zone ${index + 1} · ${color.label} · ${shape}`;
+    index++;
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.title = 'Zone löschen';
+    del.className =
+      'flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-muted hover:text-text';
+    del.textContent = '×';
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      view.deleteZone(zone.id);
+    });
+
+    row.addEventListener('click', () => {
+      view.selectZone(zone.id);
+      const c = zoneCenter(zone);
+      const { px, py } = cellCenter(c.x, c.y);
+      view.centerOn(px, py);
+    });
+
+    row.append(dot, label, del);
+    zoneList.appendChild(row);
+  }
+  if (total === 0) zoneCount.textContent = '';
+  else if (index === total)
+    zoneCount.textContent = total === 1 ? '1 Zone' : `${total} Zonen`;
+  else zoneCount.textContent = `${index} von ${total} Zonen`;
+}
+
+/** Zone-Modus an oder aus: Button-Akzent, Panel, Cursor bleibt wie er ist. */
+function setZoneTool(on: boolean): void {
+  view.setZoneTool(on);
+  zonetoolButton.setAttribute('aria-pressed', String(on));
+  zonetoolButton.classList.toggle('border-accent', on);
+  zonetoolButton.classList.toggle('text-accent', on);
+  togglePanel(zonePanel, on);
+  if (on) renderZoneList();
+}
+
+zonetoolButton.addEventListener('click', () => {
+  setZoneTool(!view.zoneToolActive);
+});
+
+// Esc verlässt den Zonen-Modus, Delete löscht die gewählte Zone. Textboxen
+// behalten ihre Tasten — das Werkzeug gehört der Karte, nicht der Zeile.
+window.addEventListener('keydown', (event) => {
+  if (!view.zoneToolActive) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  )
+    return;
+  if (event.key === 'Escape') {
+    setZoneTool(false);
+  } else if (event.key === 'Delete' || event.key === 'Backspace') {
+    if (view.deleteSelectedZone()) showStatus('Zone gelöscht', false);
+  }
+});
+
+// Rechtsklick auf die Karte verlässt den Zonen-Modus wie Esc — ohne das
+// native Menü. Das Kopiermenü steht im Modus still (map-view).
+canvas.addEventListener('contextmenu', (event) => {
+  if (!view.zoneToolActive) return;
+  event.preventDefault();
+  setZoneTool(false);
+});
+
 /** Sidebar ein-/ausklappen: die 260px-Spalte entfaellt, der ResizeObserver auf
  *  #canvaswrap zeichnet die Karte in die neue Groesse neu. */
 let sidebarOpen = true;
@@ -690,6 +842,19 @@ view.onHover = (region, cell) => {
   if (!loading.hidden) return; // the loading line owns the status bar meanwhile
   // null cell = the pointer left the canvas — drop the hover, no fake (0,0)
   lastHover = cell ? { region, cell } : null;
+  // zone tool: the status line names the zone under the cursor
+  if (view.zoneToolActive && cell) {
+    const zone = view.zoneAtCell(cell.x, cell.y);
+    if (zone) {
+      const color = zoneColor(zone.color);
+      hoverStatus =
+        zone.shape.kind === 'disk'
+          ? `Zone · ${color.label} · Radius ${zone.shape.radius}`
+          : `Zone · ${color.label} · ${zone.shape.cells.length} Hex`;
+      applyHoverStatus();
+      return;
+    }
+  }
   if (region) {
     const island = view.islandAt(region);
     const where = island?.name
@@ -2437,6 +2602,7 @@ function show(s: CrSummary, name: string, ms: number): void {
   const sameMap = restore !== null || reportId(name, s.turn) === report;
   report = reportId(name, s.turn);
   renames = readIslandNames(report, store);
+  view.setUserZones(readUserZones(report, store)); // Zonen kommen mit der Karte zurück
   afterPaint(`zeichne ${s.regions.length} Regionen …`, () => {
     renderPlanes(s);
     view.renames = renames;
@@ -2445,6 +2611,7 @@ function show(s: CrSummary, name: string, ms: number): void {
         ? restore.plane
         : (s.planes[0] ?? 0);
     view.setData(s.regions, plane);
+    renderZoneList(); // die Zonenliste folgt der Ebene
     postTerrain(); // the route worker needs the terrain of this plane
     markPlane(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
@@ -2718,6 +2885,7 @@ function selectPlane(plane: number): void {
   markPlane(plane);
   afterPaint(`Ebene ${plane} …`, () => {
     view.setData(s.regions, plane);
+    renderZoneList(); // die Zonenliste folgt der Ebene
     postTerrain(); // the route worker needs the terrain of this plane
     minimap.refresh(); // neue Ebene: der Bake und der Rahmen gehören zur alten Ebene
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
@@ -2775,6 +2943,8 @@ function resetViewer(): void {
   currentName = null;
   report = null;
   renames = new Map();
+  view.setUserZones([]); // Zonen gehören zur geschlossenen Karte
+  renderZoneList();
   selected = null;
   pendingBytes = null;
   currentBytes = null;
