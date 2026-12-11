@@ -211,6 +211,8 @@ test('Taschenrechner: Enter speichert die Antwort als ans, Variablen folgen der 
 
   // das Antwort-Fädchen über der Pill: Formel = Wert, Klick setzt sie zurück
   await expect(page.locator('#ansline')).toHaveText('1+2 = 3');
+  // es sieht aus wie ein Label, ist aber ein Button — der Zeiger sagt es
+  await expect(page.locator('#ansline')).toHaveCSS('cursor', 'pointer');
   await page.locator('#ansline').click();
   await expect(page.locator('#routeinput')).toHaveValue('1+2');
 

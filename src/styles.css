@@ -371,6 +371,9 @@ main.side-collapsed {
    its value; a click puts the line back into the box for reworking */
 #ansline {
   /* above the pill — below it the viewport would clip the thread */
+  /* a button without Tailwind's cursor-pointer: the thread looks like a
+     label but a click puts the line back into the box */
+  cursor: pointer;
   position: absolute;
   bottom: 100%;
   right: 16px;
