@@ -990,3 +990,64 @@ test('Antwort-Verlauf: mehrere Antworten stapeln, älteste fällt ab, Klick holt
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Rechtsklick auf Panel oder Karte beendet das Overlay-Werkzeug', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Zonen-Panel: ein Rechtsklick darauf beendet das Werkzeug (der Bug: bislang
+  // geschah nichts — der Handler saß nur auf dem Canvas, nicht am Panel).
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonepanel')).toBeVisible();
+  await expect(page.locator('#zonetool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.locator('#zonepanel').click({ button: 'right' });
+  await expect(page.locator('#zonepanel')).toBeHidden();
+  await expect(page.locator('#zonetool')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  // Karte-Rechtsklick beendet es ebenfalls (wie Esc) — der geteilte Handler
+  // hat den Canvas-Kick nicht verloren.
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonepanel')).toBeVisible();
+  const box = await page.locator('#map').boundingBox();
+  await page.locator('#map').click({
+    button: 'right',
+    position: { x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 },
+  });
+  await expect(page.locator('#zonepanel')).toBeHidden();
+
+  // Pin-Panel: Rechtsklick auf die Panel-Fläche (Hinweiszeile, nicht das
+  // Label-Feld) beendet es derselbe Kick.
+  await page.locator('#pintool').click();
+  await expect(page.locator('#pinpanel')).toBeVisible();
+  await page.locator('#pinpanel p').click({ button: 'right' });
+  await expect(page.locator('#pinpanel')).toBeHidden();
+  await expect(page.locator('#pintool')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  // Rechtsklick auf das Label-Eingabefeld beendet das Werkzeug NICHT — das
+  // Textfeld behält sein natives Menü (Paste beim Editieren).
+  await page.locator('#pintool').click();
+  await expect(page.locator('#pinpanel')).toBeVisible();
+  await page.locator('#pinlabel').click({ button: 'right' });
+  await expect(page.locator('#pinpanel')).toBeVisible();
+  await expect(page.locator('#pintool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});

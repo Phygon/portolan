@@ -729,13 +729,21 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// Rechtsklick auf die Karte verlässt den Overlay-Modus wie Esc — ohne das
-// native Menü. Das Kopiermenü steht im Modus still (map-view).
-canvas.addEventListener('contextmenu', (event) => {
+// Rechtsklick verlässt den Overlay-Modus wie Esc — auf der Karte wie auf einem
+// Overlay-Panel — ohne das native Menü. Textfelder (Pin-Label, Prompt-Box) und
+// das Kopiermenü bleiben außen vor: sie behalten ihr natives Menü, und ein
+// Rechtsklick mitten im Label-Edit soll das Werkzeug nicht beenden. Ein
+// Panel-Rechtsklick außerhalb der Felder schließt das Werkzeug, auch wenn der
+// Zeiger nicht auf der Karte sitzt.
+function exitOverlayOnContextMenu(event: MouseEvent): void {
   if (view.overlayTool === 'none') return;
+  if (event.target instanceof HTMLInputElement) return;
   event.preventDefault();
   setOverlayTool('none');
-});
+}
+canvas.addEventListener('contextmenu', exitOverlayOnContextMenu);
+zonePanel.addEventListener('contextmenu', exitOverlayOnContextMenu);
+pinPanel.addEventListener('contextmenu', exitOverlayOnContextMenu);
 
 /** Sidebar ein-/ausklappen: die 260px-Spalte entfaellt, der ResizeObserver auf
  *  #canvaswrap zeichnet die Karte in die neue Groesse neu. */
