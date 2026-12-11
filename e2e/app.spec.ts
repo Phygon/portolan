@@ -827,6 +827,14 @@ test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('#zonecount')).toHaveText('1 Zone');
 
+  // Cursor-Affordanz: über der Zone grab, über offener Karte default.
+  const cursorOf = async (): Promise<string> =>
+    page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
+  await page.mouse.move(cx + 2, cy + 2);
+  await expect.poll(cursorOf).toBe('grab');
+  await page.mouse.move(cx + 240, cy + 120);
+  await expect.poll(cursorOf).toBe('');
+
   // Reload: die App öffnet den Report über die Session wieder, und die Zone
   // kommt aus dem Zonen-Buch zurück.
   await page.reload();
@@ -883,6 +891,19 @@ test('Pins setzen, beschriften, Reload, Pin+Label noch da', async ({
     /(^|\s)bg-control(\s|$)/,
   );
 
+  // Cursor-Affordanz: über offener Karte default, über dem Pin grab, beim
+  // Ziehen grabbing — und nach dem Loslassen folgt der Zeiger dem Hover.
+  const cursorOf = async (): Promise<string> =>
+    page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
+  await page.mouse.move(cx + 240, cy + 120);
+  await expect.poll(cursorOf).toBe('');
+  await page.mouse.move(cx, cy);
+  await expect.poll(cursorOf).toBe('grab');
+  await page.mouse.down();
+  await expect.poll(cursorOf).toBe('grabbing');
+  await page.mouse.up();
+  await expect.poll(cursorOf).toBe('grab');
+
   // Reload: die App öffnet den Report über die Session wieder, und die Pins
   // kommen aus dem Pin-Buch zurück — samt Beschriftung.
   await page.reload();
@@ -890,6 +911,36 @@ test('Pins setzen, beschriften, Reload, Pin+Label noch da', async ({
   await page.locator('#pintool').click();
   await expect(page.locator('#pincount')).toHaveText('2 Pins');
   await expect(page.locator('#pinlist')).toContainText('Fähre');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Pan im Browse-Modus: grabbing-Cursor während des Ziehens', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  const cursorOf = async (): Promise<string> =>
+    page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
+
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+
+  // Browse-Modus: Default-Cursor; der Pan bestätigt sich erst, wenn er
+  // wirklich zieht (2-px-Schwelle), und fällt beim Loslassen ab.
+  await expect.poll(cursorOf).toBe('');
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 30, cy + 20, { steps: 4 });
+  await expect.poll(cursorOf).toBe('grabbing');
+  await page.mouse.up();
+  await expect.poll(cursorOf).toBe('');
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });

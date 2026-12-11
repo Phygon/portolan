@@ -1072,6 +1072,9 @@ export class MapView {
     this.pinAnchor = null;
     if (tool !== 'zone') this.selectedZoneId = null;
     if (tool !== 'pin') this.selectedPinId = null;
+    // the overlay cursors (grab/grabbing) do not survive the mode change;
+    // the next pointermove derives the new state
+    this.canvas.style.cursor = '';
     this.draw();
   }
 
@@ -2565,6 +2568,24 @@ export class MapView {
       : '';
   }
 
+  /**
+   * Cursor affordance for the overlay tools: hovering a movable zone or pin
+   * shows grab, dragging one shows grabbing, open map the default. A disk
+   * draw in progress keeps the default — it draws, it does not grab. Browse
+   * mode returns early: its cursor (the route ✕) belongs to setBlockedCursor.
+   */
+  private updateOverlayCursor(x: number, y: number): void {
+    if (this.activeOverlay === 'none' || this.zoneDraw !== null) return;
+    if (this.pinMove !== null || this.zoneMove !== null) {
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+    const onTarget =
+      (this.activeOverlay === 'zone' && this.zoneAtCell(x, y) !== null) ||
+      (this.activeOverlay === 'pin' && this.pinAtCell(x, y) !== null);
+    this.canvas.style.cursor = onTarget ? 'grab' : '';
+  }
+
   /** terrain at a cell, or undefined when no region sits there */
   terrainAt(x: number, y: number): Terrain | undefined {
     return this.byCell.get(this.keyOf(x, y))?.terrain;
@@ -2660,6 +2681,7 @@ export class MapView {
         this.zoneDraw = { center: { x, y }, radius: 0 };
       }
       this.zoneAnchor = { x, y };
+      this.updateOverlayCursor(x, y);
       this.draw();
     } else if (e.button === 0 && this.activeOverlay === 'pin') {
       // pin tool: press on a pin selects it and arms a move; press on open
@@ -2681,6 +2703,7 @@ export class MapView {
         this.pinMove = { id: placed.id, dx: 0, dy: 0 };
       }
       this.pinAnchor = { x, y };
+      this.updateOverlayCursor(x, y);
       this.draw();
     }
   };
@@ -2688,6 +2711,7 @@ export class MapView {
   private readonly onPointerMove = (e: PointerEvent): void => {
     if (this.activeOverlay !== 'none') {
       const { x, y } = this.worldCell(e.clientX, e.clientY);
+      this.updateOverlayCursor(x, y);
       if (this.zoneDraw) {
         this.zoneDraw.radius = clampZoneRadius(
           hexDistance([this.zoneDraw.center.x, this.zoneDraw.center.y], [x, y]),
@@ -2712,6 +2736,12 @@ export class MapView {
       const dx = e.clientX - this.lastX;
       const dy = e.clientY - this.lastY;
       if (Math.abs(dx) + Math.abs(dy) > 2) this.dragged = true;
+      // pan feedback: the browse cursor confirms the gesture once the pan has
+      // actually started (past the 2 px threshold, not on a plain click).
+      // Overlay modes keep their own cursor — their right-drag pan is the
+      // secondary gesture there.
+      if (this.dragged && this.activeOverlay === 'none')
+        this.canvas.style.cursor = 'grabbing';
       this.offsetX += dx;
       this.offsetY += dy;
       this.lastX = e.clientX;
@@ -2732,6 +2762,7 @@ export class MapView {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
     if (this.activeOverlay !== 'none') {
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
       // the overlay tools own the whole gesture: the zone tool commits its
       // draw or move drag, the pin tool its move drag, a right-drag just
       // panned the map
@@ -2740,34 +2771,36 @@ export class MapView {
         this.zoneDraw = null;
         this.zoneAnchor = null;
         this.addZone(center, radius);
-        return;
-      }
-      if (this.zoneMove) {
+      } else if (this.zoneMove) {
         const move = this.zoneMove;
         this.zoneMove = null;
         this.zoneAnchor = null;
         if (move.dx !== 0 || move.dy !== 0)
           this.commitZoneMove(move.id, move.dx, move.dy);
         this.draw();
-        return;
-      }
-      if (this.pinMove) {
+      } else if (this.pinMove) {
         const move = this.pinMove;
         this.pinMove = null;
         this.pinAnchor = null;
         if (move.dx !== 0 || move.dy !== 0)
           this.commitPinMove(move.id, move.dx, move.dy);
         this.draw();
-        return;
+      } else {
+        this.zoneAnchor = null;
+        this.pinAnchor = null;
+        // ein Drag ohne Werkzeug-Geste (rechte Maustaste) hat die Karte verschoben
+        if (this.dragged) this.notifyView();
       }
-      this.zoneAnchor = null;
-      this.pinAnchor = null;
-      // ein Drag ohne Werkzeug-Geste (rechte Maustaste) hat die Karte verschoben
-      if (this.dragged) this.notifyView();
+      // after the release the cursor follows the hover again: grab when the
+      // pointer rests on the zone/pin, default on open map
+      this.updateOverlayCursor(x, y);
       return;
     }
     if (this.dragged) {
       this.notifyView();
+      // the pan is over: the cursor returns to the default; a blocked ✕
+      // returns with the next hover preview
+      this.canvas.style.cursor = '';
       return;
     }
     // nur der Linksklick selektiert — Rechtsklick gehört dem Kontextmenü
