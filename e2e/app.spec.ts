@@ -836,3 +836,60 @@ test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Pins setzen, beschriften, Reload, Pin+Label noch da', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Pin-Werkzeug einschalten: das Panel erscheint, die Zählung ist leer.
+  await page.locator('#pintool').click();
+  await expect(page.locator('#pinpanel')).toBeVisible();
+  await expect(page.locator('#pintool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#pincount')).toHaveText('');
+
+  // Ein Klick auf die Karte setzt einen Pin auf den gedrückten Hex; der
+  // frische Pin ist gewählt, das Beschriftungsfeld übernimmt die Tastatur.
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  await page.mouse.click(cx, cy);
+  await expect(page.locator('#pincount')).toHaveText('1 Pin');
+  await expect(page.locator('#pinlabel')).toBeFocused();
+
+  // Beschriftung eintippen: der Text steht in der Liste und im Feld.
+  await page.locator('#pinlabel').fill('Fähre');
+  await expect(page.locator('#pinlist')).toContainText('Fähre');
+
+  // Regression: ein Klick auf einen bestehenden Pin wählt ihn auch im Panel
+  // — Zeile und Beschriftungsfeld folgen, nicht nur der Ring auf der Karte.
+  // Zweiter Pin woanders (Feld wird leer), dann zurück auf den ersten.
+  await page.mouse.click(cx + 120, cy + 60);
+  await expect(page.locator('#pincount')).toHaveText('2 Pins');
+  await expect(page.locator('#pinlabel')).toHaveValue('');
+  await page.mouse.click(cx, cy);
+  await expect(page.locator('#pinlabel')).toHaveValue('Fähre');
+  // Der Token steht allein (nicht als hover:-Variante), wenn die Zeile
+  // wirklich gewählt ist.
+  await expect(page.locator('#pinlist > div').first()).toHaveClass(
+    /(^|\s)bg-control(\s|$)/,
+  );
+
+  // Reload: die App öffnet den Report über die Session wieder, und die Pins
+  // kommen aus dem Pin-Buch zurück — samt Beschriftung.
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#pintool').click();
+  await expect(page.locator('#pincount')).toHaveText('2 Pins');
+  await expect(page.locator('#pinlist')).toContainText('Fähre');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});

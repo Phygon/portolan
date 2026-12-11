@@ -786,3 +786,59 @@ Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen → Reload → Zone noch da.
 **Offen:** Freie Form als Pinsel-/Polygon-Flüllung (Shape-Union-Mitglied, kein
 Renderer-Umbau). Der PNG-Export rendert weder Schifffahrts-Overlays noch
 Benutzer-Zonen (dieselbe offene Frage wie §10).
+
+## 12. Benutzer-Pins (decided 2026-12-11)
+
+Punkt-Markierungen mit Beschriftung — das punktartige Gegenstück zu den Zonen
+(§11): ein Hex, eine Farbe aus der Zonen-Palette, eine Beschriftung, eine
+Ebene. Gesetzt wird per Klick im Pin-Modus (Tool-Button neben dem
+Zonen-Button, `MapPin`-Icon); die beiden Werkzeug-Modus schließen sich aus
+(`MapView.overlayTool: 'none' | 'zone' | 'pin'` als Union statt zweiter
+Boolean). Drag auf einen Pin verschiebt ihn; Druck auf offenes Land setzt
+einen neuen Pin und armiert ihn zum Verschieben, ein Drag direkt nach dem
+Klick justiert die Stelle.
+
+**Beschriftung.** Editiert im Pin-Panel (Textfeld, Cap 60 Zeichen =
+`MAX_PIN_LABEL`), nicht auf der Canvas: Ist ein Pin gewählt (gesetzt,
+geklickt oder Listen-Zeile), übernimmt das Feld seinen Text und den Fokus.
+Jeder Tastenschlag zeichnet neu und persistiert (`onPinsChange`); Enter und
+Blur beenden die Bearbeitung, der erste Esc blurrt nur das Feld, der nächste
+verlässt den Modus. Labels zeichnen screen-space (Inselnamen-Rezept: Halo-
+Stroke + Fill, 12 px, zoomunabhängig) neben dem Pin-Kopf, mit greedy
+Decluttering — eine Beschriftung deren Screen-Box einer gezeichneten
+kollidiert, entfällt, der Pin bleibt sichtbar; höchstens 60 Beschriftungen
+(`MAX_PIN_LABELS`).
+
+**Zeichnen.** Der Pin-Glyph ist die Routen-Pin-Silhouette (`drawPin`) in
+Palette-Farbe, screen-konstant, über den Schifffahrts-Overlays (`drawPins`
+nach `drawShipping`), nur auf der aktuellen Ebene; der gewählte Pin trägt
+einen weißen Ring um den Kopf. Beschriften zeichnen zuletzt
+(`drawPinLabels` nach `drawIslandNames`).
+
+**Persistenz.** Dasselbe NameBook-Muster wie die Zonen (§11): ein Buch
+(`portolan.user-pins.v1`) in localStorage, pro Report aufgeschlüsselt.
+`readPins(report)` validiert jeden Eintrag (unbekannte Farbe, nicht ganzzahlige
+Koordinaten, fehlende id → Eintrag fällt raus; die Beschriftung wird auf 60
+Zeichen begrenzt), `savePins` ersetzt den Satz (leere Liste entfernt den
+Eintrag). Zonen- und Pin-Buch teilen die `readBook`/`writeBook`-Helper in
+`settings.ts`. Pins kommen mit der Karte zurück (`show()`), die Liste folgt
+der Ebene beim Ebenenwechsel, beim Schließen verschwinden sie.
+
+**Kosten.** Pins sind Einzelzellen — kein Geometrie-Cache nötig (anders als
+Zonen). Hit-Testing ist ein String-Vergleich pro Zelle. Zeichnen ist
+O(Pins) pro Frame, das Label-Cap begrenzt den Text-Pass.
+
+**Umsetzung:** 1. ✅ `src/render/pins.ts` pure (`UserPin`, `clampPinLabel`,
+`MAX_PIN_LABEL`) + `test/pins.test.ts`. 2. ✅ Persistenz in `settings.ts`
+(`readPins`, `savePins`, geteilte `readBook`/`writeBook`) + Tests (malformed
+Drop, Clamp, pro Report). 3. ✅ `MapView`: `overlayTool`-Union (statt
+`zoneTool`), `setPins`, `setPinColor`, `pinAtCell`, `selectPin`,
+`setPinHidden`, `setPinLabel`, `deletePin`, `drawPins`, `drawPinLabels`,
+`onPinsChange`/`onPinSelect`. 4. ✅ `main.ts` + `index.html`: Tool-Button,
+Farbstreifen, Beschriftungsfeld, Pin-Liste (Augen-Schalter, Löschen, Klick
+zentriert), Hover-Status, Esc/Delete. 5. ✅ e2e: Pin setzen → beschriften →
+Reload → Pin+Beschriftung noch da.
+**Offen:** Der PNG-Export rendert keine Pins (bewusst out of scope,
+Entscheidung 2026-12-11; dieselbe offene Frage wie §10/§11). Import aus einer
+Koordinatenliste (`x,y,Beschriftung` zeilenweise) ist out of scope
+(Entscheidung 2026-12-11).

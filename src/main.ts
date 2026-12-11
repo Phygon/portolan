@@ -37,7 +37,7 @@ import {
 import { EXPORT_MAX_PIXELS, LABEL_MIN_PX } from './render/export-image.ts';
 import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
-import { MapView } from './render/map-view.ts';
+import { MapView, type OverlayTool } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
 import { shippingHover } from './render/shipping.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
@@ -82,6 +82,7 @@ import {
   type MapSession,
   type ReportSave,
   readIslandNames,
+  readPins,
   readReport,
   readSession,
   readStoredReport,
@@ -90,6 +91,7 @@ import {
   reportId,
   type StoredReport,
   saveIslandName,
+  savePins,
   saveUserZones,
   touchReport,
   writeReport,
@@ -186,6 +188,12 @@ const zonePanel = $<HTMLDivElement>('zonepanel');
 const zoneColors = $<HTMLDivElement>('zonecolors');
 const zoneList = $<HTMLDivElement>('zonelist');
 const zoneCount = $<HTMLSpanElement>('zonecount');
+const pintoolButton = $<HTMLButtonElement>('pintool');
+const pinPanel = $<HTMLDivElement>('pinpanel');
+const pinColors = $<HTMLDivElement>('pincolors');
+const pinLabelInput = $<HTMLInputElement>('pinlabel');
+const pinList = $<HTMLDivElement>('pinlist');
+const pinCount = $<HTMLSpanElement>('pincount');
 const side = $<HTMLElement>('side');
 const mainEl = document.querySelector<HTMLElement>('main');
 const sideToggle = $<HTMLButtonElement>('sidetoggle');
@@ -547,44 +555,186 @@ function renderZoneList(): void {
   else zoneCount.textContent = `${index} von ${total} Zonen`;
 }
 
-/** Zone-Modus an oder aus: Button-Akzent, Panel, Cursor bleibt wie er ist. */
-function setZoneTool(on: boolean): void {
-  view.setZoneTool(on);
-  zonetoolButton.setAttribute('aria-pressed', String(on));
-  zonetoolButton.classList.toggle('border-accent', on);
-  zonetoolButton.classList.toggle('text-accent', on);
-  togglePanel(zonePanel, on);
-  if (on) renderZoneList();
+// ---------------------------------------------------------------------------
+// User pins (DESIGN.md §12): the tool button toggles the pin mode, the panel
+// offers the palette strip, the caption field of the selected pin, and the
+// list of the plane's pins. Every mutation flows back through
+// `view.onPinsChange`, which persists it under the open report.
+// ---------------------------------------------------------------------------
+
+view.onPinsChange = (pins) => {
+  if (report !== null) savePins(pins, report, store);
+  renderPinList();
+};
+
+// Ein frischer oder geklickter Pin rückt sein Beschriftungsfeld in den
+// Fokus: das Feld übernimmt den Text, die Tastatur gehört dem Pin.
+view.onPinSelect = (pin) => {
+  if (view.overlayTool !== 'pin') return;
+  if (pin === null) {
+    pinLabelInput.value = '';
+    return;
+  }
+  pinLabelInput.value = pin.label;
+  pinLabelInput.focus();
+  // Die Zeilen-Hervorhebung folgt der Auswahl sofort — auch wenn der Klick
+  // vom Karten-Canvas kommt und kein onPinsChange (keine Mutation) auslöst.
+  renderPinList();
+};
+
+/** Der Farbstreifen für Pins: ein Swatch pro Eintrag; der aktive trägt den Ring. */
+const pinColorButtons = new Map<ZoneColorId, HTMLButtonElement>();
+for (const c of ZONE_COLORS) {
+  const swatch = document.createElement('button');
+  swatch.type = 'button';
+  swatch.title = `Neuen Pin in ${c.label}`;
+  swatch.className =
+    'h-5 w-5 flex-none cursor-pointer rounded-full border border-line';
+  swatch.style.backgroundColor = c.hex;
+  swatch.addEventListener('click', () => {
+    view.setPinColor(c.id);
+    for (const [id, btn] of pinColorButtons) {
+      btn.classList.toggle('ring-2', id === c.id);
+      btn.classList.toggle('ring-white/80', id === c.id);
+    }
+  });
+  pinColors.appendChild(swatch);
+  pinColorButtons.set(c.id, swatch);
+}
+pinColorButtons.get('red')?.classList.add('ring-2', 'ring-white/80');
+
+/** One row per pin of the plane on screen: dot, caption, delete. */
+function renderPinList(): void {
+  pinList.replaceChildren();
+  const plane = view.currentPlane;
+  let index = 0;
+  let total = 0;
+  for (const pin of view.pinList) {
+    total++;
+    if (pin.plane !== plane) continue;
+    const color = zoneColor(pin.color);
+    const row = document.createElement('div');
+    row.className =
+      'flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 hover:bg-control' +
+      (pin.id === view.selectedPin ? ' bg-control' : '');
+    row.title = 'Klick zentriert die Karte auf den Pin';
+
+    // the dot toggles visibility: filled = shown, hollow = hidden
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.title = pin.hidden ? 'Pin zeigen' : 'Pin verstecken';
+    dot.className = 'h-3 w-3 flex-none cursor-pointer rounded-full border';
+    dot.style.borderColor = color.hex;
+    if (!pin.hidden) dot.style.backgroundColor = color.hex;
+    dot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      view.setPinHidden(pin.id, !pin.hidden);
+    });
+
+    const label = document.createElement('span');
+    label.className = 'min-w-0 flex-1 truncate text-[12px]';
+    label.textContent =
+      pin.label === '' ? `Pin ${index + 1} · ${color.label}` : pin.label;
+    index++;
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.title = 'Pin löschen';
+    del.className =
+      'flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-muted hover:text-text';
+    del.textContent = '×';
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      view.deletePin(pin.id);
+    });
+
+    row.addEventListener('click', () => {
+      view.selectPin(pin.id);
+      const { px, py } = cellCenter(pin.x, pin.y);
+      view.centerOn(px, py);
+    });
+
+    row.append(dot, label, del);
+    pinList.appendChild(row);
+  }
+  // das Beschriftungsfeld folgt der Auswahl, außer es ist gerade aktiv
+  const selected = view.pinList.find((p) => p.id === view.selectedPin);
+  if (selected !== undefined && document.activeElement !== pinLabelInput)
+    pinLabelInput.value = selected.label;
+  if (total === 0) pinCount.textContent = '';
+  else if (index === total)
+    pinCount.textContent = total === 1 ? '1 Pin' : `${total} Pins`;
+  else pinCount.textContent = `${index} von ${total} Pins`;
+}
+
+// Das Beschriftungsfeld editiert den gewählten Pin: jeder Tastenschlag
+// zeichnet die Karte neu und persistiert den Text; Enter oder Blur beenden
+// die Bearbeitung einfach.
+pinLabelInput.addEventListener('input', () => {
+  const id = view.selectedPin;
+  if (id === null) return;
+  view.setPinLabel(id, pinLabelInput.value);
+});
+
+/** Overlay-Modus umschalten: Zone und Pin schließen sich aus. Button-Akzent,
+ * Panel und Cursor folgen; der Karten-Zustand lebt in map-view. */
+function setOverlayTool(tool: OverlayTool): void {
+  view.setOverlayTool(tool);
+  const zoneOn = tool === 'zone';
+  const pinOn = tool === 'pin';
+  zonetoolButton.setAttribute('aria-pressed', String(zoneOn));
+  zonetoolButton.classList.toggle('border-accent', zoneOn);
+  zonetoolButton.classList.toggle('text-accent', zoneOn);
+  togglePanel(zonePanel, zoneOn);
+  pintoolButton.setAttribute('aria-pressed', String(pinOn));
+  pintoolButton.classList.toggle('border-accent', pinOn);
+  pintoolButton.classList.toggle('text-accent', pinOn);
+  togglePanel(pinPanel, pinOn);
+  if (zoneOn) renderZoneList();
+  if (pinOn) renderPinList();
+  if (!pinOn) pinLabelInput.value = '';
 }
 
 zonetoolButton.addEventListener('click', () => {
-  setZoneTool(!view.zoneToolActive);
+  setOverlayTool(view.overlayTool === 'zone' ? 'none' : 'zone');
 });
 
-// Esc verlässt den Zonen-Modus, Delete löscht die gewählte Zone. Textboxen
-// behalten ihre Tasten — das Werkzeug gehört der Karte, nicht der Zeile.
+pintoolButton.addEventListener('click', () => {
+  setOverlayTool(view.overlayTool === 'pin' ? 'none' : 'pin');
+});
+
+// Esc verlässt den Overlay-Modus, Delete löscht das gewählte Element. Im
+// Beschriftungsfeld zuerst nur Blur, dann Werkzeug — Textboxen behalten ihre
+// Tasten, das Werkzeug gehört der Karte, nicht der Zeile.
 window.addEventListener('keydown', (event) => {
-  if (!view.zoneToolActive) return;
+  const tool = view.overlayTool;
+  if (tool === 'none') return;
   const target = event.target;
-  if (
+  const inField =
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  )
+    target instanceof HTMLSelectElement;
+  if (inField) {
+    if (event.key === 'Escape' && target instanceof HTMLInputElement)
+      target.blur();
     return;
+  }
   if (event.key === 'Escape') {
-    setZoneTool(false);
+    setOverlayTool('none');
   } else if (event.key === 'Delete' || event.key === 'Backspace') {
-    if (view.deleteSelectedZone()) showStatus('Zone gelöscht', false);
+    if (tool === 'zone' && view.deleteSelectedZone())
+      showStatus('Zone gelöscht', false);
+    if (tool === 'pin' && view.deleteSelectedPin())
+      showStatus('Pin gelöscht', false);
   }
 });
 
-// Rechtsklick auf die Karte verlässt den Zonen-Modus wie Esc — ohne das
+// Rechtsklick auf die Karte verlässt den Overlay-Modus wie Esc — ohne das
 // native Menü. Das Kopiermenü steht im Modus still (map-view).
 canvas.addEventListener('contextmenu', (event) => {
-  if (!view.zoneToolActive) return;
+  if (view.overlayTool === 'none') return;
   event.preventDefault();
-  setZoneTool(false);
+  setOverlayTool('none');
 });
 
 /** Sidebar ein-/ausklappen: die 260px-Spalte entfaellt, der ResizeObserver auf
@@ -842,8 +992,8 @@ view.onHover = (region, cell) => {
   if (!loading.hidden) return; // the loading line owns the status bar meanwhile
   // null cell = the pointer left the canvas — drop the hover, no fake (0,0)
   lastHover = cell ? { region, cell } : null;
-  // zone tool: the status line names the zone under the cursor
-  if (view.zoneToolActive && cell) {
+  // overlay tool: the status line names the zone or pin under the cursor
+  if (view.overlayTool === 'zone' && cell) {
     const zone = view.zoneAtCell(cell.x, cell.y);
     if (zone) {
       const color = zoneColor(zone.color);
@@ -851,6 +1001,18 @@ view.onHover = (region, cell) => {
         zone.shape.kind === 'disk'
           ? `Zone · ${color.label} · Radius ${zone.shape.radius}`
           : `Zone · ${color.label} · ${zone.shape.cells.length} Hex`;
+      applyHoverStatus();
+      return;
+    }
+  }
+  if (view.overlayTool === 'pin' && cell) {
+    const pin = view.pinAtCell(cell.x, cell.y);
+    if (pin) {
+      const color = zoneColor(pin.color);
+      hoverStatus =
+        pin.label === ''
+          ? `Pin · ${color.label}`
+          : `Pin · ${color.label} · ${pin.label}`;
       applyHoverStatus();
       return;
     }
@@ -2603,6 +2765,7 @@ function show(s: CrSummary, name: string, ms: number): void {
   report = reportId(name, s.turn);
   renames = readIslandNames(report, store);
   view.setUserZones(readUserZones(report, store)); // Zonen kommen mit der Karte zurück
+  view.setPins(readPins(report, store)); // Pins kommen mit der Karte zurück
   afterPaint(`zeichne ${s.regions.length} Regionen …`, () => {
     renderPlanes(s);
     view.renames = renames;
@@ -2612,6 +2775,7 @@ function show(s: CrSummary, name: string, ms: number): void {
         : (s.planes[0] ?? 0);
     view.setData(s.regions, plane);
     renderZoneList(); // die Zonenliste folgt der Ebene
+    renderPinList();
     postTerrain(); // the route worker needs the terrain of this plane
     markPlane(plane);
     if (restore) view.setView(restore); // same zoom, same corner of the map as before the reload
@@ -2886,6 +3050,7 @@ function selectPlane(plane: number): void {
   afterPaint(`Ebene ${plane} …`, () => {
     view.setData(s.regions, plane);
     renderZoneList(); // die Zonenliste folgt der Ebene
+    renderPinList();
     postTerrain(); // the route worker needs the terrain of this plane
     minimap.refresh(); // neue Ebene: der Bake und der Rahmen gehören zur alten Ebene
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
@@ -2944,7 +3109,9 @@ function resetViewer(): void {
   report = null;
   renames = new Map();
   view.setUserZones([]); // Zonen gehören zur geschlossenen Karte
+  view.setPins([]); // Pins gehören zur geschlossenen Karte
   renderZoneList();
+  renderPinList();
   selected = null;
   pendingBytes = null;
   currentBytes = null;

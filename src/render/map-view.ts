@@ -30,6 +30,7 @@ import {
   landmassEdges,
   resolveIslands,
 } from './islands.ts';
+import { clampPinLabel, type UserPin } from './pins.ts';
 import {
   isCompleteHarbor,
   isLandingSpot,
@@ -54,6 +55,9 @@ import {
   zoneColor,
   zoneOutline,
 } from './zones.ts';
+
+/** The overlay tool the map is in: none, the zone tool (§11), or the pin tool (§12). */
+export type OverlayTool = 'none' | 'zone' | 'pin';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
@@ -168,6 +172,8 @@ export function buildRows(
 }
 
 const MAX_ISLAND_LABELS = 400;
+/** Pin captions stop drawing past this many on screen; the pins stay. */
+const MAX_PIN_LABELS = 60;
 const HIGHLIGHT_CACHE = 64;
 
 /**
@@ -268,6 +274,18 @@ export class MapView {
    * full list — `main.ts` answers by persisting it (DESIGN.md §11).
    */
   onZonesChange: ((zones: UserZone[]) => void) | null = null;
+
+  /**
+   * Fired after a user pin was added, moved, relabelled or deleted, with the
+   * full list — `main.ts` answers by persisting it (DESIGN.md §12).
+   */
+  onPinsChange: ((pins: UserPin[]) => void) | null = null;
+
+  /**
+   * Fired when the pin selection changes, with the selected pin or null —
+   * `main.ts` answers by putting the caption field up for editing.
+   */
+  onPinSelect: ((pin: UserPin | null) => void) | null = null;
 
   /**
    * Shift+click commits a route from the selection to the clicked region
@@ -423,6 +441,7 @@ export class MapView {
     this.hoverId = undefined;
     this.route = null; // a route belongs to the plane and selection it was typed on
     this.selectedZoneId = null; // a zone selection belongs to the plane too
+    this.selectedPinId = null; // and a pin selection with it
     this.fit();
   }
 
@@ -744,6 +763,7 @@ export class MapView {
     if (this.showHighlight) this.drawHighlight();
 
     this.drawShipping(viewMinX, viewMinY, viewMaxX, viewMaxY);
+    this.drawPins(viewMinX, viewMinY, viewMaxX, viewMaxY);
 
     if (
       this.scale >= LABEL_SCALE &&
@@ -801,6 +821,7 @@ export class MapView {
     }
 
     this.drawIslandNames(dpr);
+    this.drawPinLabels(dpr);
     this.drawRoute(); // on top of everything: the arrows are the active thing
     this.drawPath();
     this.drawPreview();
@@ -1017,7 +1038,7 @@ export class MapView {
       outline: ZoneOutlineEdge[];
     }
   >();
-  private zoneTool = false;
+  private activeOverlay: OverlayTool = 'none';
   private zoneColorId: ZoneColorId = 'red';
   private selectedZoneId: string | null = null;
   /** the live disk while a draw drag runs (centre set, radius grows) */
@@ -1040,19 +1061,22 @@ export class MapView {
     this.draw();
   }
 
-  /** Zone-tool mode on or off; leaving it drops the live gestures. */
-  setZoneTool(on: boolean): void {
-    if (this.zoneTool === on) return;
-    this.zoneTool = on;
+  /** Switch the overlay tool; leaving a mode drops its live gestures. */
+  setOverlayTool(tool: OverlayTool): void {
+    if (this.activeOverlay === tool) return;
+    this.activeOverlay = tool;
     this.zoneDraw = null;
     this.zoneMove = null;
     this.zoneAnchor = null;
-    if (!on) this.selectedZoneId = null;
+    this.pinMove = null;
+    this.pinAnchor = null;
+    if (tool !== 'zone') this.selectedZoneId = null;
+    if (tool !== 'pin') this.selectedPinId = null;
     this.draw();
   }
 
-  get zoneToolActive(): boolean {
-    return this.zoneTool;
+  get overlayTool(): OverlayTool {
+    return this.activeOverlay;
   }
 
   /**
@@ -1128,6 +1152,236 @@ export class MapView {
 
   private notifyZones(): void {
     if (this.onZonesChange) this.onZonesChange(this.userZones);
+  }
+
+  // -------------------------------------------------------------------------
+  // User pins (DESIGN.md §12)
+  // -------------------------------------------------------------------------
+
+  /** The user-set pins of every plane; only the current plane's draw. */
+  private pins: UserPin[] = [];
+  private pinColorId: ZoneColorId = 'red';
+  private selectedPinId: string | null = null;
+  /** the live offset of the pin being moved */
+  private pinMove: { id: string; dx: number; dy: number } | null = null;
+  /** the pressed cell a pin gesture started from */
+  private pinAnchor: { x: number; y: number } | null = null;
+
+  /** Replace the pin list (report open); the selection drops with it. */
+  setPins(pins: readonly UserPin[]): void {
+    this.pins = pins.map((p) => ({ ...p }));
+    this.selectedPinId = null;
+    this.pinMove = null;
+    this.draw();
+  }
+
+  /**
+   * The palette colour new pins get; with a pin selected it recolours that
+   * pin instead — the strip doubles as the selection's paint.
+   */
+  setPinColor(id: ZoneColorId): void {
+    this.pinColorId = id;
+    if (this.selectedPinId === null) return;
+    const selected = this.selectedPinId;
+    this.pins = this.pins.map((p) =>
+      p.id === selected ? { ...p, color: id } : p,
+    );
+    this.notifyPins();
+    this.draw();
+  }
+
+  /** The topmost visible pin sitting on a cell of the current plane. */
+  pinAtCell(x: number, y: number): UserPin | null {
+    const key = `${x},${y}`;
+    for (let i = this.pins.length - 1; i >= 0; i--) {
+      const pin = this.pins[i]!;
+      if (pin.plane !== this.plane || pin.hidden) continue;
+      if (`${pin.x},${pin.y}` === key) return pin;
+    }
+    return null;
+  }
+
+  /** The pins as they stand, for the panel's list. */
+  get pinList(): readonly UserPin[] {
+    return this.pins;
+  }
+
+  /** The id of the pin the tool has selected, null when none is. */
+  get selectedPin(): string | null {
+    return this.selectedPinId;
+  }
+
+  /** Select a pin by id (null clears); the panel's rows do this on click. */
+  selectPin(id: string | null): void {
+    this.selectedPinId = id;
+    const pin =
+      id === null ? null : (this.pins.find((p) => p.id === id) ?? null);
+    if (this.onPinSelect) this.onPinSelect(pin);
+    this.draw();
+  }
+
+  /** Hide or show one pin — the list's eye toggle; hidden pins stay listed. */
+  setPinHidden(id: string, hidden: boolean): void {
+    this.pins = this.pins.map((p) => {
+      if (p.id !== id) return p;
+      const copy = { ...p };
+      if (hidden) copy.hidden = true;
+      else delete copy.hidden;
+      return copy;
+    });
+    this.notifyPins();
+    this.draw();
+  }
+
+  /** Set one pin's caption (clamped); the live text follows while typing. */
+  setPinLabel(id: string, label: string): void {
+    const clamped = clampPinLabel(label);
+    if (!this.pins.some((p) => p.id === id && p.label !== clamped)) return;
+    this.pins = this.pins.map((p) =>
+      p.id === id ? { ...p, label: clamped } : p,
+    );
+    this.notifyPins();
+    this.draw();
+  }
+
+  /** Delete one pin by id; false when no pin carries it. */
+  deletePin(id: string): boolean {
+    if (!this.pins.some((p) => p.id === id)) return false;
+    this.pins = this.pins.filter((p) => p.id !== id);
+    const wasSelected = this.selectedPinId === id;
+    if (wasSelected) this.selectedPinId = null;
+    this.notifyPins();
+    if (wasSelected && this.onPinSelect) this.onPinSelect(null);
+    this.draw();
+    return true;
+  }
+
+  /** Delete the selected pin; false when nothing is selected. */
+  deleteSelectedPin(): boolean {
+    return this.selectedPinId !== null && this.deletePin(this.selectedPinId);
+  }
+
+  private notifyPins(): void {
+    if (this.onPinsChange) this.onPinsChange(this.pins);
+  }
+
+  private addPin(x: number, y: number): UserPin {
+    const pin: UserPin = {
+      id: crypto.randomUUID(),
+      plane: this.plane,
+      color: this.pinColorId,
+      x,
+      y,
+      label: '',
+    };
+    this.pins = [...this.pins, pin];
+    this.selectedPinId = pin.id;
+    this.notifyPins();
+    if (this.onPinSelect) this.onPinSelect(pin);
+    this.draw();
+    return pin;
+  }
+
+  private commitPinMove(id: string, dx: number, dy: number): void {
+    this.pins = this.pins.map((p) =>
+      p.id === id ? { ...p, x: p.x + dx, y: p.y + dy } : p,
+    );
+    this.notifyPins();
+  }
+
+  /**
+   * The user pins: the route-pin silhouette in the palette colour, over the
+   * shipping overlays. The selected pin gets a white ring around its head;
+   * a move drag previews the pin at its offset. The captions draw in the
+   * screen-space pass below (`drawPinLabels`).
+   */
+  private drawPins(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    const { ctx } = this;
+    for (const pin of this.pins) {
+      if (pin.plane !== this.plane || pin.hidden) continue;
+      const move = this.pinMove;
+      const shift = move !== null && move.id === pin.id ? move : null;
+      const x = pin.x + (shift?.dx ?? 0);
+      const y = pin.y + (shift?.dy ?? 0);
+      const { px, py } = cellCenter(x, y);
+      if (
+        px + CELL_W < viewMinX ||
+        px > viewMaxX ||
+        py + CELL_W < viewMinY ||
+        py > viewMaxY
+      )
+        continue;
+      this.drawPin({ x, y }, zoneColor(pin.color).hex);
+      if (pin.id === this.selectedPinId) {
+        // the ring circles the pin's head: the silhouette's hole sits 13 px
+        // above the tip and the head is ~14 px wide, both screen-constant —
+        // so the offset and radius divide by the scale like the glyph does
+        ctx.beginPath();
+        ctx.arc(px, py - 13 / this.scale, 9 / this.scale, 0, Math.PI * 2);
+        ctx.lineWidth = 2 / this.scale;
+        ctx.strokeStyle = '#f5f7fa';
+        ctx.stroke();
+      }
+    }
+  }
+
+  /**
+   * The pin captions, drawn in screen space so their size is independent of
+   * zoom: the island-name recipe (halo stroke, fill) beside the pin head.
+   * Greedy declutter — a caption whose screen box collides with one already
+   * drawn is skipped, its pin still shows.
+   */
+  private drawPinLabels(dpr: number): void {
+    if (this.pins.length === 0) return;
+    const { ctx, canvas } = this;
+    const cw = canvas.clientWidth || 1;
+    const ch = canvas.clientHeight || 1;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const size = 12;
+    ctx.font = `600 ${size}px system-ui, sans-serif`;
+
+    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    let drawn = 0;
+    for (const pin of this.pins) {
+      if (pin.plane !== this.plane || pin.hidden || pin.label === '') continue;
+      const move = this.pinMove;
+      const shift = move !== null && move.id === pin.id ? move : null;
+      const { px, py } = cellCenter(
+        pin.x + (shift?.dx ?? 0),
+        pin.y + (shift?.dy ?? 0),
+      );
+      const sx = this.offsetX + px * this.scale;
+      const sy = this.offsetY + py * this.scale;
+      if (sx < -80 || sx > cw + 80 || sy < -40 || sy > ch + 40) continue;
+      // beside the head, clear of the silhouette (the head is ~14 px wide)
+      const tx = sx + 11;
+      const ty = sy - 13;
+      const w = ctx.measureText(pin.label).width;
+      const box = { x0: tx, y0: ty - size, x1: tx + w, y1: ty + size };
+      const collides = placed.some(
+        (p) =>
+          !(box.x1 < p.x0 || box.x0 > p.x1 || box.y1 < p.y0 || box.y0 > p.y1),
+      );
+      if (collides) continue;
+      placed.push(box);
+      ctx.lineWidth = Math.max(2, size / 5);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(12,14,18,0.8)';
+      ctx.strokeText(pin.label, tx, ty);
+      ctx.fillStyle = '#f4ead6';
+      ctx.fillText(pin.label, tx, ty);
+      if (++drawn >= MAX_PIN_LABELS) break;
+    }
+    ctx.restore();
   }
 
   private invalidateZoneGeometry(): void {
@@ -2393,7 +2647,7 @@ export class MapView {
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.canvas.setPointerCapture(e.pointerId);
-    if (this.zoneTool && e.button === 0) {
+    if (e.button === 0 && this.activeOverlay === 'zone') {
       // zone tool: press on a zone selects it and arms a move; press on open
       // map arms a disk draw (centre = pressed cell, radius grows with the
       // drag). Panning stays out of the mode — Esc leaves it.
@@ -2407,11 +2661,32 @@ export class MapView {
       }
       this.zoneAnchor = { x, y };
       this.draw();
+    } else if (e.button === 0 && this.activeOverlay === 'pin') {
+      // pin tool: press on a pin selects it and arms a move; press on open
+      // map places a pin on the pressed cell and arms a move on it, so a
+      // drag right after the click adjusts the spot. Panning stays out of
+      // the mode. Esc leaves it.
+      // The cancel keeps the browser's mousedown focus shift from blurring
+      // the caption field a fresh pin focuses (main.ts onPinSelect).
+      e.preventDefault();
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
+      const hit = this.pinAtCell(x, y);
+      if (hit) {
+        // selectPin fires onPinSelect, so the panel's row and the caption
+        // field follow the click, not just the map's ring
+        this.selectPin(hit.id);
+        this.pinMove = { id: hit.id, dx: 0, dy: 0 };
+      } else {
+        const placed = this.addPin(x, y); // addPin selects the new pin too
+        this.pinMove = { id: placed.id, dx: 0, dy: 0 };
+      }
+      this.pinAnchor = { x, y };
+      this.draw();
     }
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (this.zoneTool) {
+    if (this.activeOverlay !== 'none') {
       const { x, y } = this.worldCell(e.clientX, e.clientY);
       if (this.zoneDraw) {
         this.zoneDraw.radius = clampZoneRadius(
@@ -2423,6 +2698,12 @@ export class MapView {
       if (this.zoneMove && this.zoneAnchor) {
         this.zoneMove.dx = x - this.zoneAnchor.x;
         this.zoneMove.dy = y - this.zoneAnchor.y;
+        this.draw();
+        return;
+      }
+      if (this.pinMove && this.pinAnchor) {
+        this.pinMove.dx = x - this.pinAnchor.x;
+        this.pinMove.dy = y - this.pinAnchor.y;
         this.draw();
         return;
       }
@@ -2450,10 +2731,10 @@ export class MapView {
   private readonly onPointerUp = (e: PointerEvent): void => {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
-    if (this.zoneTool) {
-      // the zone tool owns the whole gesture: a draw drag commits the disk
-      // (a click without drag gives radius 0), a move drag commits the
-      // offset, a right-drag just panned the map
+    if (this.activeOverlay !== 'none') {
+      // the overlay tools own the whole gesture: the zone tool commits its
+      // draw or move drag, the pin tool its move drag, a right-drag just
+      // panned the map
       if (this.zoneDraw) {
         const { center, radius } = this.zoneDraw;
         this.zoneDraw = null;
@@ -2470,8 +2751,18 @@ export class MapView {
         this.draw();
         return;
       }
+      if (this.pinMove) {
+        const move = this.pinMove;
+        this.pinMove = null;
+        this.pinAnchor = null;
+        if (move.dx !== 0 || move.dy !== 0)
+          this.commitPinMove(move.id, move.dx, move.dy);
+        this.draw();
+        return;
+      }
       this.zoneAnchor = null;
-      // ein Drag ohne Zone-Geste (rechte Maustaste) hat die Karte verschoben
+      this.pinAnchor = null;
+      // ein Drag ohne Werkzeug-Geste (rechte Maustaste) hat die Karte verschoben
       if (this.dragged) this.notifyView();
       return;
     }
@@ -2512,9 +2803,9 @@ export class MapView {
    * mit Region wird es unterdrückt und `onContextPick` gefeuert.
    */
   private readonly onContextMenu = (e: MouseEvent): void => {
-    // Zone-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
+    // Overlay-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
     // Modus (main.ts besitzt den Tool-State und schließt ihn dort)
-    if (this.zoneTool) return;
+    if (this.activeOverlay !== 'none') return;
     if (!this.onContextPick) return;
     const region = this.pick(e.clientX, e.clientY);
     if (!region) return;

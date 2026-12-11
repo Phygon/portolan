@@ -16,6 +16,7 @@
 import { del, get, set } from 'idb-keyval';
 
 import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
+import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
   clampZoneRadius,
   isZoneColorId,
@@ -760,19 +761,21 @@ export function clearIslandNames(
 }
 
 // ---------------------------------------------------------------------------
-// User zones (DESIGN.md §11)
+// Stored list books (user zones §11, user pins §12)
 // ---------------------------------------------------------------------------
 
-/** The user-drawn map zones, one localStorage key, like the island names. */
-const ZONE_KEY = 'portolan.user-zones.v1';
-
-/** Every stored report's user zones, keyed by report id. */
-type ZoneBook = Record<string, UserZone[]>;
-
-function readZoneBook(store: FlagStore | undefined): ZoneBook {
+/**
+ * One localStorage key holds a book: report id to the list of entries. The
+ * zone book and the pin book both read and write through these two, so the
+ * JSON handling lives once.
+ */
+function readBook(
+  key: string,
+  store: FlagStore | undefined,
+): Record<string, unknown> {
   let raw: string | null = null;
   try {
-    raw = store ? store.getItem(ZONE_KEY) : null;
+    raw = store ? store.getItem(key) : null;
   } catch {
     return {};
   }
@@ -785,17 +788,28 @@ function readZoneBook(store: FlagStore | undefined): ZoneBook {
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     return {};
-  return parsed as ZoneBook;
+  return parsed as Record<string, unknown>;
 }
 
-function writeZoneBook(book: ZoneBook, store: FlagStore | undefined): void {
+function writeBook(
+  key: string,
+  book: Record<string, unknown>,
+  store: FlagStore | undefined,
+): void {
   try {
-    if (Object.keys(book).length === 0) store?.removeItem?.(ZONE_KEY);
-    else store?.setItem(ZONE_KEY, JSON.stringify(book));
+    if (Object.keys(book).length === 0) store?.removeItem?.(key);
+    else store?.setItem(key, JSON.stringify(book));
   } catch {
-    // storage full or blocked: zones just won't persist
+    // storage full or blocked: entries just won't persist
   }
 }
+
+// ---------------------------------------------------------------------------
+// User zones (DESIGN.md §11)
+// ---------------------------------------------------------------------------
+
+/** The user-drawn map zones, one localStorage key, like the island names. */
+const ZONE_KEY = 'portolan.user-zones.v1';
 
 /**
  * Validate one stored zone. Anything malformed is dropped, never trusted: a
@@ -863,7 +877,7 @@ export function readUserZones(
   report: string,
   store: FlagStore | undefined,
 ): UserZone[] {
-  const zones = readZoneBook(store)[report];
+  const zones = readBook(ZONE_KEY, store)[report];
   if (!Array.isArray(zones)) return [];
   const valid: UserZone[] = [];
   for (const raw of zones) {
@@ -879,12 +893,83 @@ export function saveUserZones(
   report: string,
   store: FlagStore | undefined,
 ): void {
-  const book = readZoneBook(store);
+  const book = readBook(ZONE_KEY, store);
   if (zones.length === 0) {
     if (!(report in book)) return;
     delete book[report];
   } else {
     book[report] = zones.map((z) => ({ ...z }));
   }
-  writeZoneBook(book, store);
+  writeBook(ZONE_KEY, book, store);
+}
+
+// ---------------------------------------------------------------------------
+// User pins (DESIGN.md §12)
+// ---------------------------------------------------------------------------
+
+/** The user-set map pins, one localStorage key, like the zones. */
+const PIN_KEY = 'portolan.user-pins.v1';
+
+/**
+ * Validate one stored pin. Anything malformed is dropped, never trusted: a
+ * hand-edited or half-written entry must not crash the map. Pin coordinates
+ * are hex indices, so they must be whole numbers; the caption is clamped into
+ * the length the map keeps (decision 2026-12-11).
+ */
+function parsePin(raw: unknown): UserPin | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const pin = raw as Record<string, unknown>;
+  const id = pin['id'];
+  const plane = pin['plane'];
+  const color = pin['color'];
+  const x = pin['x'];
+  const y = pin['y'];
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof plane !== 'number' || !Number.isInteger(plane)) return null;
+  if (!isZoneColorId(color)) return null;
+  if (typeof x !== 'number' || !Number.isInteger(x)) return null;
+  if (typeof y !== 'number' || !Number.isInteger(y)) return null;
+  const label =
+    typeof pin['label'] === 'string' ? clampPinLabel(pin['label']) : '';
+  const hidden = pin['hidden'] === true ? true : undefined;
+  return {
+    id,
+    plane,
+    color,
+    x,
+    y,
+    label,
+    ...(hidden === undefined ? {} : { hidden }),
+  };
+}
+
+/** Every user pin of one report, malformed entries dropped. */
+export function readPins(
+  report: string,
+  store: FlagStore | undefined,
+): UserPin[] {
+  const pins = readBook(PIN_KEY, store)[report];
+  if (!Array.isArray(pins)) return [];
+  const valid: UserPin[] = [];
+  for (const raw of pins) {
+    const pin = parsePin(raw);
+    if (pin) valid.push(pin);
+  }
+  return valid;
+}
+
+/** Store the user pins of one report (an empty list removes the entry). */
+export function savePins(
+  pins: readonly UserPin[],
+  report: string,
+  store: FlagStore | undefined,
+): void {
+  const book = readBook(PIN_KEY, store);
+  if (pins.length === 0) {
+    if (!(report in book)) return;
+    delete book[report];
+  } else {
+    book[report] = pins.map((p) => ({ ...p }));
+  }
+  writeBook(PIN_KEY, book, store);
 }

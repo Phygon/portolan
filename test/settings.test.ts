@@ -11,12 +11,14 @@ import {
   listReports,
   MAX_REPORT_BYTES,
   readIslandNames,
+  readPins,
   readReport,
   readSession,
   readStoredReport,
   readUserZones,
   readView,
   saveIslandName,
+  savePins,
   saveUserZones,
   touchReport,
   writeReport,
@@ -646,5 +648,87 @@ describe('user zones', () => {
     expect(() =>
       saveUserZones([disk('z1', 0, 4)], 'r#1', hostile),
     ).not.toThrow();
+  });
+});
+
+describe('user pins', () => {
+  const pin = (id: string, plane: number, x = 3, y = -2) => ({
+    id,
+    plane,
+    color: 'red' as const,
+    x,
+    y,
+    label: 'Fähre',
+  });
+
+  it('come back for the same report', () => {
+    const store = memoryStore();
+    savePins([pin('p1', 0)], 'r#1', store);
+    expect(readPins('r#1', store)).toEqual([pin('p1', 0)]);
+  });
+
+  it('pins of another report sit beside them', () => {
+    const store = memoryStore();
+    savePins([pin('p1', 0)], 'r#1', store);
+    savePins([{ ...pin('p2', 1), color: 'blue' }], 'r#2', store);
+    expect(readPins('r#2', store)).toEqual([
+      { ...pin('p2', 1), color: 'blue' },
+    ]);
+    expect(readPins('r#1', store)).toEqual([pin('p1', 0)]);
+  });
+
+  it('an empty list removes the entry', () => {
+    const store = memoryStore();
+    savePins([pin('p1', 0)], 'r#1', store);
+    savePins([], 'r#1', store);
+    expect(readPins('r#1', store)).toEqual([]);
+    expect(store.has('portolan.user-pins.v1')).toBe(false);
+  });
+
+  it('keeps the hidden flag of a pin', () => {
+    const store = memoryStore();
+    savePins([{ ...pin('p1', 0), hidden: true }], 'r#1', store);
+    expect(readPins('r#1', store)).toEqual([{ ...pin('p1', 0), hidden: true }]);
+  });
+
+  it('drops malformed entries and clamps an over-long caption', () => {
+    const store = memoryStore();
+    store.setItem(
+      'portolan.user-pins.v1',
+      JSON.stringify({
+        'r#1': [
+          pin('p1', 0),
+          { ...pin('p2', 0), color: 'rainbow' }, // unknown palette colour
+          { ...pin('p3', 0), x: 2.5 }, // hex coordinates must be whole
+          { ...pin('p4', 0), label: 'c'.repeat(70) }, // caption clamps to 60
+          { id: '', plane: 0, color: 'red', x: 0, y: 0, label: '' }, // empty id
+          'junk',
+        ],
+      }),
+    );
+    expect(readPins('r#1', store)).toEqual([
+      pin('p1', 0),
+      { ...pin('p4', 0), label: 'c'.repeat(60) },
+    ]);
+  });
+
+  it('reads as empty when nothing or nothing usable is stored', () => {
+    expect(readPins('r#1', memoryStore())).toEqual([]);
+    expect(readPins('r#1', undefined)).toEqual([]);
+
+    const broken = memoryStore();
+    broken.setItem('portolan.user-pins.v1', 'not json');
+    expect(readPins('r#1', broken)).toEqual([]);
+
+    const hostile: FlagStore = {
+      getItem: () => {
+        throw new Error('storage blocked');
+      },
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(readPins('r#1', hostile)).toEqual([]);
+    expect(() => savePins([pin('p1', 0)], 'r#1', hostile)).not.toThrow();
   });
 });

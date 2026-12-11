@@ -151,6 +151,19 @@
       >
         <i data-lucide="circle-dashed" width="15" height="15"></i>
       </button>
+      <!-- Pin-Werkzeug (DESIGN.md §12): Punkte mit Beschriftung setzen,
+           verschieben, löschen. Aktiver Zustand über aria-pressed +
+           Akzent-Klassen (main.ts). -->
+      <button
+        id="pintool"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        aria-pressed="false"
+        aria-label="Pin-Werkzeug"
+        title="Pin-Werkzeug — Klick: Pin setzen · Drag auf Pin: verschieben · Beschriftung im Panel · Delete löscht · Esc beendet"
+      >
+        <i data-lucide="map-pin" width="15" height="15"></i>
+      </button>
       <div id="viewmenu" class="relative">
         <button
           id="viewbtn"
@@ -319,6 +332,33 @@
           <div id="zonelist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
           <p class="text-[11px] leading-snug text-muted">
             Klick: 1 Hex · Drag: Radius · Drag auf Zone: verschieben · Esc: beenden
+          </p>
+        </div>
+        <!-- Pin-Panel (DESIGN.md §12): Farbstreifen, Beschriftungsfeld des
+             gewählten Pins und Pin-Liste dieser Ebene, sichtbar nur im
+             Pin-Werkzeug. Zone- und Pin-Panel schließen sich aus. -->
+        <div
+          id="pinpanel"
+          class="absolute right-3 top-3 z-30 hidden w-60 flex-col gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <span
+              class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+              >Pins</span
+            >
+            <span id="pincount" class="text-[11px] text-muted tabular-nums"></span>
+          </div>
+          <div id="pincolors" class="flex flex-wrap gap-1.5"></div>
+          <input
+            id="pinlabel"
+            type="text"
+            maxlength="60"
+            placeholder="Beschriftung des gewählten Pins"
+            class="w-full rounded border border-line bg-control px-2 py-1 text-[12px] text-text placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
+          />
+          <div id="pinlist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
+          <p class="text-[11px] leading-snug text-muted">
+            Klick: Pin setzen · Drag auf Pin: verschieben · Esc: beenden
           </p>
         </div>
         <div id="loading" hidden>
