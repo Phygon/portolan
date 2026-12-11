@@ -209,11 +209,11 @@ test('Taschenrechner: Enter speichert die Antwort als ans, Variablen folgen der 
   // das Badge weicht dem Fokus: wer tippt, braucht den Hotkey-Tipp nicht mehr
   await expect(page.locator('#promptbox kbd')).toHaveCSS('opacity', '0');
 
-  // das Antwort-Fädchen über der Pill: Formel = Wert, Klick setzt sie zurück
-  await expect(page.locator('#ansline')).toHaveText('1+2 = 3');
-  // es sieht aus wie ein Label, ist aber ein Button — der Zeiger sagt es
-  await expect(page.locator('#ansline')).toHaveCSS('cursor', 'pointer');
-  await page.locator('#ansline').click();
+  // der Antwort-Stapel über der Pill: Formel = Wert, Klick setzt sie zurück
+  await expect(page.locator('#ansline button')).toHaveText(['1+2 = 3']);
+  // er sieht aus wie ein Label, ist aber ein Button — der Zeiger sagt es
+  await expect(page.locator('#ansline button')).toHaveCSS('cursor', 'pointer');
+  await page.locator('#ansline button').click();
   await expect(page.locator('#routeinput')).toHaveValue('1+2');
 
   // unbestätigte Zwischenschritte ändern ans nicht: beide Formeln rechnen
@@ -233,7 +233,9 @@ test('Taschenrechner: Enter speichert die Antwort als ans, Variablen folgen der 
   await page.locator('#routeinput').press('Enter');
   await expect(page.locator('#routeinput')).toHaveValue('');
   await expect(page.locator('#routelab')).toHaveText('');
-  await expect(page.locator('#ansline')).toHaveText('route o o = 2');
+  await expect(page.locator('#ansline button').last()).toHaveText(
+    'route o o = 2',
+  );
   await page.locator('#routeinput').fill('ans*3');
   await expect(page.locator('#routelab')).toHaveText('6', { timeout: 5_000 });
 
@@ -494,7 +496,9 @@ test('/name in einer Route-Zeile wird aufgelöst', async ({ page }) => {
   // der nächste Enter committet: ans = 1 Schritt, Fädchen nennt die Zeile
   await page.locator('#routeinput').press('Enter');
   await expect(page.locator('#routeinput')).toHaveValue('');
-  await expect(page.locator('#ansline')).toHaveText('ROUTE W = 1');
+  await expect(page.locator('#ansline button').last()).toHaveText(
+    'ROUTE W = 1',
+  );
 
   // eine führende /-Zeile: Enter ersetzt die Suchanfrage durch die Route
   await page.locator('#routeinput').fill('/Festland');
@@ -943,6 +947,46 @@ test('Pan im Browse-Modus: grabbing-Cursor während des Ziehens', async ({
   await expect.poll(cursorOf).toBe('grabbing');
   await page.mouse.up();
   await expect.poll(cursorOf).toBe('');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Antwort-Verlauf: mehrere Antworten stapeln, älteste fällt ab, Klick holt eine Zeile zurück', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // vier Commits: der Stapel über der Pill zeigt die letzten drei,
+  // die älteste („1+2 = 3“) ist weg; die neueste klebt an der Pill
+  for (const formula of ['1+2', '2+2', '3+3', '4+4']) {
+    await page.locator('#routeinput').fill(formula);
+    await page.locator('#routeinput').press('Enter');
+  }
+  await expect(page.locator('#ansline button')).toHaveCount(3);
+  await expect(page.locator('#ansline button')).toHaveText([
+    '2+2 = 4',
+    '3+3 = 6',
+    '4+4 = 8',
+  ]);
+
+  // ans folgt der neuesten Zeile (4+4 = 8)
+  await page.locator('#routeinput').fill('ans');
+  await expect(page.locator('#routelab')).toHaveText('8', { timeout: 5_000 });
+  await page.locator('#routeinput').fill('');
+
+  // ein Klick auf eine Stapelzeile setzt genau diese Zeile zurück
+  await page.locator('#ansline button').first().click();
+  await expect(page.locator('#routeinput')).toHaveValue('2+2');
+
+  // Enter auf leerer Zeile räumt den ganzen Stapel weg
+  await page.locator('#routeinput').fill('');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#ansline')).toBeHidden();
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });

@@ -214,7 +214,7 @@ describe('the map that was on screen', () => {
     expect(back && 'sel' in back).toBe(false);
   });
 
-  it('round-trips the answer, and drops a half of it', () => {
+  it('round-trips the answer stack, and drops malformed entries', () => {
     const base = {
       report: 'OCR.cr#1430',
       name: 'OCR.cr',
@@ -224,19 +224,42 @@ describe('the map that was on screen', () => {
       offsetY: 0,
     };
     const store = memoryStore();
-    const session = { ...base, ans: 3, ansLine: '1+2' };
+    const session = {
+      ...base,
+      ansStack: [
+        { line: '1+2', value: 3 },
+        { line: 'route o o', value: 2 },
+      ],
+    };
     writeSession(session, store);
     expect(readSession(store)).toEqual(session);
 
-    // value without its line says nothing: the half is dropped
+    // a malformed entry says nothing: it is dropped, the rest travels
     const junk = memoryStore();
     junk.setItem(
       'portolan.session.v1',
-      JSON.stringify({ ...session, ansLine: undefined }),
+      JSON.stringify({
+        ...session,
+        ansStack: [
+          { line: '1+2', value: 3 },
+          { line: '2+2' }, // ohne Wert
+          { value: 9 }, // ohne Zeile
+          { line: '', value: 1 }, // leere Zeile
+        ],
+      }),
     );
     const back = readSession(junk);
-    expect(back).not.toBeNull();
-    expect(back && 'ans' in back).toBe(false);
+    expect(back?.ansStack).toEqual([{ line: '1+2', value: 3 }]);
+
+    // an empty (or non-array) stack is no stack at all
+    const empty = memoryStore();
+    empty.setItem(
+      'portolan.session.v1',
+      JSON.stringify({ ...session, ansStack: [] }),
+    );
+    const backEmpty = readSession(empty);
+    expect(backEmpty).not.toBeNull();
+    expect(backEmpty && 'ansStack' in backEmpty).toBe(false);
   });
 
   it('refuses a view it cannot apply', () => {

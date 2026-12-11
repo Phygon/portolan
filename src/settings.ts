@@ -197,9 +197,9 @@ export interface MapSession {
   route?: string;
   /** the selected region — restored when it still sits on the plane on screen */
   sel?: { x: number; y: number; plane: number };
-  /** the last committed answer and the line that produced it (`ans`) */
-  ans?: number;
-  ansLine?: string;
+  /** the committed answer stack — `{line, value}` pairs, oldest first, newest
+   *  last; the newest value is `ans` */
+  ansStack?: { line: string; value: number }[];
 }
 
 export interface StoredReport {
@@ -254,6 +254,21 @@ function selection(
   return { x, y, plane };
 }
 
+/** the answer stack: only well-formed `{line, value}` pairs travel; a broken
+ *  entry is dropped, and an empty result is no stack at all */
+function answerStack(value: unknown): { line: string; value: number }[] | null {
+  if (!Array.isArray(value)) return null;
+  const stack: { line: string; value: number }[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Record<string, unknown>;
+    const line = text(e['line']);
+    const val = number(e['value']);
+    if (line && val !== null) stack.push({ line, value: val });
+  }
+  return stack.length > 0 ? stack : null;
+}
+
 export function readSession(store: FlagStore | undefined): MapSession | null {
   let raw: string | null = null;
   try {
@@ -270,8 +285,7 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
     if (!report || !name || !scale || scale <= 0) return null;
     const route = text(stored.route);
     const sel = selection(stored.sel);
-    const ans = number(stored.ans);
-    const ansLine = text(stored.ansLine);
+    const ansStack = answerStack(stored.ansStack);
     return {
       report,
       name,
@@ -281,9 +295,9 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
       offsetY: number(stored.offsetY) ?? 0,
       ...(route ? { route } : {}),
       ...(sel ? { sel } : {}),
-      // the pair travels together: a value without its line (or the other
-      // way round) says nothing, so a half is dropped
-      ...(ans !== null && ansLine ? { ans, ansLine } : {}),
+      // the stack travels as a whole: an entry without its line or value says
+      // nothing, so a malformed half is dropped; an empty stack is no stack
+      ...(ansStack ? { ansStack } : {}),
     };
   } catch {
     return null;

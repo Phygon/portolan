@@ -367,17 +367,23 @@ main.side-collapsed {
   text-shadow: none;
 }
 
-/* the answer thread under the pill: „1+2 = 3“ — the last committed line and
-   its value; a click puts the line back into the box for reworking */
+/* the answer stack above the pill: the last few committed lines („1+2 = 3“),
+   newest closest to the pill; a click puts a line back into the box */
 #ansline {
-  /* above the pill — below it the viewport would clip the thread */
-  /* a button without Tailwind's cursor-pointer: the thread looks like a
-     label but a click puts the line back into the box */
-  cursor: pointer;
+  /* above the pill — below it the viewport would clip the stack */
   position: absolute;
   bottom: 100%;
   right: 16px;
   margin-bottom: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+#ansline button {
+  /* a button without Tailwind's cursor-pointer: the stack looks like labels
+     but a click puts the line back into the box */
+  cursor: pointer;
   padding: 1px 9px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -392,15 +398,24 @@ main.side-collapsed {
     border-color 0.15s ease,
     color 0.15s ease;
 }
-#promptbox:hover #ansline:not([hidden]),
-#promptbox:focus-within #ansline:not([hidden]) {
+/* the box's hover or focus lifts the whole stack — every line reads as part
+   of the box */
+#promptbox:hover #ansline:not([hidden]) button,
+#promptbox:focus-within #ansline:not([hidden]) button {
   border-color: var(--color-line);
   background: var(--color-panel);
   color: var(--color-text);
   text-shadow: none;
 }
+/* the line under the cursor carries an accent edge — the one a click takes.
+   tinted, not pure: the focused box already wears the pure accent (see above)
+   and two pure-cyan edges would read as one loud frame. the selector repeats
+   #promptbox:hover so its specificity beats the base rule's border-color. */
+#promptbox:hover #ansline:not([hidden]) button:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 65%, var(--color-line));
+}
 /* the search and the `$` help popover own the space above the pill:
-   the thread steps aside */
+   the stack steps aside */
 #promptbox:has(#promptsearchwrap:not([hidden])) #ansline,
 #promptbox:has(#prompthelpwrap:not([hidden])) #ansline {
   display: none;

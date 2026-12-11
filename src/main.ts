@@ -215,7 +215,7 @@ const promptBox = $<HTMLFormElement>('promptbox');
 const routeInput = $<HTMLInputElement>('routeinput');
 const routeLab = $<HTMLOutputElement>('routelab');
 const promptMode = $<HTMLSpanElement>('promptmode');
-const ansLineEl = $<HTMLButtonElement>('ansline');
+const ansLineEl = $<HTMLElement>('ansline');
 const routeHl = $<HTMLDivElement>('routehl');
 const promptSearchWrap = $<HTMLDivElement>('promptsearchwrap');
 const promptSearch = $<HTMLUListElement>('promptsearch');
@@ -1144,12 +1144,21 @@ window.addEventListener('blur', () => {
  * no selection. Like the session save, the map is only repainted once the
  * typing pauses (150 ms), not on every keystroke; Enter flushes at once.
  */
-/** The committed calculator answer (`ans`): only Enter writes it, so an
- *  uncommitted edit never re-references a value it just changed. */
-let ansValue: number | undefined;
-/** the line that produced `ansValue` — the answer thread under the pill shows
- *  „1+2 = 3“ and puts the formula back on a click */
-let ansLine: string | undefined;
+/** The answer stack above the pill: committed `{line, value}` pairs, oldest
+ *  first, capped at ANSWER_STACK_MAX — the newest is `ans`, and the stack shows
+ *  the last few. Only Enter writes it, so an uncommitted edit never
+ *  re-references a value it just changed. */
+const ANSWER_STACK_MAX = 3;
+let answerStack: { line: string; value: number }[] = [];
+
+function pushAnswer(line: string, value: number): void {
+  answerStack.push({ line, value });
+  if (answerStack.length > ANSWER_STACK_MAX) answerStack.shift();
+}
+
+function lastAnswer(): { line: string; value: number } | undefined {
+  return answerStack[answerStack.length - 1];
+}
 
 /** The shell-style line history: every committed formula or route line (raw
  *  text, oldest first), capped and deduplicated. ↑/↓ walk it in the
@@ -1178,12 +1187,15 @@ function showHistoryLine(): void {
   applyRouteInput();
 }
 
-// the answer thread: a click puts the committed line back for reworking
-ansLineEl.addEventListener('click', () => {
-  if (ansLine === undefined) return;
-  routeInput.value = ansLine;
+// the answer stack: a click on any line puts that committed line back
+ansLineEl.addEventListener('click', (event) => {
+  const btn = (event.target as HTMLElement).closest('button[data-ans-index]');
+  if (!(btn instanceof HTMLElement)) return;
+  const entry = answerStack[Number(btn.dataset['ansIndex'])];
+  if (!entry) return;
+  routeInput.value = entry.line;
   routeInput.focus();
-  histCursor = -1; // editing what the thread put back ends any browsing
+  histCursor = -1; // editing what the stack put back ends any browsing
   applyRouteInput();
 });
 
@@ -1217,22 +1229,28 @@ function historyKeys(event: KeyboardEvent): void {
   }
 }
 
-/** The answer thread under the pill: the last committed line and its value,
- *  shown until the next commit replaces them; a click puts the line back. */
+/** The answer stack above the pill: the last few committed lines and their
+ *  values, newest closest to the pill; a click puts a line back. */
 function updateAnsLine(): void {
-  if (ansLine === undefined || ansValue === undefined) {
+  ansLineEl.textContent = '';
+  if (answerStack.length === 0) {
     ansLineEl.hidden = true;
-    ansLineEl.textContent = '';
     return;
   }
-  ansLineEl.textContent = `${ansLine} = ${formatValue(ansValue)}`;
+  for (const [i, entry] of answerStack.entries()) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset['ansIndex'] = String(i);
+    btn.textContent = `${entry.line} = ${formatValue(entry.value)}`;
+    ansLineEl.append(btn);
+  }
   ansLineEl.hidden = false;
 }
 
 /** The formula's variables: `ans` always; the coordinates and plane only
  *  with a selection — using x/y/plane without one then says so. */
 function exprVars(): ExprVars {
-  const vars: ExprVars = { ans: ansValue };
+  const vars: ExprVars = { ans: lastAnswer()?.value };
   if (selected) {
     vars.x = selected.x;
     vars.y = selected.y;
@@ -1528,8 +1546,7 @@ promptBox.addEventListener('submit', (event) => {
   if (!text.trim()) {
     // Enter on the empty line clears the saved answer: the thread goes with
     // it, and an empty line is no mistake — nothing flashes
-    ansValue = undefined;
-    ansLine = undefined;
+    answerStack.length = 0;
     updateAnsLine();
     applyRouteInput(); // chip, highlight and chain reset with the empty line
     scheduleSession(); // … and the cleared answer is what a reload restores
@@ -1557,14 +1574,13 @@ promptBox.addEventListener('submit', (event) => {
     }
     if (route) {
       // a route's answer is its length: `route o o` commits ans = 2
-      ansValue = route.steps.length;
+      pushAnswer(text, route.steps.length);
       routeInput.value = '';
       applyRouteInput(); // the empty line takes the arrows and the chain with it
-      // the chip empties with the line — the answer thread carries the answer
+      // the chip empties with the line — the answer stack carries the answer
       scheduleSession();
       pushHistory(text);
       histCursor = -1;
-      ansLine = text;
       updateAnsLine();
       return;
     }
@@ -1575,14 +1591,13 @@ promptBox.addEventListener('submit', (event) => {
     applyRouteInput(); // a typo stays in the box until it is fixed
     return;
   }
-  ansValue = expr.value;
+  pushAnswer(text, expr.value);
   routeInput.value = '';
   applyRouteInput(); // the empty line resets chip, highlight and chain
-  // the chip empties with the line — the answer thread carries the answer
+  // the chip empties with the line — the answer stack carries the answer
   scheduleSession(); // … and the empty box is what a reload restores
   pushHistory(text);
   histCursor = -1;
-  ansLine = text;
   updateAnsLine();
 });
 
@@ -2788,9 +2803,8 @@ function show(s: CrSummary, name: string, ms: number): void {
     if (sameMap) {
       if (restore?.route !== undefined) routeInput.value = restore.route;
       applyRouteInput(); // repaint the chip, the pills and the arrows for the kept text
-      if (restore?.ans !== undefined && restore.ansLine !== undefined) {
-        ansValue = restore.ans;
-        ansLine = restore.ansLine;
+      if (restore?.ansStack) {
+        answerStack = restore.ansStack.slice(-ANSWER_STACK_MAX);
         updateAnsLine();
       }
     } else {
@@ -2924,9 +2938,7 @@ function persistSession(): void {
       ...(selected
         ? { sel: { x: selected.x, y: selected.y, plane: selected.plane } }
         : {}),
-      ...(ansLine !== undefined && ansValue !== undefined
-        ? { ans: ansValue, ansLine }
-        : {}),
+      ...(answerStack.length > 0 ? { ansStack: answerStack } : {}),
     },
     store,
   );
