@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { NEIGHBOURS } from '../src/render/hex.ts';
 import {
+  clampZoneLabel,
   clampZoneRadius,
   diskCells,
   hexDistance,
   isZoneColorId,
+  MAX_ZONE_LABEL,
   MAX_ZONE_RADIUS,
   shapeCells,
   ZONE_COLORS,
@@ -46,6 +48,27 @@ describe('diskCells', () => {
     expect(diskCells({ x: 0, y: 0 }, 2.9)).toHaveLength(
       diskCells({ x: 0, y: 0 }, 2).length,
     );
+  });
+});
+
+describe('clampZoneLabel', () => {
+  it('keeps a short caption as it is', () => {
+    expect(clampZoneLabel('Leuchtfeuer')).toBe('Leuchtfeuer');
+  });
+
+  it('keeps the empty caption empty', () => {
+    expect(clampZoneLabel('')).toBe('');
+  });
+
+  it('keeps a caption of exactly the cap whole', () => {
+    const full = 'a'.repeat(MAX_ZONE_LABEL);
+    expect(clampZoneLabel(full)).toBe(full);
+  });
+
+  it('cuts a longer caption down to the cap', () => {
+    const cut = clampZoneLabel('b'.repeat(MAX_ZONE_LABEL + 7));
+    expect(cut).toHaveLength(MAX_ZONE_LABEL);
+    expect(cut).toBe('b'.repeat(MAX_ZONE_LABEL));
   });
 });
 

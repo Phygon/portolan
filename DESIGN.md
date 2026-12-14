@@ -715,6 +715,7 @@ interface UserZone {
   shape:
     | { kind: 'disk'; center: { x: number; y: number }; radius: number }
     | { kind: 'free'; cells: [number, number][] }; // später
+  label: string; // Beschriftung, '' = ohne Text (s. u.)
   hidden?: boolean; // Augen-Schalter in der Liste
 }
 ```
@@ -737,12 +738,33 @@ kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
   der Drag auf freiem Grund ist das Zeichen-Geste, Kart-Pan bleibt nur der
   Rechte-Drag — der beim Loslassen den Modus verlässt.
 - Klick wählt eine Zone (hellerer, dickerer Umriss), `Delete` löscht. Hover
-  nennt sie in der Statuszeile („Zone · Rot · Radius 3"), wie `shippingHover`.
+  nennt sie in der Statuszeile („Zone · Rot · Radius 3", bei Beschriftung
+  angehängt), wie `shippingHover`.
 - Jede Zone trägt einen Mittel-Marker: einen screen-konstanten Punkt mit
   dunkler Casing in Zonenfarbe — bei der Disk im Zentrum, bei freier Form am
   Centroid der Zellmitten. Er folgt dem Verschiebe- und dem Zeichen-Preview.
 - Keine Kollision mit Shift+click (Route): der Modus ist sichtbar gewechselt,
   die Route steht währenddessen still.
+- Global ausblendbar (Entscheidung 2026-12-14): der Schalter _Zonen_ im
+  Ansicht-Popover (Abschnitt _Eigene Overlays_, `ViewSettings.userZones`) —
+  ausgeblendet ist die Zone weg gezeichnet und nicht wählbar (wie der Augen-
+  Schalter pro Zone: kein Hover-Name, kein Greif-Cursor); die Liste behält
+  sie bei, Ausblenden löscht nichts.
+
+**Beschriftung** (Entscheidung 2026-12-14, wie bei den Pins §12). Jede Zone
+trägt eine Beschriftung — `label: string` am `UserZone`, Cap 60 Zeichen
+(`MAX_ZONE_LABEL`, `clampZoneLabel`). Editiert im Zonen-Panel (Textfeld
+`#zonelabel`, nicht auf der Canvas): Ist eine Zone gewählt (gezeichnet,
+geklickt oder Listen-Zeile), übernimmt das Feld ihren Text und den Fokus —
+`MapView.onZoneSelect` feuert das wie `onPinSelect`; jeder Tastenschlag
+zeichnet neu und persistiert (`onZonesChange`), Enter und Blur beenden die
+Bearbeitung einfach, der erste Esc blurrt nur das Feld. Labels zeichnen
+screen-space (Inselnamen-Rezept: Halo-Stroke + Fill, 12 px, zoomunabhängig)
+zentriert über dem Mittel-Marker und teilen sich mit den Pin-Beschriften ein
+Decluttering-Pool (`drawOverlayLabels`): eine Beschriftung deren Screen-Box
+einer gezeichneten kollidiert, entfällt, die Zone bleibt sichtbar; Zonen sind
+benutzergezeichnet und wenige, daher ohne eigenen Cap. Die Zonenliste zeigt
+die Beschriftung statt der Füllzeile, wie die Pin-Liste.
 
 **Farben und Zeichen-Reihenfolge.** Feste Palette aus sechs Existing-Farben der
 Karte: Route-Rot `#ff6257`, See-Blau `#4fb8ff`, Amber `#ffd166`, Navy
@@ -762,7 +784,8 @@ Leuchtturm-Zonen; Überlappung bleibt sichtbare Überlappung.
 ein Buch (`portolan.user-zones.v1`) in localStorage, pro Report aufgeschlüsselt
 (`reportId`). `readUserZones(report)` validiert jeden Eintrag (unbekannte Farbe,
 malforme Shape, kein ganzzahliges Plane → Eintrag fällt raus; der Radius wird
-auf 10 begrenzt), `saveUserZones` ersetzt den Satz (leere Liste entfernt den
+auf 10 begrenzt, die Beschriftung auf 60 Zeichen — Bücher ohne Beschriftung
+lesen sie als leer), `saveUserZones` ersetzt den Satz (leere Liste entfernt den
 Eintrag).
 Zonen-Editierungen fließen über `MapView.onZonesChange` zurück und persistieren
 unter dem offenen Report; beim Öffnen (`show()`) kommen die Zonen mit der Karte
@@ -770,19 +793,23 @@ zurück, beim Ebenenwechsel folgt die Liste der Ebene.
 
 **Kosten.** Pro Zone gecacht `{cells, cellSet, outline}` (`zoneGeometry`), neu
 berechnet nur bei Bearbeitung. Radius 10 sind 331 Hexe; ein paar Dutzend Zonen
-pro Frame sind billig, Routen zeichnen bereits pro Frame. Keine
-Chunk-Cache-Invalidierung nötig.
+pro Frame sind billig, Routen zeichnen bereits pro Frame. Beschriftungen
+laufen im geteilten Screen-Space-Pass (`drawOverlayLabels`) mit —
+O(Pins + beschriftete Zonen) pro Frame. Keine Chunk-Cache-Invalidierung nötig.
 
 **Umsetzung:** 1. ✅ `src/render/zones.ts` pure (`diskCells`, `zoneOutline`,
-`hexDistance`, `clampZoneRadius`, Palette, `UserZone`, `shapeCells`,
-`zoneCenter`) + `test/zones.test.ts`; `lighthouseZone` umgebaut. 2. ✅
-Persistenz in `settings.ts` (`readUserZones`, `saveUserZones`) + Tests
-(malformed Drop, Clamp, pro Report). 3. ✅ `MapView`: `setUserZones`,
-`setZoneTool`, `setZoneColor`, `zoneAtCell`, `selectZone`, `setZoneHidden`,
-`deleteZone`, `drawUserZones` (nur aktuelle Ebene), Geometrie-Cache,
-Live-Draw-/Move-Vorschau. 4. ✅ `main.ts`: Tool-Button, Farbstreifen (aktiver
-Ring), Zonenliste (Augen-Schalter, Löschen, Klick zentriert), Statuszeilen-
-Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen → Reload → Zone noch da.
+`hexDistance`, `clampZoneRadius`, `clampZoneLabel`/`MAX_ZONE_LABEL`, Palette,
+`UserZone`, `shapeCells`, `zoneCenter`) + `test/zones.test.ts`;
+`lighthouseZone` umgebaut. 2. ✅ Persistenz in `settings.ts` (`readUserZones`,
+`saveUserZones`) + Tests (malformed Drop, Clamp, pro Report, Beschriftung).
+3. ✅ `MapView`: `setUserZones`, `setZoneTool`, `setZoneColor`, `zoneAtCell`,
+`selectZone`, `setZoneHidden`, `setZoneLabel`, `deleteZone`, `onZoneSelect`,
+`drawUserZones` (nur aktuelle Ebene), `drawOverlayLabels` (Pin- und
+Zonen-Beschriften, ein Declutter-Pool), Geometrie-Cache, Live-Draw-/Move-
+Vorschau. 4. ✅ `main.ts`: Tool-Button, Farbstreifen (aktiver Ring),
+Beschriftungsfeld `#zonelabel`, Zonenliste (Augen-Schalter, Löschen, Klick
+zentriert), Statuszeilen-Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen →
+beschriften → Reload → Zone+Beschriftung noch da.
 **Offen:** Freie Form als Pinsel-/Polygon-Flüllung (Shape-Union-Mitglied, kein
 Renderer-Umbau). Der PNG-Export rendert weder Schifffahrts-Overlays noch
 Benutzer-Zonen (dieselbe offene Frage wie §10).
@@ -813,7 +840,12 @@ kollidiert, entfällt, der Pin bleibt sichtbar; höchstens 60 Beschriftungen
 Palette-Farbe, screen-konstant, über den Schifffahrts-Overlays (`drawPins`
 nach `drawShipping`), nur auf der aktuellen Ebene; der gewählte Pin trägt
 einen weißen Ring um den Kopf. Beschriften zeichnen zuletzt
-(`drawPinLabels` nach `drawIslandNames`).
+(`drawOverlayLabels` nach `drawIslandNames`; der geteilte Pass mit den
+Zonen-Beschriften stammt aus der Zonen-Beschriftung, Entscheidung
+2026-12-14). Ein globaler Schalter (_Pins_, Ansicht-Popover _Eigene Overlays_,
+`ViewSettings.userPins`, Entscheidung 2026-12-14) blendet alle Pins aller
+Ebenen aus — wie bei den Zonen (§11): weg gezeichnet und nicht wählbar, die
+Liste behält sie.
 
 **Persistenz.** Dasselbe NameBook-Muster wie die Zonen (§11): ein Buch
 (`portolan.user-pins.v1`) in localStorage, pro Report aufgeschlüsselt.
@@ -833,7 +865,7 @@ O(Pins) pro Frame, das Label-Cap begrenzt den Text-Pass.
 (`readPins`, `savePins`, geteilte `readBook`/`writeBook`) + Tests (malformed
 Drop, Clamp, pro Report). 3. ✅ `MapView`: `overlayTool`-Union (statt
 `zoneTool`), `setPins`, `setPinColor`, `pinAtCell`, `selectPin`,
-`setPinHidden`, `setPinLabel`, `deletePin`, `drawPins`, `drawPinLabels`,
+`setPinHidden`, `setPinLabel`, `deletePin`, `drawPins`, `drawOverlayLabels`,
 `onPinsChange`/`onPinSelect`. 4. ✅ `main.ts` + `index.html`: Tool-Button,
 Farbstreifen, Beschriftungsfeld, Pin-Liste (Augen-Schalter, Löschen, Klick
 zentriert), Hover-Status, Esc/Delete. 5. ✅ e2e: Pin setzen → beschriften →

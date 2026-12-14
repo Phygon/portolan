@@ -74,6 +74,8 @@ describe('saved view toggles', () => {
         ships: true,
         landing: false,
         lighthouseRadius: true,
+        userZones: false,
+        userPins: false,
       },
       store,
     );
@@ -95,6 +97,8 @@ describe('saved view toggles', () => {
       ships: true,
       landing: false,
       lighthouseRadius: true,
+      userZones: false,
+      userPins: false,
     });
   });
 
@@ -597,6 +601,7 @@ describe('user zones', () => {
     plane,
     color: 'red' as const,
     shape: { kind: 'disk' as const, center: { x: 3, y: -2 }, radius },
+    label: '',
   });
 
   it('come back for the same report', () => {
@@ -631,6 +636,18 @@ describe('user zones', () => {
     ]);
   });
 
+  it('keeps the caption of a zone', () => {
+    const store = memoryStore();
+    saveUserZones(
+      [{ ...disk('z1', 0, 4), label: 'Leuchtfeuer' }],
+      'r#1',
+      store,
+    );
+    expect(readUserZones('r#1', store)).toEqual([
+      { ...disk('z1', 0, 4), label: 'Leuchtfeuer' },
+    ]);
+  });
+
   it('drops malformed entries and clamps an over-long radius', () => {
     const store = memoryStore();
     store.setItem(
@@ -642,12 +659,16 @@ describe('user zones', () => {
           disk('z3', 0, 99), // radius clamps into the palette's cap
           { id: 'z4', plane: 0.5, color: 'red' }, // plane must be a whole hex
           'junk',
+          { ...disk('z5', 0, 2), label: 'c'.repeat(70) }, // caption clamps to 60
+          { ...disk('z6', 0, 2), label: 42 }, // a non-string caption reads empty
         ],
       }),
     );
     expect(readUserZones('r#1', store)).toEqual([
       disk('z1', 0, 4),
       { ...disk('z3', 0, 10) },
+      { ...disk('z5', 0, 2), label: 'c'.repeat(60) },
+      disk('z6', 0, 2),
     ]);
   });
 

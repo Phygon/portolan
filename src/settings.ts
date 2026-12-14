@@ -18,6 +18,7 @@ import { del, get, set } from 'idb-keyval';
 import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
+  clampZoneLabel,
   clampZoneRadius,
   isZoneColorId,
   type UserZone,
@@ -60,6 +61,10 @@ export interface ViewSettings {
    *  drift radius (log10(size)+1) of effective lighthouses (size ≥ 10) — where
    *  storms can't drift ships */
   lighthouseRadius: boolean;
+  /** the user-drawn zones on the map (§11), on every plane */
+  userZones: boolean;
+  /** the user-set pins on the map (§12), on every plane */
+  userPins: boolean;
 }
 
 export interface FlagStore {
@@ -112,6 +117,8 @@ export const DEFAULT_VIEW: ViewSettings = {
   ships: true,
   landing: true,
   lighthouseRadius: true,
+  userZones: true,
+  userPins: true,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -153,6 +160,8 @@ export function readView(store: FlagStore | undefined): ViewSettings {
         stored.lighthouseRadius,
         DEFAULT_VIEW.lighthouseRadius,
       ),
+      userZones: bool(stored.userZones, DEFAULT_VIEW.userZones),
+      userPins: bool(stored.userPins, DEFAULT_VIEW.userPins),
     };
   } catch {
     return { ...DEFAULT_VIEW };
@@ -844,6 +853,9 @@ function parseZone(raw: unknown): UserZone | null {
   const s = shape as Record<string, unknown>;
   const kind = s['kind'];
   const hidden = zone['hidden'] === true ? true : undefined;
+  // older books predate the caption (decision 2026-12-14): it reads as empty
+  const label =
+    typeof zone['label'] === 'string' ? clampZoneLabel(zone['label']) : '';
   if (kind === 'disk') {
     const center = s['center'];
     if (typeof center !== 'object' || center === null) return null;
@@ -863,6 +875,7 @@ function parseZone(raw: unknown): UserZone | null {
         center: { x: cx, y: cy },
         radius: clampZoneRadius(radius),
       },
+      label,
       ...(hidden === undefined ? {} : { hidden }),
     };
   }
@@ -880,6 +893,7 @@ function parseZone(raw: unknown): UserZone | null {
       plane,
       color,
       shape: { kind: 'free', cells },
+      label,
       ...(hidden === undefined ? {} : { hidden }),
     };
   }

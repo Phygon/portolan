@@ -45,6 +45,7 @@ import {
   type TerrainSprites,
 } from './sprites.ts';
 import {
+  clampZoneLabel,
   clampZoneRadius,
   diskCells,
   hexDistance,
@@ -52,6 +53,7 @@ import {
   type UserZone,
   type ZoneColorId,
   type ZoneOutlineEdge,
+  zoneCenter,
   zoneColor,
   zoneOutline,
 } from './zones.ts';
@@ -276,6 +278,13 @@ export class MapView {
   onZonesChange: ((zones: UserZone[]) => void) | null = null;
 
   /**
+   * Fired when the zone selection changes, with the selected zone or null —
+   * `main.ts` answers by putting the caption field up for editing, the pin
+   * way (DESIGN.md §11, decision 2026-12-14).
+   */
+  onZoneSelect: ((zone: UserZone | null) => void) | null = null;
+
+  /**
    * Fired after a user pin was added, moved, relabelled or deleted, with the
    * full list — `main.ts` answers by persisting it (DESIGN.md §12).
    */
@@ -330,6 +339,12 @@ export class MapView {
   showLanding = true;
   /** lighthouse protection zone: grey wash + outline on protected hexes */
   showLighthouseRadius = true;
+  /** the user-drawn zones on the map, on every plane (DESIGN.md §11); off
+   *  hides them and takes them out of the hit-testing, like the eye toggle */
+  showUserZones = true;
+  /** the user-set pins on the map, on every plane (DESIGN.md §12); off hides
+   *  them and takes them out of the hit-testing, like the eye toggle */
+  showUserPins = true;
 
   private deepOn = true;
 
@@ -821,7 +836,7 @@ export class MapView {
     }
 
     this.drawIslandNames(dpr);
-    this.drawPinLabels(dpr);
+    this.drawOverlayLabels(dpr);
     this.drawRoute(); // on top of everything: the arrows are the active thing
     this.drawPath();
     this.drawPreview();
@@ -1097,8 +1112,10 @@ export class MapView {
     this.draw();
   }
 
-  /** The topmost visible zone covering a cell of the current plane. */
+  /** The topmost visible zone covering a cell of the current plane; null
+   *  while the zones are hidden globally (`showUserZones`). */
   zoneAtCell(x: number, y: number): UserZone | null {
+    if (!this.showUserZones) return null;
     const key = `${x},${y}`;
     for (let i = this.userZones.length - 1; i >= 0; i--) {
       const zone = this.userZones[i]!;
@@ -1121,6 +1138,20 @@ export class MapView {
   /** Select a zone by id (null clears); the panel's rows do this on click. */
   selectZone(id: string | null): void {
     this.selectedZoneId = id;
+    const zone =
+      id === null ? null : (this.userZones.find((z) => z.id === id) ?? null);
+    if (this.onZoneSelect) this.onZoneSelect(zone);
+    this.draw();
+  }
+
+  /** Set one zone's caption (clamped); the live text follows while typing. */
+  setZoneLabel(id: string, label: string): void {
+    const clamped = clampZoneLabel(label);
+    if (!this.userZones.some((z) => z.id === id && z.label !== clamped)) return;
+    this.userZones = this.userZones.map((z) =>
+      z.id === id ? { ...z, label: clamped } : z,
+    );
+    this.notifyZones();
     this.draw();
   }
 
@@ -1141,9 +1172,11 @@ export class MapView {
   deleteZone(id: string): boolean {
     if (!this.userZones.some((z) => z.id === id)) return false;
     this.userZones = this.userZones.filter((z) => z.id !== id);
-    if (this.selectedZoneId === id) this.selectedZoneId = null;
+    const wasSelected = this.selectedZoneId === id;
+    if (wasSelected) this.selectedZoneId = null;
     this.invalidateZoneGeometry();
     this.notifyZones();
+    if (wasSelected && this.onZoneSelect) this.onZoneSelect(null);
     this.draw();
     return true;
   }
@@ -1193,8 +1226,10 @@ export class MapView {
     this.draw();
   }
 
-  /** The topmost visible pin sitting on a cell of the current plane. */
+  /** The topmost visible pin sitting on a cell of the current plane; null
+   *  while the pins are hidden globally (`showUserPins`). */
   pinAtCell(x: number, y: number): UserPin | null {
+    if (!this.showUserPins) return null;
     const key = `${x},${y}`;
     for (let i = this.pins.length - 1; i >= 0; i--) {
       const pin = this.pins[i]!;
@@ -1304,6 +1339,7 @@ export class MapView {
     viewMaxX: number,
     viewMaxY: number,
   ): void {
+    if (!this.showUserPins) return;
     const { ctx } = this;
     for (const pin of this.pins) {
       if (pin.plane !== this.plane || pin.hidden) continue;
@@ -1334,13 +1370,15 @@ export class MapView {
   }
 
   /**
-   * The pin captions, drawn in screen space so their size is independent of
-   * zoom: the island-name recipe (halo stroke, fill) beside the pin head.
-   * Greedy declutter — a caption whose screen box collides with one already
-   * drawn is skipped, its pin still shows.
+   * The user-overlay captions — pin captions beside the pin head, zone
+   * captions over the zone's centre mark (decision 2026-12-14) — drawn in
+   * screen space so their size is independent of zoom: the island-name
+   * recipe (halo stroke, fill). Greedy declutter, one shared pool: a caption
+   * whose screen box collides with one already drawn is skipped, its pin or
+   * zone still shows.
    */
-  private drawPinLabels(dpr: number): void {
-    if (this.pins.length === 0) return;
+  private drawOverlayLabels(dpr: number): void {
+    if (this.pins.length === 0 && this.userZones.length === 0) return;
     const { ctx, canvas } = this;
     const cw = canvas.clientWidth || 1;
     const ch = canvas.clientHeight || 1;
@@ -1351,11 +1389,35 @@ export class MapView {
     ctx.textBaseline = 'middle';
     const size = 12;
     ctx.font = `600 ${size}px system-ui, sans-serif`;
-
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const collides = (box: {
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+    }) =>
+      placed.some(
+        (p) =>
+          !(box.x1 < p.x0 || box.x0 > p.x1 || box.y1 < p.y0 || box.y0 > p.y1),
+      );
+    const caption = (text: string, tx: number, ty: number) => {
+      ctx.lineWidth = Math.max(2, size / 5);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(12,14,18,0.8)';
+      ctx.strokeText(text, tx, ty);
+      ctx.fillStyle = '#f4ead6';
+      ctx.fillText(text, tx, ty);
+    };
+
     let drawn = 0;
     for (const pin of this.pins) {
-      if (pin.plane !== this.plane || pin.hidden || pin.label === '') continue;
+      if (
+        pin.plane !== this.plane ||
+        pin.hidden ||
+        !this.showUserPins ||
+        pin.label === ''
+      )
+        continue;
       const move = this.pinMove;
       const shift = move !== null && move.id === pin.id ? move : null;
       const { px, py } = cellCenter(
@@ -1370,19 +1432,47 @@ export class MapView {
       const ty = sy - 13;
       const w = ctx.measureText(pin.label).width;
       const box = { x0: tx, y0: ty - size, x1: tx + w, y1: ty + size };
-      const collides = placed.some(
-        (p) =>
-          !(box.x1 < p.x0 || box.x0 > p.x1 || box.y1 < p.y0 || box.y0 > p.y1),
-      );
-      if (collides) continue;
+      if (collides(box)) continue;
       placed.push(box);
-      ctx.lineWidth = Math.max(2, size / 5);
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(12,14,18,0.8)';
-      ctx.strokeText(pin.label, tx, ty);
-      ctx.fillStyle = '#f4ead6';
-      ctx.fillText(pin.label, tx, ty);
+      caption(pin.label, tx, ty);
       if (++drawn >= MAX_PIN_LABELS) break;
+    }
+
+    // Zone captions: centred over the centre mark, one line clear of it, so
+    // the mark stays visible as the anchor. Zones are user-drawn and few, so
+    // they share the pool and the pass without a cap of their own.
+    ctx.textAlign = 'center';
+    for (const zone of this.userZones) {
+      if (
+        zone.plane !== this.plane ||
+        zone.hidden ||
+        !this.showUserZones ||
+        zone.label === ''
+      )
+        continue;
+      if (zone.shape.kind === 'free' && zone.shape.cells.length === 0) continue;
+      const move = this.zoneMove;
+      const shift = move !== null && move.id === zone.id ? move : null;
+      const c = zoneCenter(zone);
+      const { px, py } = cellCenter(
+        c.x + (shift?.dx ?? 0),
+        c.y + (shift?.dy ?? 0),
+      );
+      const sx = this.offsetX + px * this.scale;
+      const sy = this.offsetY + py * this.scale;
+      if (sx < -80 || sx > cw + 80 || sy < -40 || sy > ch + 40) continue;
+      const tx = sx;
+      const ty = sy - 12;
+      const w = ctx.measureText(zone.label).width;
+      const box = {
+        x0: tx - w / 2,
+        y0: ty - size,
+        x1: tx + w / 2,
+        y1: ty + size,
+      };
+      if (collides(box)) continue;
+      placed.push(box);
+      caption(zone.label, tx, ty);
     }
     ctx.restore();
   }
@@ -1415,11 +1505,13 @@ export class MapView {
       plane: this.plane,
       color: this.zoneColorId,
       shape: { kind: 'disk', center, radius: clampZoneRadius(radius) },
+      label: '',
     };
     this.userZones = [...this.userZones, zone];
     this.selectedZoneId = zone.id;
     this.invalidateZoneGeometry();
     this.notifyZones();
+    if (this.onZoneSelect) this.onZoneSelect(zone);
     this.draw();
   }
 
@@ -1465,6 +1557,7 @@ export class MapView {
     viewMaxX: number,
     viewMaxY: number,
   ): void {
+    if (!this.showUserZones) return;
     const { ctx } = this;
     const s = this.scale;
 
@@ -2675,7 +2768,13 @@ export class MapView {
       const { x, y } = this.worldCell(e.clientX, e.clientY);
       const hit = this.zoneAtCell(x, y);
       if (hit) {
-        this.selectedZoneId = hit.id;
+        // The cancel keeps the browser's mousedown focus shift from blurring
+        // the caption field the selection focuses (main.ts onZoneSelect), the
+        // pin branch's trick for the same reason.
+        e.preventDefault();
+        // selectZone fires onZoneSelect, so the panel's row and the caption
+        // field follow the click, not just the map's outline
+        this.selectZone(hit.id);
         this.zoneMove = { id: hit.id, dx: 0, dy: 0 };
       } else {
         this.zoneDraw = { center: { x, y }, radius: 0 };

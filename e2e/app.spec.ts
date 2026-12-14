@@ -805,7 +805,9 @@ test('Schifffahrts-Overlays: der Hover-Text nennt Hafen, Leuchtturm und Konvois'
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
-test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
+test('Zonen zeichnen, beschriften, Reload, Zone+Label noch da', async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
@@ -833,6 +835,12 @@ test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('#zonecount')).toHaveText('1 Zone');
 
+  // Die frische Zone ist gewählt, das Beschriftungsfeld übernimmt die
+  // Tastatur (wie beim Pin); der Text steht in Liste und Feld.
+  await expect(page.locator('#zonelabel')).toBeFocused();
+  await page.locator('#zonelabel').fill('Leuchtfeuer');
+  await expect(page.locator('#zonelist')).toContainText('Leuchtfeuer');
+
   // Cursor-Affordanz: über der Zone grab, über offener Karte default.
   const cursorOf = async (): Promise<string> =>
     page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
@@ -847,6 +855,7 @@ test('Zonen zeichnen, Reload, Zone noch da', async ({ page }) => {
   await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
   await page.locator('#zonetool').click();
   await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect(page.locator('#zonelist')).toContainText('Leuchtfeuer');
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
@@ -917,6 +926,86 @@ test('Pins setzen, beschriften, Reload, Pin+Label noch da', async ({
   await page.locator('#pintool').click();
   await expect(page.locator('#pincount')).toHaveText('2 Pins');
   await expect(page.locator('#pinlist')).toContainText('Fähre');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Eigene Overlays global ausblenden: wirkt sofort, übersteht Reload, löscht nichts', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Eine Zone zeichnen; über der Zone zeigt der Zeiger grab.
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  await page.locator('#zonetool').click();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  const cursorOf = async (): Promise<string> =>
+    page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
+  await page.mouse.move(cx + 2, cy + 2);
+  await expect.poll(cursorOf).toBe('grab');
+
+  // Ansicht → Zonen aus. Die Zone ist jetzt weder gezeichnet noch wählbar:
+  // der Zeiger über ihrem alten Platz ist default, nicht grab.
+  await page.locator('#viewbtn').click();
+  await expect(page.locator('#viewpanel')).toBeVisible();
+  await page.locator('#userzones').uncheck();
+  await page.locator('#viewbtn').click();
+  await expect(page.locator('#viewpanel')).toBeHidden();
+  await page.mouse.move(cx + 240, cy + 120);
+  await page.mouse.move(cx + 2, cy + 2);
+  await expect.poll(cursorOf).toBe('');
+
+  // Wieder an: der Zeiger folgt sofort wieder.
+  await page.locator('#viewbtn').click();
+  await page.locator('#userzones').check();
+  await page.locator('#viewbtn').click();
+  await page.mouse.move(cx + 240, cy + 120);
+  await page.mouse.move(cx + 2, cy + 2);
+  await expect.poll(cursorOf).toBe('grab');
+
+  // Pin analog: setzen, ausblenden, der Zeiger folgt nicht mehr.
+  await page.locator('#pintool').click();
+  await page.mouse.click(cx + 120, cy + 60);
+  await expect(page.locator('#pincount')).toHaveText('1 Pin');
+  await page.mouse.move(cx + 240, cy + 120);
+  await page.mouse.move(cx + 120, cy + 60);
+  await expect.poll(cursorOf).toBe('grab');
+  await page.locator('#viewbtn').click();
+  await page.locator('#userpins').uncheck();
+  await page.locator('#viewbtn').click();
+  await page.mouse.move(cx + 240, cy + 120);
+  await page.mouse.move(cx + 120, cy + 60);
+  await expect.poll(cursorOf).toBe('');
+
+  // Reload: beide Schalter bleiben aus (View-Einstellung übersteht den
+  // Reload), aber Zone und Pin stehen unverändert im Buch — Ausblenden
+  // löscht nichts. Also auch die wieder eingeschalteten Zonen vorher
+  // wieder aus.
+  await page.locator('#viewbtn').click();
+  await page.locator('#userzones').uncheck();
+  await page.locator('#viewbtn').click();
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#viewbtn').click();
+  await expect(page.locator('#userzones')).not.toBeChecked();
+  await expect(page.locator('#userpins')).not.toBeChecked();
+  await page.locator('#viewbtn').click();
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await page.locator('#zonetool').click();
+  await page.locator('#pintool').click();
+  await expect(page.locator('#pincount')).toHaveText('1 Pin');
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
@@ -1001,15 +1090,16 @@ test('Rechtsklick auf Panel oder Karte beendet das Overlay-Werkzeug', async ({
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
   await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
 
-  // Zonen-Panel: ein Rechtsklick darauf beendet das Werkzeug (der Bug: bislang
-  // geschah nichts — der Handler saß nur auf dem Canvas, nicht am Panel).
+  // Zonen-Panel: ein Rechtsklick auf die Panel-Fläche (Hinweiszeile, nicht
+  // das Label-Feld) beendet das Werkzeug (der Bug: bislang geschah nichts —
+  // der Handler saß nur auf dem Canvas, nicht am Panel).
   await page.locator('#zonetool').click();
   await expect(page.locator('#zonepanel')).toBeVisible();
   await expect(page.locator('#zonetool')).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await page.locator('#zonepanel').click({ button: 'right' });
+  await page.locator('#zonepanel p').click({ button: 'right' });
   await expect(page.locator('#zonepanel')).toBeHidden();
   await expect(page.locator('#zonetool')).toHaveAttribute(
     'aria-pressed',

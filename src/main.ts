@@ -183,9 +183,12 @@ const harborsToggle = $<HTMLInputElement>('harbors');
 const shipsToggle = $<HTMLInputElement>('ships');
 const landingToggle = $<HTMLInputElement>('landing');
 const lhradiusToggle = $<HTMLInputElement>('lhradius');
+const userzonesToggle = $<HTMLInputElement>('userzones');
+const userpinsToggle = $<HTMLInputElement>('userpins');
 const zonetoolButton = $<HTMLButtonElement>('zonetool');
 const zonePanel = $<HTMLDivElement>('zonepanel');
 const zoneColors = $<HTMLDivElement>('zonecolors');
+const zoneLabelInput = $<HTMLInputElement>('zonelabel');
 const zoneList = $<HTMLDivElement>('zonelist');
 const zoneCount = $<HTMLSpanElement>('zonecount');
 const pintoolButton = $<HTMLButtonElement>('pintool');
@@ -423,6 +426,10 @@ landingToggle.checked = savedView.landing;
 view.showLanding = savedView.landing;
 lhradiusToggle.checked = savedView.lighthouseRadius;
 view.showLighthouseRadius = savedView.lighthouseRadius;
+userzonesToggle.checked = savedView.userZones;
+view.showUserZones = savedView.userZones;
+userpinsToggle.checked = savedView.userPins;
+view.showUserPins = savedView.userPins;
 islandsToggle.checked = savedView.islands;
 highlightToggle.checked = savedView.highlight;
 minimapBox.open = savedView.minimapOpen;
@@ -454,19 +461,38 @@ const persistView = (): void =>
       ships: shipsToggle.checked,
       landing: landingToggle.checked,
       lighthouseRadius: lhradiusToggle.checked,
+      userZones: userzonesToggle.checked,
+      userPins: userpinsToggle.checked,
     },
     store,
   );
 
 // ---------------------------------------------------------------------------
-// User zones (DESIGN.md §11): the tool button toggles the zone mode, the panel
-// offers the palette strip and the list of the plane's zones. Every mutation
-// flows back through `view.onZonesChange`, which persists it under the open
-// report — the same per-report book as the island names.
+// User zones (DESIGN.md §11): the tool button toggles the zone mode, the
+// panel offers the palette strip, the caption field of the selected zone, and
+// the list of the plane's zones. Every mutation flows back through
+// `view.onZonesChange`, which persists it under the open report — the same
+// per-report book as the island names.
 // ---------------------------------------------------------------------------
 
 view.onZonesChange = (zones) => {
   if (report !== null) saveUserZones(zones, report, store);
+  renderZoneList();
+};
+
+// Eine frische oder geklickte Zone rückt ihr Beschriftungsfeld in den Fokus:
+// das Feld übernimmt den Text, die Tastatur gehört der Zone — wie beim Pin
+// (§12, Entscheidung 2026-12-14).
+view.onZoneSelect = (zone) => {
+  if (view.overlayTool !== 'zone') return;
+  if (zone === null) {
+    zoneLabelInput.value = '';
+    return;
+  }
+  zoneLabelInput.value = zone.label;
+  zoneLabelInput.focus();
+  // Die Zeilen-Hervorhebung folgt der Auswahl sofort — auch wenn der Klick
+  // vom Karten-Canvas kommt und kein onZonesChange (keine Mutation) auslöst.
   renderZoneList();
 };
 
@@ -525,7 +551,10 @@ function renderZoneList(): void {
       zone.shape.kind === 'disk'
         ? `Radius ${zone.shape.radius}`
         : `${zone.shape.cells.length} Hex`;
-    label.textContent = `Zone ${index + 1} · ${color.label} · ${shape}`;
+    label.textContent =
+      zone.label === ''
+        ? `Zone ${index + 1} · ${color.label} · ${shape}`
+        : zone.label;
     index++;
 
     const del = document.createElement('button');
@@ -549,11 +578,25 @@ function renderZoneList(): void {
     row.append(dot, label, del);
     zoneList.appendChild(row);
   }
+  // das Beschriftungsfeld folgt der Auswahl, außer es ist gerade aktiv —
+  // ohne Auswahl steht es leer (etwa nach dem Öffnen einer anderen Karte)
+  const selected = view.userZoneList.find((z) => z.id === view.selectedZone);
+  if (document.activeElement !== zoneLabelInput)
+    zoneLabelInput.value = selected?.label ?? '';
   if (total === 0) zoneCount.textContent = '';
   else if (index === total)
     zoneCount.textContent = total === 1 ? '1 Zone' : `${total} Zonen`;
   else zoneCount.textContent = `${index} von ${total} Zonen`;
 }
+
+// Das Beschriftungsfeld editiert die gewählte Zone: jeder Tastenschlag
+// zeichnet die Karte neu und persistiert den Text; Enter oder Blur beenden
+// die Bearbeitung einfach — dasselbe Feld-Muster wie beim Pin (§12).
+zoneLabelInput.addEventListener('input', () => {
+  const id = view.selectedZone;
+  if (id === null) return;
+  view.setZoneLabel(id, zoneLabelInput.value);
+});
 
 // ---------------------------------------------------------------------------
 // User pins (DESIGN.md §12): the tool button toggles the pin mode, the panel
@@ -657,10 +700,11 @@ function renderPinList(): void {
     row.append(dot, label, del);
     pinList.appendChild(row);
   }
-  // das Beschriftungsfeld folgt der Auswahl, außer es ist gerade aktiv
+  // das Beschriftungsfeld folgt der Auswahl, außer es ist gerade aktiv —
+  // ohne Auswahl steht es leer (etwa nach dem Öffnen einer anderen Karte)
   const selected = view.pinList.find((p) => p.id === view.selectedPin);
-  if (selected !== undefined && document.activeElement !== pinLabelInput)
-    pinLabelInput.value = selected.label;
+  if (document.activeElement !== pinLabelInput)
+    pinLabelInput.value = selected?.label ?? '';
   if (total === 0) pinCount.textContent = '';
   else if (index === total)
     pinCount.textContent = total === 1 ? '1 Pin' : `${total} Pins`;
@@ -692,6 +736,7 @@ function setOverlayTool(tool: OverlayTool): void {
   togglePanel(pinPanel, pinOn);
   if (zoneOn) renderZoneList();
   if (pinOn) renderPinList();
+  if (!zoneOn) zoneLabelInput.value = '';
   if (!pinOn) pinLabelInput.value = '';
 }
 
@@ -1005,10 +1050,14 @@ view.onHover = (region, cell) => {
     const zone = view.zoneAtCell(cell.x, cell.y);
     if (zone) {
       const color = zoneColor(zone.color);
-      hoverStatus =
+      const shape =
         zone.shape.kind === 'disk'
-          ? `Zone · ${color.label} · Radius ${zone.shape.radius}`
-          : `Zone · ${color.label} · ${zone.shape.cells.length} Hex`;
+          ? `Radius ${zone.shape.radius}`
+          : `${zone.shape.cells.length} Hex`;
+      hoverStatus =
+        zone.label === ''
+          ? `Zone · ${color.label} · ${shape}`
+          : `Zone · ${color.label} · ${shape} · ${zone.label}`;
       applyHoverStatus();
       return;
     }
@@ -3522,6 +3571,18 @@ landingToggle.addEventListener('change', () => {
 
 lhradiusToggle.addEventListener('change', () => {
   view.showLighthouseRadius = lhradiusToggle.checked;
+  view.draw();
+  persistView();
+});
+
+userzonesToggle.addEventListener('change', () => {
+  view.showUserZones = userzonesToggle.checked;
+  view.draw();
+  persistView();
+});
+
+userpinsToggle.addEventListener('change', () => {
+  view.showUserPins = userpinsToggle.checked;
   view.draw();
   persistView();
 });

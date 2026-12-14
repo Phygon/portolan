@@ -9,6 +9,18 @@ import { NEIGHBOURS } from './hex.ts';
 /** A user zone stops at this hex radius (decision 2026-12-10). */
 export const MAX_ZONE_RADIUS = 10;
 
+/**
+ * The longest caption a zone keeps (decision 2026-12-14, mirroring the pin
+ * cap of 2026-12-11): short enough to stay readable over the wash and cheap
+ * to store.
+ */
+export const MAX_ZONE_LABEL = 60;
+
+/** Clamp a zone caption into the length the map and storage accept. */
+export function clampZoneLabel(label: string): string {
+  return label.slice(0, MAX_ZONE_LABEL);
+}
+
 /** Clamp a drawn or stored radius into [0, MAX_ZONE_RADIUS]. */
 export function clampZoneRadius(radius: number): number {
   if (!Number.isFinite(radius)) return 0;
@@ -132,13 +144,15 @@ export type ZoneShape =
   | { kind: 'disk'; center: { x: number; y: number }; radius: number }
   | { kind: 'free'; cells: [number, number][] };
 
-/** A user-drawn overlay: one shape, one colour, one plane. */
+/** A user-drawn overlay: one shape, one colour, one caption, one plane. */
 export interface UserZone {
   id: string;
   /** the plane it was drawn on; it draws only while that plane is on screen */
   plane: number;
   color: ZoneColorId;
   shape: ZoneShape;
+  /** the caption; '' draws the zone without text (like a pin's, §12) */
+  label: string;
   /** hidden on the map but kept in the list (the list's eye toggle) */
   hidden?: boolean;
 }
