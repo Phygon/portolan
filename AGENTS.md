@@ -5,9 +5,10 @@
 Browser-only Eressea map viewer. Stack (decided 2026-12-03): **Vite +
 TypeScript + Canvas 2D, no UI framework**, Vitest for tests, Tailwind v4 for
 styles (new styles go into Tailwind utilities), Biome for lint/format,
-Playwright for the e2e smoke test, Lucide for UI icons, PWA (vite-plugin-pwa:
+Playwright for e2e tests, Lucide for UI icons, PWA (vite-plugin-pwa:
 the build precaches the whole app shell, so it runs offline). No backend — the
-CR never leaves the browser.
+CR never leaves the browser. Sprache: UI-Texte und Commit-Meldungen auf
+Deutsch; Code und Kommentare dürfen gemischt sein.
 
 ## Hard constraints
 
@@ -27,6 +28,10 @@ CR never leaves the browser.
 `DESIGN.md` — CR grammar, encoding rules (UTF-8 BOM / `charset` tag /
 ISO-8859-15), terrain name table, hex geometry constants, layout, open decisions.
 
+Änderst du dokumentiertes Verhalten, aktualisiere die passende §-Sektion in
+derselben Änderung; Produktentscheidungen tragen ein Datum (Muster der
+§10–§12).
+
 Reference implementation for the format: `github.com/Phygon/csmapfx` (C++, Fox
 Toolkit). Its `datafile.cpp` (`datakey::parse`, `datablock::parse`,
 `parseTerrain`) and `map.cpp` (hex coordinate math) are the spec we follow.
@@ -35,11 +40,32 @@ Toolkit). Its `datafile.cpp` (`datakey::parse`, `datablock::parse`,
 
 `npm run dev` · `npm run test` · `npm run test:e2e` · `npm run typecheck` · `npm run check` (Biome) · `npm run build`
 
+Vor dem Abgeben von Code-Änderungen müssen `typecheck`, `check`, `test` und
+`test:e2e` grün sein (`build` zusätzlich bei App-Shell-/PWA-Änderungen).
+`check` meldet nur, er repariert nicht — Format-Fixing:
+`npx biome check --write <Dateien>`.
+
 `npm run test:e2e` startet einen eigenen Vite auf Port 59173 (`--strictPort`)
 — damit ein laufender Dev-Server auf 5001 die Tests nie blockiert. Chromium muss
 einmal installiert sein: `npx playwright install chromium`.
 
-PWA: der Service Worker (`dist/sw.js`, generateSW/autoUpdate) wird nur im Build
-erzeugt — im Dev-Server läuft bewusst kein SW, damit Tests und Entwicklung nie
-alte Caches sehen. Manifest-Icons (`public/pwa-192.png`, `pwa-512.png`) stammen
-aus `favicon.svg` (inkscape-Rasterung); nach Icon-Änderungen neu rastern.
+PWA: der Service Worker (`dist/sw.js`) entsteht nur im Build — im Dev-Server
+läuft bewusst kein SW (keine alten Caches in Tests/Entwicklung).
+Manifest-Icons (`public/pwa-192.png`, `pwa-512.png`) stammen aus
+`favicon.svg` (inkscape); nach Icon-Änderungen neu rastern.
+
+## Commits
+
+Deutsch, nach den üblichen Git-Vorschlägen — gilt für neue Commits; die
+bestehende Historie wird nur auf ausdrücklichen Wunsch umgeschrieben:
+
+- Titel im **Imperativ** (deutsch: „Füge … hinzu", „Korrigiere …"), maximal
+  **50 Zeichen**, **kein Punkt** am Ende.
+- Freies Themen-Präfix dahinter ist erlaubt, aber nicht Pflicht
+  (`Benutzer-Zonen: …`).
+- Body nach einer Leerzeile, **bei 72 Zeichen** umgebrochen: was sich ändert
+  und **warum** (nicht wie — das steht im Code). Testzahlen nur wenn
+  relevant. Keine Issue-/PR-Referenzen im Text.
+- Ein Thema pro Commit; mehrere verwandte Themen gehen in einen Commit, wenn
+  sich ihre Hunks berühren (dann darf der Titel länger werden — die 50 sind
+  ein Soft-Limit).
