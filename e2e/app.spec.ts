@@ -364,6 +364,73 @@ test('Taschenrechner: REGION.<Attribut rechnet mit CR-Werten der Auswahl', async
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('Taschenrechner: REGION. ergänzt die Attribute der Auswahl', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
+
+  // Testheim wählen — seine Tags stehen zur Vervollständigung bereit
+  await page.locator('#routeinput').fill('/Testheim');
+  await page.locator('#routeinput').press('Shift+Enter');
+
+  // `REGION.` öffnet die Liste mit allen Werten der Auswahl
+  await page.locator('#routeinput').fill('REGION.');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await expect(page.locator('#prompthelp .name')).toHaveText([
+    'id',
+    'Bauern',
+    'Silber',
+  ]);
+  await expect(page.locator('#prompthelp .kind').first()).toHaveText('= 1');
+
+  // Tippen filtert — wie der Lookup selbst case- und umlaut-insensitiv
+  await page.locator('#routeinput').fill('REGION.Ba');
+  await expect(page.locator('#prompthelp .name')).toHaveText(['Bauern']);
+
+  // Enter übernimmt das Attribut; der Rest der Zeile bleibt
+  await page.locator('#routeinput').fill('REGION.Ba+1');
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('REGION.Bauern+1');
+  await expect(page.locator('#routelab')).toHaveText('6001', {
+    timeout: 5_000,
+  });
+
+  // ein fertiges Attribut vervollständigt nichts mehr — Enter rechnet
+  await page.locator('#routeinput').fill('REGION.Bauern');
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('');
+  await expect(page.locator('#ansline button').last()).toHaveText(
+    'REGION.Bauern = 6000',
+  );
+
+  // Esc wirft die Liste weg und hält die Zeile
+  await page.locator('#routeinput').fill('REGION.Ba');
+  await expect(page.locator('#prompthelpwrap')).toBeVisible();
+  await page.locator('#routeinput').press('Escape');
+  await expect(page.locator('#prompthelpwrap')).toBeHidden();
+  await expect(page.locator('#routeinput')).toHaveValue('REGION.Ba');
+
+  // der REGION-Pick aus dem `$`-Sheet landet als `REGION.` — die
+  // Attributliste klappt über den Reparse auf, ohne dass erst getippt wird
+  await page.locator('#routeinput').fill('$REGION');
+  await expect(page.locator('#prompthelp li')).toHaveCount(1);
+  await page.locator('#routeinput').press('Enter');
+  await expect(page.locator('#routeinput')).toHaveValue('REGION.');
+  await expect(page.locator('#prompthelp .name')).toHaveText([
+    'id',
+    'Bauern',
+    'Silber',
+  ]);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('$-Cheatheet: Liste der Funktionen & Variablen, Enter fügt ein', async ({
   page,
 }) => {

@@ -17,6 +17,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Taschenrechner:**
   - Neue Variablen: `REGION.*` und `REGION[<x>,<y>].*` mit Werten aus dem CR
   - Attributnamen unempfindlich gegen Groß-/Kleinschreibung, Umlaute
+  - Vervollständigung: `REGION.` zeigt die Attribute der Auswahl mit ihren Werten
 
 ## 2026-12-11
 

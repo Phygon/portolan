@@ -62,6 +62,8 @@ import {
   type ExprVars,
   evaluateExpression,
   failedTokenRange,
+  regionAttrMatches,
+  regionHasAttr,
   type ScalarVar,
 } from './route/expr.ts';
 import {
@@ -1402,6 +1404,20 @@ function applyRouteInput(): void {
     return;
   }
   closePromptHelp(); // the line moved off `$`: the cheat sheet goes with it
+  // `REGION.` opens the attribute list here too — picking the row from the
+  // `$` sheet lands `REGION.` through this reparse, with no input event to
+  // open the list, so the reparse has to. The guards are the input
+  // listener's: a selection to read, a word that is not yet an attribute,
+  // at least one match, the line not dismissed, and the box focused (a map
+  // click re-anchors and reparses — the list must not pop over the map)
+  if (boxFocused && text !== promptHelpDismissed && regionHelpOpen(text)) {
+    view.setRoute(null);
+    setRouteLab('');
+    renderRouteHighlight('', []);
+    setPromptMode('expr');
+    renderPromptHelp();
+    return;
+  }
   // a `/name` token mid-line opens the same popover list — Enter appends
   // the picked hit's leg to the line (like a Shift+click does)
   const nameTok = routeNameToken(text);
@@ -1628,7 +1644,22 @@ routeInput.addEventListener('input', () => {
     renderPromptHelp();
     return;
   }
-  closePromptHelp(); // typing moved the line off `$`
+  // `REGION.` opens the attribute list at once too — and only while the word
+  // behind the dot is not yet an attribute: a finished `REGION.Bauern` is a
+  // formula, its Enter is the commit, and the list must not stand in its way
+  if (
+    regionHelpOpen(routeInput.value) &&
+    routeInput.value !== promptHelpDismissed
+  ) {
+    scheduleSession();
+    closePromptSearch(); // the attribute list takes the popover slot
+    setRouteLab('');
+    renderRouteHighlight('', []);
+    setPromptMode('expr');
+    renderPromptHelp();
+    return;
+  }
+  closePromptHelp(); // typing moved the line off `$` or `REGION.`
   // a `/name` token mid-line opens the list at once too — the index scan is
   // a fraction of a millisecond, and a debounced open would let Enter pick
   // from a stale list (the line itself still draws debounced)
@@ -1658,6 +1689,12 @@ promptBox.addEventListener('submit', (event) => {
   if (!isRouteInput(text) && helpToken(text)) {
     // `$` is the help token, not a formula: Enter (re)opens the list — with
     // the popover open the keydown handler took this Enter already
+    renderPromptHelp();
+    return;
+  }
+  if (regionHelpOpen(text) && text !== promptHelpDismissed) {
+    // the `REGION.` list works like the `$` sheet: Enter (re)opens it — and
+    // after an Esc it stays dismissed, so Enter commits the line instead
     renderPromptHelp();
     return;
   }
@@ -2192,15 +2229,56 @@ function helpToken(
   };
 }
 
+/**
+ * The `REGION.` token the autocomplete completes: the **last** `region.` in
+ * the line (any case — the bracket form `REGION[x,y]` does not contain it,
+ * so it never triggers) plus the attribute word behind it. `start` is where
+ * the word begins — the pick replaces the word, the `region.` prefix stays —
+ * `end` where it ends. `null` when the line holds no `REGION.`.
+ */
+function regionToken(
+  text: string,
+): { start: number; end: number; query: string } | null {
+  const at = text.toLowerCase().lastIndexOf('region.');
+  if (at < 0) return null;
+  const prev = text[at - 1] ?? '';
+  if (/[a-zäöüß0-9]/i.test(prev)) return null; // the tail of a longer word
+  const start = at + 'region.'.length;
+  const m = /^[a-zäöüß]*/i.exec(text.slice(start)) ?? [];
+  const query = m[0] ?? '';
+  return { start, end: start + query.length, query };
+}
+
+/**
+ * Should the box open the `REGION.` attribute list for this line? A
+ * selection to read the tags from, a `REGION.` token whose word is **not yet
+ * an attribute**, and at least one tag under the filter — a finished
+ * `REGION.Bauern` is a formula and keeps its Enter as the commit, and a word
+ * with no match (`REGION.Käse`) leaves the line to its error chip.
+ */
+function regionHelpOpen(text: string): boolean {
+  if (selected === null || isRouteInput(text)) return false;
+  const region = regionToken(text);
+  if (region === null) return false;
+  const tags = exprVars().region;
+  if (regionHasAttr(tags, region.query)) return false;
+  return regionAttrMatches(tags, region.query).length > 0;
+}
+
 let promptHelpRows: HelpRow[] = [];
 let promptHelpActive = -1;
 /** the box text the open list was rendered for — Enter refuses a stale list */
 let promptHelpFor = '';
+/** which list is open: the `$` sheet, or the selection's `REGION.` tags */
+let promptHelpMode: 'sheet' | 'region' = 'sheet';
+/** the box text Esc dismissed — it stays dismissed until the line changes */
+let promptHelpDismissed = '';
 
 function closePromptHelp(): void {
   promptHelpWrap.hidden = true;
   promptHelpRows = [];
   promptHelpActive = -1;
+  promptHelpMode = 'sheet';
 }
 
 /** The rows for a `$` query: variables first — they are the ones worth
@@ -2267,19 +2345,37 @@ function helpRowsFor(query: string): HelpRow[] {
   return rows;
 }
 
+/** The rows for a `REGION.` query: the selection's tags with their values —
+ *  the list answers „was hat diese Region?“ while the word is typed. The
+ *  names fold like the lookups, so „bäume“ finds `Bäume` too. */
+function regionHelpRows(query: string): HelpRow[] {
+  return regionAttrMatches(exprVars().region, query).map((tag) => ({
+    label: tag.name,
+    detail: `= ${formatValue(tag.value)}`,
+    insert: tag.name,
+  }));
+}
+
 function renderPromptHelp(): void {
   const text = routeInput.value;
   promptHelpFor = text;
-  // a bare `$` shows the whole sheet — that is the discoverability point;
-  // unlike the search's lone `/` it has nothing to hide
-  const query = (helpToken(text)?.query ?? '').trim().toLowerCase();
+  promptHelpDismissed = '';
+  // the `$` sheet leads; a `REGION.` word lists the selection's tags instead
+  const help = helpToken(text);
+  const region =
+    help === null && regionHelpOpen(text) ? regionToken(text) : null;
+  promptHelpMode = region === null ? 'sheet' : 'region';
+  const query = (region?.query ?? help?.query ?? '').trim().toLowerCase();
   promptHelpWrap.hidden = false;
   promptHelp.innerHTML = '';
-  const rows = helpRowsFor(query);
+  const rows =
+    promptHelpMode === 'region' ? regionHelpRows(query) : helpRowsFor(query);
   promptHelpRows = rows;
   promptHelpActive = rows.length ? 0 : -1;
   for (const [i, row] of rows.entries())
     promptHelp.append(helpRow(row, i === promptHelpActive));
+  // the region list only opens with at least one match (regionHelpOpen), so
+  // an empty list here is always the `$` sheet's "keine Treffer"
   if (!rows.length) appendSearchTail(promptHelp, 0, 0);
 }
 
@@ -2316,7 +2412,10 @@ function insertHelpEntry(): void {
   const row = promptHelpRows[promptHelpActive];
   if (!row) return;
   const text = routeInput.value;
-  const help = helpToken(text);
+  // the region list replaces the word behind `REGION.` (the prefix stays);
+  // the sheet replaces its whole `$` token; browse mode inserts at the caret
+  const help = promptHelpMode === 'sheet' ? helpToken(text) : null;
+  const region = promptHelpMode === 'region' ? regionToken(text) : null;
   let caret: number;
   if (help) {
     // the `$token` is the query — the pick replaces it in place, mid-formula
@@ -2325,6 +2424,10 @@ function insertHelpEntry(): void {
     routeInput.value =
       text.slice(0, help.start) + row.insert + (rest ? ` ${rest}` : '');
     caret = help.start + row.insert.length;
+  } else if (region) {
+    routeInput.value =
+      text.slice(0, region.start) + row.insert + text.slice(region.end);
+    caret = region.start + row.insert.length;
   } else {
     const at = routeInput.selectionStart ?? text.length;
     routeInput.value =
@@ -2334,10 +2437,13 @@ function insertHelpEntry(): void {
     caret = at + row.insert.length;
   }
   closePromptHelp();
-  applyRouteInput();
-  scheduleSession();
+  // focus and caret before the reparse: a row click blurred the box, and
+  // applyRouteInput's popovers belong to the *focused* box — focused now,
+  // the `REGION.` list can open on the text this pick just landed
   routeInput.focus();
   routeInput.setSelectionRange(caret, caret);
+  applyRouteInput();
+  scheduleSession();
 }
 
 function helpKeys(event: KeyboardEvent): void {
@@ -2358,14 +2464,20 @@ function helpKeys(event: KeyboardEvent): void {
     if (promptHelpRows.length) insertHelpEntry();
   } else if (event.key === 'Escape') {
     event.preventDefault();
-    // drop the `$` token, keep the line around it — it survives
-    const text = routeInput.value;
-    const help = helpToken(text);
-    if (help) {
-      const after = /[ \t]/.test(text[help.end] ?? '')
-        ? help.end + 1
-        : help.end;
-      routeInput.value = text.slice(0, help.start) + text.slice(after);
+    if (promptHelpMode === 'region') {
+      // dismiss the list for the line as it stands — the `REGION.` word
+      // stays, and Enter still commits whatever the line says
+      promptHelpDismissed = routeInput.value;
+    } else {
+      // drop the `$` token, keep the line around it — it survives
+      const text = routeInput.value;
+      const help = helpToken(text);
+      if (help) {
+        const after = /[ \t]/.test(text[help.end] ?? '')
+          ? help.end + 1
+          : help.end;
+        routeInput.value = text.slice(0, help.start) + text.slice(after);
+      }
     }
     closePromptHelp();
     applyRouteInput();

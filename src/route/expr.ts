@@ -146,6 +146,42 @@ function lookupTag(
   return undefined;
 }
 
+/**
+ * The tags under a filter, for the box's `REGION.` autocomplete: names fold
+ * like the lookups do, the filter is a substring match on the folded name —
+ * an empty filter lists every tag. The order is the report's (the tag
+ * record's key order); `region` undefined (no selection) yields none.
+ */
+export function regionAttrMatches(
+  region: Record<string, number> | undefined,
+  query: string,
+): { name: string; value: number }[] {
+  if (region === undefined) return [];
+  const want = flattenAttr(query);
+  const out: { name: string; value: number }[] = [];
+  for (const [name, value] of Object.entries(region)) {
+    if (flattenAttr(name).includes(want)) out.push({ name, value });
+  }
+  return out;
+}
+
+/**
+ * Does `region` carry `name` as an attribute, exactly under the fold? The
+ * box tells a finished `REGION.Bauern` (a formula — Enter commits it) from
+ * an unfinished word (autocomplete) with this.
+ */
+export function regionHasAttr(
+  region: Record<string, number> | undefined,
+  name: string,
+): boolean {
+  if (region === undefined) return false;
+  const want = flattenAttr(name);
+  for (const key of Object.keys(region)) {
+    if (flattenAttr(key) === want) return true;
+  }
+  return false;
+}
+
 export function evaluateExpression(
   input: string,
   vars: ExprVars = {},

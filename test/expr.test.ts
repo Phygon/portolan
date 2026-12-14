@@ -4,6 +4,8 @@ import {
   type ExprVars,
   evaluateExpression,
   failedTokenRange,
+  regionAttrMatches,
+  regionHasAttr,
 } from '../src/route/expr.ts';
 
 const ok = (input: string): number => {
@@ -240,6 +242,37 @@ describe('REGION attributes', () => {
     });
     const bare = evaluateExpression('REGION', world);
     expect(failedTokenRange('REGION', bare)).toEqual({ start: 0, len: 6 });
+  });
+});
+
+describe('region attribute helpers (autocomplete)', () => {
+  const tags = { Bauern: 6000, Silber: 250, Baeume: 12 };
+
+  it('matches names under the fold; an empty filter lists all', () => {
+    expect(regionAttrMatches(tags, '')).toEqual([
+      { name: 'Bauern', value: 6000 },
+      { name: 'Silber', value: 250 },
+      { name: 'Baeume', value: 12 },
+    ]);
+    expect(regionAttrMatches(tags, 'bau').map((t) => t.name)).toEqual([
+      'Bauern',
+    ]);
+    expect(regionAttrMatches(tags, 'ae').map((t) => t.name)).toEqual([
+      'Baeume',
+    ]);
+    // the fold reduces umlauts, it does not expand them: „bäume“ misses „Baeume“
+    expect(regionAttrMatches(tags, 'bäume')).toEqual([]);
+    expect(regionAttrMatches(undefined, 'bau')).toEqual([]);
+  });
+
+  it('answers exact attribute names under the fold', () => {
+    expect(regionHasAttr(tags, 'BAUERN')).toBe(true);
+    expect(regionHasAttr(tags, 'Baeume')).toBe(true);
+    expect(regionHasAttr(tags, 'BAERN')).toBe(false); // the fold is literal, not phonetic
+    expect(regionHasAttr(tags, 'bäume')).toBe(false); // the fold does not expand ae
+    expect(regionHasAttr(tags, 'Käse')).toBe(false);
+    expect(regionHasAttr(tags, '')).toBe(false);
+    expect(regionHasAttr(undefined, 'Bauern')).toBe(false);
   });
 });
 
