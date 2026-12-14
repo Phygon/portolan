@@ -40,7 +40,14 @@ function summary(): CrSummary {
           { typ: 'Boot', anzahl: 1 },
         ],
       },
-      { x: -275, y: 516, plane: 0, terrain: 'plains', name: 'Hulrid' },
+      {
+        x: -275,
+        y: 516,
+        plane: 0,
+        terrain: 'plains',
+        name: 'Hulrid',
+        tags: { Bauern: 6000, Silber: 250 },
+      },
       { x: 8761, y: -3634, plane: 59_034_966, terrain: 'fog' }, // OCR fog plane
       {
         x: 3,
@@ -52,6 +59,7 @@ function summary(): CrSummary {
         island: 'Nebelland',
         id: '1634833622',
         harbor: { size: 25 },
+        tags: { Bäume: 12 }, // a tag key with an umlaut
       },
     ],
     planes: [0, 1, 59_034_966],
@@ -93,6 +101,33 @@ describe('the binary map form', () => {
       }),
     ).toBeNull(); // plane outside i32
     expect(encodeMap({ ...summary(), turn: -1 })).toBeNull(); // a turn the layout cannot carry
+    expect(
+      encodeMap({
+        ...summary(),
+        regions: [
+          {
+            x: 0,
+            y: 0,
+            plane: 0,
+            terrain: 'ocean',
+            tags: { Boom: 2_147_483_648 },
+          },
+        ],
+      }),
+    ).toBeNull(); // a calculator tag outside i32
+  });
+
+  it('leaves a region without calculator tags tagless', () => {
+    const s = summary();
+    s.regions[2]!.tags = {}; // empty stays out of the layout
+    const bytes = encodeMap(s);
+    expect(bytes).not.toBeNull();
+    const decoded = decodeMap(bytes!);
+    expect(decoded?.regions[1]?.tags).toEqual({ Bauern: 6000, Silber: 250 });
+    expect(decoded?.regions[2]?.tags).toBeUndefined();
+    // everything else survived the round trip
+    expect(decoded?.regions[0]).toEqual(s.regions[0]);
+    expect(decoded?.regions[3]).toEqual(s.regions[3]);
   });
 
   it('says null to anything it cannot read whole', () => {

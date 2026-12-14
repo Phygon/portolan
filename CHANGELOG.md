@@ -14,6 +14,9 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Versionshistorie:** dieses Changelog, über die Scroll-Schaltfläche in der Symbolleiste erreichbar
 - **Benutzer-Zonen:** lassen sich jetzt beschriften — Feld im Zonen-Panel, Klick in der Zonenliste springt zur Zone
 - **Benutzer-Zonen und Pins:** global aus- und einblendbar im Ansicht-Menü — ausgeblendet heißt: nicht gezeichnet und nicht anklickbar
+- **Taschenrechner:**
+  - Neue Variablen: `REGION.*` und `REGION[<x>,<y>].*` mit Werten aus dem CR
+  - Attributnamen unempfindlich gegen Groß-/Kleinschreibung, Umlaute
 
 ## 2026-12-11
 

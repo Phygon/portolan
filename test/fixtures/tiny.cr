@@ -12,6 +12,7 @@ REGION 0 0
 "Ebene";Terrain
 "Insel Test";Insel
 6000;Bauern
+250;Silber
 
 REGION -1 0
 "Festland";Name
@@ -30,6 +31,7 @@ REGION -1 2
 REGION 2 2 7
 "Tiefenweg";Name
 "Gang";Terrain
+5;Bauern
 
 REGION 0 -2 1
 "Eisberg";Terrain

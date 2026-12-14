@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPR_HELP,
+  type ExprVars,
   evaluateExpression,
   failedTokenRange,
 } from '../src/route/expr.ts';
@@ -157,6 +158,88 @@ describe('variables, constants and functions', () => {
     const unknown = evaluateExpression('hallo');
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.error).toContain('Unbekanntes Wort');
+  });
+});
+
+describe('REGION attributes', () => {
+  const world: ExprVars = {
+    region: { Bauern: 6000, Silber: 250 },
+    regionAt: (x, y, plane) => {
+      const p = plane ?? 0; // ohne Ebene: die aktuelle — hier 0
+      if (x === 12 && y === 34 && p === 0) return { Bauern: 7 };
+      if (x === 99 && p === 0) return {};
+      return undefined;
+    },
+  };
+  const r = (input: string): number => {
+    const result = evaluateExpression(input, world);
+    if (!result.ok)
+      throw new Error(
+        `expected a value for ${JSON.stringify(input)}, got: ${result.error}`,
+      );
+    return result.value;
+  };
+  const err = (input: string): string => {
+    const result = evaluateExpression(input, world);
+    if (result.ok) throw new Error(`expected an error for ${input}`);
+    return result.error;
+  };
+
+  it('reads the selected region and the region at coordinates', () => {
+    expect(r('REGION.Bauern')).toBe(6000);
+    expect(r('REGION.Silber * 10 + REGION.Bauern')).toBe(8500); // * binds tighter
+    expect(r('region.bauern')).toBe(6000);
+    expect(r('REGION[12,34].Bauern')).toBe(7);
+    expect(r('REGION[11+1,34].Bauern')).toBe(7); // indices are expressions
+    expect(r('REGION[12,34,0].Bauern')).toBe(7);
+    expect(r('REGION[11+1,33+1,0].Bauern')).toBe(7); // the plane too
+    expect(r('REGION[12,34].Bauern + REGION.Bauern')).toBe(6007);
+  });
+
+  it('folds case and umlauts like Vorlage — but does not expand ae', () => {
+    const w: ExprVars = { region: { Bäume: 100, Baeume: 50 } };
+    const ae = evaluateExpression('REGION.BAEUME', w);
+    expect(ae.ok && ae.value).toBe(50); // case alone
+    const folded = evaluateExpression('REGION.Bäume', w);
+    expect(folded.ok && folded.value).toBe(100); // ä folds to a — the umlaut tag
+    // the fold reduces umlauts, it does not expand ae: „Baeume“ is its own name
+    expect(
+      evaluateExpression('REGION.Bäume', { region: { Baeume: 1 } }).ok,
+    ).toBe(false);
+  });
+
+  it('says what is missing', () => {
+    const noSel = evaluateExpression('REGION.Bauern'); // no selection at all
+    expect(noSel.ok).toBe(false);
+    if (!noSel.ok) expect(noSel.error).toContain('REGION ist nicht gesetzt');
+
+    expect(err('REGION.Käse')).toContain('Unbekanntes Attribut „Käse“');
+    // a region without tags is found; its tags are simply none
+    expect(err('REGION[99,0].Bauern')).toContain('in Region 99,0');
+    expect(err('REGION[98,98].Bauern')).toContain('nicht gefunden');
+    // der dritte Index nennt die Ebene genau
+    expect(err('REGION[12,34,1].Bauern')).toContain('Ebene 1 nicht gefunden');
+    expect(err('REGION[12,34,0].Käse')).toContain('in Region 12,34 Ebene 0');
+
+    expect(err('REGION')).toContain('REGION braucht ein Attribut');
+    expect(err('REGION[1')).toContain('zwei Koordinaten');
+    expect(err('REGION[12,34')).toContain('Klammer fehlt');
+    expect(err('REGION.')).toContain('Attributname');
+
+    // the prefix is mandatory: a bare attribute name is no name
+    const bare = evaluateExpression('Bauern', world);
+    expect(bare.ok).toBe(false);
+    if (!bare.ok) expect(bare.error).toContain('Unbekanntes Wort');
+  });
+
+  it('pills the attribute, not the whole path', () => {
+    const unknown = evaluateExpression('REGION.Käse', world);
+    expect(failedTokenRange('REGION.Käse', unknown)).toEqual({
+      start: 7,
+      len: 4,
+    });
+    const bare = evaluateExpression('REGION', world);
+    expect(failedTokenRange('REGION', bare)).toEqual({ start: 0, len: 6 });
   });
 });
 

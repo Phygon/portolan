@@ -192,6 +192,11 @@ export interface Region {
   lighthouses?: { size: number }[];
   /** ships in the region; a convoy is one entry with `anzahl` > 1 */
   ships?: Ship[];
+  /** numeric CR tags of the REGION block beyond the modelled fields
+   *  (`Bauern`, `Silber`, `Unterh`, …), keys as the report spells them.
+   *  The calculator reads them as `REGION.<Attribut>` (DESIGN §6); lookups
+   *  are case-, umlaut- and space-insensitive like Vorlage's `IsEqual`. */
+  tags?: Record<string, number>;
   /** a ship travelled through the region this turn (CR `DURCHSCHIFFUNG`) */
   shipTravel?: boolean;
 }

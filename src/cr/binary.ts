@@ -12,6 +12,7 @@
  *   u16 plane count + i32 planes
  *   u16 block count + per block: u32 key length + key + u32 count
  *   u32 string count + per string: u32 byte length + UTF-8 bytes
+ *   u16 tag-key count + per key: u32 byte length + UTF-8 bytes   (format v3)
  *   u32 region count n, then
  *     n × i16 x · n × i16 y · n × i32 plane · n × u8 terrain index
  *     four bitmaps (name, island, id, terrainRaw), one bit per region
@@ -24,10 +25,17 @@
  *       bit4 capacity, bit5 cargo, bit6 speed, bit7 kapitaen, bit8 partei) +
  *       the present fields: name/kapitaen/partei as u32 string index,
  *       kueste as u8, schaden/groesse/capacity/cargo/speed as i32
+ *     then per region in order, only where flag bit4 is set:
+ *       tags: u16 count + count × (u16 tag-key index + i32 value)
  *
  * Optional fields cost one bit per region plus an index only where set — names
  * and ids are mostly unique per region, so the string table carries them.
  * Ship types intern to a handful of distinct strings the same way.
+ *
+ * The calculator tags (`REGION.<Attribut>`, DESIGN §6) get their own key
+ * table beside the string table: the keys are a short fixed set (`Bauern`,
+ * `Silber`, …), nothing like the near-unique region names, and the payload
+ * stores only the index and the i32 value.
  *
  * Planes are i32, not the smaller they usually are: OCR reports carry fog
  * planes like 59034966.
@@ -48,7 +56,7 @@ import {
 } from '../model.ts';
 import type { CrSummary } from './parse.ts';
 
-export const BINARY_FORMAT_VERSION = 2;
+export const BINARY_FORMAT_VERSION = 3;
 
 const MAGIC = [0x50, 0x4f, 0x52, 0x4d]; // 'PORM'
 
@@ -259,6 +267,9 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
       )
         return null;
     }
+    for (const value of Object.values(region.tags ?? {})) {
+      if (!fitsI32(value)) return null;
+    }
   }
   if (
     summary.turn !== undefined &&
@@ -326,6 +337,19 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     }
   }
 
+  // calculator tag keys (format v3): distinct keys in first-seen order
+  const tagKeys: string[] = [];
+  const tagKeyIndex = new Map<string, number>();
+  for (const region of regions) {
+    for (const key of Object.keys(region.tags ?? {})) {
+      if (!tagKeyIndex.has(key)) {
+        tagKeyIndex.set(key, tagKeys.length);
+        tagKeys.push(key);
+      }
+    }
+  }
+  if (tagKeys.length > 65_535) return null;
+
   const put = new Put();
   put.bytes(Uint8Array.from(MAGIC));
   put.u8(BINARY_FORMAT_VERSION);
@@ -352,6 +376,9 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     put.bytes(encoded);
   }
 
+  put.u16(tagKeys.length);
+  for (const key of tagKeys) put.string(key);
+
   put.u32(n);
   for (const region of regions) put.i16(region.x);
   for (const region of regions) put.i16(region.y);
@@ -367,7 +394,8 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
   for (const index of idIndices) put.u32(index);
   for (const index of rawIndices) put.u32(index);
 
-  // shipping overlays (format v2): flags first, then per-region payloads
+  // shipping overlays (format v2) and calculator tags (v3): flags first,
+  // then per-region payloads
   const shipFlags = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const region = regions[i]!;
@@ -376,6 +404,8 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     if (region.harbor !== undefined) flags |= 2;
     if (region.lighthouses !== undefined) flags |= 4;
     if (region.ships !== undefined) flags |= 8;
+    if (region.tags !== undefined && Object.keys(region.tags).length > 0)
+      flags |= 16;
     shipFlags[i] = flags;
   }
   put.bytes(shipFlags);
@@ -389,6 +419,15 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     if (region.ships !== undefined) {
       put.u16(region.ships.length);
       for (const ship of region.ships) writeShip(put, intern, ship);
+    }
+    const tags = region.tags;
+    if (tags !== undefined && Object.keys(tags).length > 0) {
+      const entries = Object.entries(tags);
+      put.u16(entries.length);
+      for (const [key, value] of entries) {
+        put.u16(tagKeyIndex.get(key)!);
+        put.i32(value);
+      }
     }
   }
 
@@ -471,6 +510,10 @@ function read(bytes: Uint8Array): CrSummary {
   const strings: string[] = [];
   for (let i = 0; i < stringCount; i++) strings.push(get.string());
 
+  const tagKeyCount = get.u16();
+  const tagKeys: string[] = [];
+  for (let i = 0; i < tagKeyCount; i++) tagKeys.push(get.string());
+
   const n = get.u32();
   const xs = get.array(n, () => get.i16());
   const ys = get.array(n, () => get.i16());
@@ -530,7 +573,7 @@ function read(bytes: Uint8Array): CrSummary {
     regions[i] = region;
   }
 
-  // shipping overlays (format v2), in region order
+  // shipping overlays (format v2) and calculator tags (v3), in region order
   const shipFlags = get.bytes(n);
   for (let i = 0; i < n; i++) {
     const flags = shipFlags[i]!;
@@ -547,6 +590,17 @@ function read(bytes: Uint8Array): CrSummary {
       const ships: Ship[] = [];
       for (let s = 0; s < count; s++) ships.push(readShip(get, strings));
       region.ships = ships;
+    }
+    if ((flags & 16) !== 0) {
+      const count = get.u16();
+      const tags: Record<string, number> = {};
+      for (let t = 0; t < count; t++) {
+        const keyIndex = get.u16();
+        if (keyIndex >= tagKeys.length)
+          throw new RangeError(`tag key index ${keyIndex}`);
+        tags[tagKeys[keyIndex]!] = get.i32();
+      }
+      region.tags = tags;
     }
   }
 

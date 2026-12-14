@@ -62,6 +62,7 @@ import {
   type ExprVars,
   evaluateExpression,
   failedTokenRange,
+  type ScalarVar,
 } from './route/expr.ts';
 import {
   directionOf,
@@ -1312,15 +1313,49 @@ function updateAnsLine(): void {
 }
 
 /** The formula's variables: `ans` always; the coordinates and plane only
- *  with a selection — using x/y/plane without one then says so. */
+ *  with a selection — using x/y/plane without one then says so. `region`
+ *  carries the selected region's CR tags for `REGION.<Attribut>`; an empty
+ *  record is a selection whose region carries none, `undefined` no selection. */
 function exprVars(): ExprVars {
   const vars: ExprVars = { ans: lastAnswer()?.value };
   if (selected) {
     vars.x = selected.x;
     vars.y = selected.y;
     vars.plane = selected.plane;
+    vars.region = selected.tags ?? {};
   }
+  vars.regionAt = regionAtTags();
   return vars;
+}
+
+/** `REGION[x,y]` resolves on the plane on screen — a selection never anchors
+ *  across planes, so neither do coordinates; `REGION[x,y,z]` names its plane
+ *  exactly, as in Vorlage. All planes live in one map, so a plane switch
+ *  needs no rebuild. A region without tags stays in the map as an empty
+ *  record, so „nicht gefunden“ means the coordinates hold no region, not
+ *  that it has no tags. */
+let regionAtCache: {
+  src: CrSummary;
+  byPos: Map<string, Record<string, number>>;
+} | null = null;
+
+function regionAtTags():
+  | ((
+      x: number,
+      y: number,
+      plane?: number | undefined,
+    ) => Record<string, number> | undefined)
+  | undefined {
+  if (!summary) return undefined;
+  if (regionAtCache === null || regionAtCache.src !== summary) {
+    const byPos = new Map<string, Record<string, number>>();
+    for (const region of summary.regions) {
+      byPos.set(`${region.x},${region.y},${region.plane}`, region.tags ?? {});
+    }
+    regionAtCache = { src: summary, byPos };
+  }
+  const byPos = regionAtCache.byPos;
+  return (x, y, plane) => byPos.get(`${x},${y},${plane ?? view.currentPlane}`);
 }
 
 /** Chip and committed answer: trim float noise, no exponent games. */
@@ -2202,7 +2237,7 @@ function helpRowsFor(query: string): HelpRow[] {
     plane: 'Ebene der Auswahl',
   };
   for (const name of EXPR_VARIABLES) {
-    const v = vars[name as keyof ExprVars];
+    const v = vars[name as ScalarVar];
     push(
       name,
       v === undefined
@@ -2212,6 +2247,17 @@ function helpRowsFor(query: string): HelpRow[] {
       false,
     );
   }
+  // REGION sits with the variables, not in the catalog: it is no value but a
+  // path into the CR, and the pick lands as `REGION.` for the attribute to
+  // follow — the one construct worth showing before it is typed
+  push(
+    'REGION.<Attribut>',
+    selected
+      ? 'CR-Werte der Auswahl — z. B. REGION.Bauern'
+      : 'CR-Werte der Auswahl — ohne Auswahl; auch REGION[x,y].<Attribut>',
+    'REGION.',
+    false,
+  );
   for (const entry of EXPR_HELP)
     push(
       entry.sig,

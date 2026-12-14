@@ -227,6 +227,7 @@ function regionOf(block: CrBlock): Region {
   let name = block.headerExtra;
   let island: string | undefined;
   let id: string | undefined;
+  let tags: Record<string, number> | undefined;
 
   for (const tag of block.tags) {
     switch (tag.key) {
@@ -248,6 +249,16 @@ function regionOf(block: CrBlock): Region {
       default:
         break;
     }
+    // numeric tags beyond the modelled fields (`Bauern`, `Silber`, …): the
+    // calculator reads them as `REGION.<Attribut>` (DESIGN §6); a duplicate
+    // key takes the last value, as the report's own readers do
+    if (tag.numeric && tag.key !== '') {
+      const n = toInt(tag.value);
+      if (n !== null) {
+        tags ??= {};
+        tags[tag.key] = n;
+      }
+    }
   }
 
   const region: Region = {
@@ -260,6 +271,7 @@ function regionOf(block: CrBlock): Region {
   if (name !== undefined && name !== '') region.name = name;
   if (island !== undefined && island !== '') region.island = island;
   if (id !== undefined && id !== '') region.id = id;
+  if (tags !== undefined) region.tags = tags;
   return region;
 }
 

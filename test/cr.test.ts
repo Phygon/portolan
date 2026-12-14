@@ -74,6 +74,22 @@ describe('parseCr', () => {
       terrain: 'forest',
     });
   });
+
+  it('keeps the numeric region tags the calculator reads', () => {
+    const heim = summary.regions.find((r) => r.name === 'Testheim');
+    expect(heim?.tags).toEqual({ id: 1, Bauern: 6000, Silber: 250 });
+    // string tags stay modelled fields, not calculator tags
+    const festland = summary.regions.find((r) => r.name === 'Festland');
+    expect(festland?.tags).toBeUndefined();
+    // a quoted number is a string tag, not a calculator tag
+    const quoted = parseCr('REGION 6 6\n"6000";Bauern\n');
+    expect(quoted.regions[0]?.tags).toBeUndefined();
+  });
+
+  it('takes the last value of a duplicated tag', () => {
+    const dup = parseCr('REGION 5 5\n"Ozean";Terrain\n1;Bauern\n2;Bauern\n');
+    expect(dup.regions[0]?.tags).toEqual({ Bauern: 2 });
+  });
 });
 
 describe('decodeCr', () => {

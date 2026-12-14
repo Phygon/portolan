@@ -298,6 +298,72 @@ test('Taschenrechner: Enter speichert die Antwort als ans, Variablen folgen der 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('Taschenrechner: REGION.<Attribut rechnet mit CR-Werten der Auswahl', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#promptbox')).toBeVisible({ timeout: 15_000 });
+
+  // ohne Auswahl sagt REGION, was fehlt
+  await page.locator('#routeinput').fill('REGION.Bauern');
+  await expect(page.locator('#routelab')).toContainText('nicht gesetzt', {
+    timeout: 5_000,
+  });
+
+  // Testheim (0,0) wählen — seine CR-Tags stehen dem Rechner offen
+  await page.locator('#routeinput').fill('/Testheim');
+  await page.locator('#routeinput').press('Shift+Enter');
+  await page.locator('#routeinput').fill('REGION.Bauern');
+  await expect(page.locator('#routelab')).toHaveText('6000', {
+    timeout: 5_000,
+  });
+
+  // das Vorlage-Beispiel: Multiplikation bindet stärker als Addition
+  await page.locator('#routeinput').fill('REGION.Bauern + REGION.Silber*10');
+  await expect(page.locator('#routelab')).toHaveText('8500', {
+    timeout: 5_000,
+  });
+
+  // Koordinaten greifen auf beliebige Regionen der aktuellen Ebene zu
+  await page.locator('#routeinput').fill('REGION[0,0].Bauern');
+  await expect(page.locator('#routelab')).toHaveText('6000', {
+    timeout: 5_000,
+  });
+  // Festland (-1,0) gibt es, seine Tags sind leer
+  await page.locator('#routeinput').fill('REGION[-1,0].Bauern');
+  await expect(page.locator('#routelab')).toContainText('in Region -1,0', {
+    timeout: 5_000,
+  });
+  await page.locator('#routeinput').fill('REGION[99,99].Bauern');
+  await expect(page.locator('#routelab')).toContainText('nicht gefunden', {
+    timeout: 5_000,
+  });
+  // der dritte Index zielt auf eine konkrete Ebene — Tiefenweg liegt auf 7
+  await page.locator('#routeinput').fill('REGION[2,2,7].Bauern');
+  await expect(page.locator('#routelab')).toHaveText('5', { timeout: 5_000 });
+  await page.locator('#routeinput').fill('REGION[2,2,0].Bauern');
+  await expect(page.locator('#routelab')).toContainText(
+    'Ebene 0 nicht gefunden',
+    {
+      timeout: 5_000,
+    },
+  );
+
+  // unbekannte Attribute pillen das Attribut, nicht den ganzen Pfad
+  await page.locator('#routeinput').fill('REGION.Käse');
+  await expect(page.locator('#routelab')).toContainText(
+    'Unbekanntes Attribut',
+    { timeout: 5_000 },
+  );
+  await expect(page.locator('#routehl .bad')).toHaveCount(1);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('$-Cheatheet: Liste der Funktionen & Variablen, Enter fügt ein', async ({
   page,
 }) => {
@@ -342,7 +408,7 @@ test('$-Cheatheet: Liste der Funktionen & Variablen, Enter fügt ein', async ({
   // und Live-Wert, Esc wirft das Token weg und schließt
   await page.locator('#routeinput').fill('$');
   await expect(page.locator('#prompthelpwrap')).toBeVisible();
-  await expect(page.locator('#prompthelp li')).toHaveCount(20); // 4 Variablen + 14 Funktionen + 2 Konstanten
+  await expect(page.locator('#prompthelp li')).toHaveCount(21); // 4 Variablen + REGION + 14 Funktionen + 2 Konstanten
   await expect(page.locator('#prompthelp li').first()).toContainText(
     'letzte Antwort = 3',
   );

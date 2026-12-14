@@ -7,9 +7,12 @@
  * Grammar: numbers (decimal, optional exponent), `+ - * / % ^`, parentheses,
  * unary plus/minus; the functions `sqrt min max avg sum median abs sign log
  * log2 ln round floor ceil` (`log` base 10, `log2` base 2, `ln` natural), the
- * constants `pi` and `e`, and
+ * constants `pi` and `e`,
  * the variables `ans` (the committed answer) plus `x`, `y`, `plane` — the
- * selected region, handed in by the caller as `vars`. `^` is right-
+ * selected region, handed in by the caller as `vars`, and
+ * `REGION.<Attribut>` / `REGION[x,y].<Attribut>` — the numeric CR tags of the
+ * selected region or of the region at (x, y) (DESIGN §6), the subset of
+ * Vorlage's expression language the calculator carries. `^` is right-
  * associative, names are case-insensitive. Errors come back as a value,
  * never as a throw.
  */
@@ -20,6 +23,20 @@ export type ExprVars = {
   x?: number | undefined;
   y?: number | undefined;
   plane?: number | undefined;
+  /** numeric CR tags of the selected region (`Region.tags`). Absent means no
+   *  selection; an empty record is a selection whose region carries no tags. */
+  region?: Record<string, number> | undefined;
+  /** the tags of the region at (x, y) for `REGION[x,y]` — which plane that
+   *  means is the caller's call — or at (x, y, plane) for `REGION[x,y,z]`,
+   *  which names the plane exactly. Absent, or a result of `undefined`: no
+   *  such region. */
+  regionAt?:
+    | ((
+        x: number,
+        y: number,
+        plane?: number | undefined,
+      ) => Record<string, number> | undefined)
+    | undefined;
 };
 
 export type ExprResult =
@@ -93,10 +110,41 @@ const FUNCTIONS: readonly string[] = EXPR_HELP.filter(
   (entry) => entry.kind === 'function',
 ).map((entry) => entry.name);
 const VARIADIC = new Set(['min', 'max', 'avg', 'sum', 'median']);
-export const VARIABLES: readonly string[] = ['ans', 'x', 'y', 'plane'];
+export const VARIABLES = ['ans', 'x', 'y', 'plane'] as const;
+/** The scalar variables — the ones a formula reads as a plain number. */
+export type ScalarVar = (typeof VARIABLES)[number];
 /** Function and variable names: letters, digits allowed inside (log2) —
  *  a name may not start with a digit, numbers are matched before this. */
 const WORD = /^[a-z][a-z0-9]*/i;
+/** `REGION.<Attribut>` attribute names: letters and umlauts, as Vorlage's
+ *  identifiers (IsUmlaut); digits stay out, and the prefix is mandatory. */
+const ATTR_WORD = /^[a-zäöüß][a-zäöüß]*/i;
+
+/** Vorlage's `IsEqual`/`Flatten` folding for `REGION.<Attribut>` lookups:
+ *  case-insensitive, spaces gone, umlauts reduced (ä→a ö→o ü→u ß→s), so
+ *  „REGION.Bäume“ finds the CR tag `Baume` the way Vorlage's `region.baeume`
+ *  does — but „Baeume“ stays a different name, as in Vorlage. */
+function flattenAttr(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/ä/g, 'a')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .replace(/ß/g, 's');
+}
+
+/** The tag under `attr`, however the report spelled its key. */
+function lookupTag(
+  tags: Record<string, number>,
+  attr: string,
+): number | undefined {
+  const want = flattenAttr(attr);
+  for (const key of Object.keys(tags)) {
+    if (flattenAttr(key) === want) return tags[key];
+  }
+  return undefined;
+}
 
 export function evaluateExpression(
   input: string,
@@ -216,10 +264,11 @@ export function evaluateExpression(
     const name = word.toLowerCase();
     const at = pos;
     pos += word.length;
+    if (name === 'region') return parseRegion(at);
     if (name === 'pi') return Math.PI;
     if (name === 'e') return Math.E;
-    if (VARIABLES.includes(name)) {
-      const value = vars[name as keyof ExprVars];
+    if (VARIABLES.includes(name as ScalarVar)) {
+      const value = vars[name as ScalarVar];
       if (value === undefined) return failAt(`${name} ist nicht gesetzt`, at);
       return value;
     }
@@ -283,6 +332,71 @@ export function evaluateExpression(
     }
   }
 
+  /** `REGION.<Attribut>` and `REGION[x,y].<Attribut>`: the numeric CR tags of
+   *  the selected region or of the region at (x, y), the subset of Vorlage's
+   *  object language the calculator carries. `at` is where the word `region`
+   *  began, so a failed path pills the construct, not its tail. */
+  function parseRegion(at: number): number | ExprResult {
+    let coords: [number, number] | [number, number, number] | undefined;
+    if (peek() === '[') {
+      pos++;
+      const x = parseExpression();
+      if (isError(x)) return x;
+      if (peek() !== ',')
+        return failAt('REGION[x,y] braucht zwei Koordinaten', at);
+      pos++;
+      const y = parseExpression();
+      if (isError(y)) return y;
+      if (peek() === ',') {
+        // the third index names the plane, as in Vorlage's REGION[x,y,z]
+        pos++;
+        const z = parseExpression();
+        if (isError(z)) return z;
+        coords = [x, y, z];
+      } else {
+        coords = [x, y];
+      }
+      if (peek() !== ']') return failAt('Klammer fehlt', at);
+      pos++;
+    }
+    if (peek() !== '.')
+      return failAt('REGION braucht ein Attribut — z. B. REGION.Bauern', at);
+    pos++;
+    const attr = ATTR_WORD.exec(text.slice(pos))?.[0];
+    if (attr === undefined)
+      return failAt('Hinter REGION. steht ein Attributname', pos);
+    const attrAt = pos;
+    pos += attr.length;
+    const tags =
+      coords !== undefined
+        ? vars.regionAt?.(coords[0], coords[1], coords[2])
+        : vars.region;
+    const where =
+      coords === undefined
+        ? ''
+        : coords.length === 3
+          ? ` in Region ${coords[0]},${coords[1]} Ebene ${coords[2]}`
+          : ` in Region ${coords[0]},${coords[1]}`;
+    if (coords !== undefined && tags === undefined)
+      return failAt(
+        coords.length === 3
+          ? `Region ${coords[0]},${coords[1]} Ebene ${coords[2]} nicht gefunden`
+          : `Region ${coords[0]},${coords[1]} nicht gefunden`,
+        at,
+      );
+    if (tags === undefined)
+      return failAt('REGION ist nicht gesetzt — keine Region ausgewählt', at);
+    const value = lookupTag(tags, attr);
+    if (value === undefined)
+      return failAt(
+        coords !== undefined
+          ? `Unbekanntes Attribut „${attr}“${where}`
+          : `Unbekanntes Attribut „${attr}“ der Auswahl`,
+        attrAt,
+      );
+    return value;
+  }
+
   function isError(value: number | ExprResult): value is ExprResult {
     return typeof value !== 'number';
   }
@@ -306,7 +420,7 @@ export function evaluateExpression(
 /** Characters that never belong to a calculator word: operators, parens and
  *  whitespace. The pill marks the word around the offending character, so
  *  „1+2+KÄSE“ pills KÄSE while „1+“ pills the plus. */
-const BREAK = /[\s+\-*/%^(),]/;
+const BREAK = /[\s+\-*/%^(),.[\]]/;
 
 /**
  * The character range the calculator should pill when `result` is a syntax
