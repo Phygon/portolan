@@ -214,6 +214,8 @@ src/render/islands.ts    landmasses + Insel names (csmapfx flood rule): islandAt
                          labels, landmassEdges (coastline), islandKey (rename anchor)
 src/search/search.ts     name search: buildSearchIndex over named regions + island labels,
                          umlaut-folded substring match (pure, unit-tested)
+src/changelog.ts         CHANGELOG.md → Abschnitte/Punkte mit **fett**/[Text](Link)-Spans
+                         (pure, unit-tested); das DOM entsteht in main.ts (§13)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
@@ -565,6 +567,7 @@ Der Rechtsklick auf eine Region öffnet ein Kopiermenü — portolan's Version v
 - Deploy: static build (`npm run build`) is pages-friendly; `base: './'` already
   set.
 - **Schifffahrts-Overlays**: decided 2026-12-09 — §10.
+- **Changelog**: decided 2026-12-14 — §13.
 
 ## 10. Schifffahrts-Overlays (decided 2026-12-09)
 
@@ -874,3 +877,32 @@ Reload → Pin+Beschriftung noch da.
 Entscheidung 2026-12-11; dieselbe offene Frage wie §10/§11). Import aus einer
 Koordinatenliste (`x,y,Beschriftung` zeilenweise) ist out of scope
 (Entscheidung 2026-12-11).
+
+## 13. Changelog (decided 2026-12-14)
+
+Users sollen sehen können, was sich geändert hat. Quelle ist `CHANGELOG.md`
+im Repo-Root — dieselbe Datei, die GitHub rendert, keine separate Pflege.
+Einträge tragen **Datum statt Versionsnummer** (Entscheidung 2026-12-14):
+es gibt keinen Release-Takt, Builds laufen über SHA + Datum (`__BUILD__`).
+Der Dialog-Fuß nennt den laufenden Build.
+
+**Format (Teilmenge):** `## JJJJ-MM-TT` beginnt einen Abschnitt, `- ` einen
+Punkt, eingerücktes `- ` einen Unterpunkt — der vorangehende Top-Level-Punkt
+wird dann die Gruppen-Beschriftung (z. B. „Export:“ mit den Unterpunkten CR
+und PNG). Innerhalb eines Punkts `**fett**`, Inline-Code in Backticks und
+`[Text](Link)`, nichts weiter.
+Alles andere (Titel, Fließtext) wird ignoriert — die Einleitung erklärt das
+Format für GitHub-Leser. Der Parser `src/changelog.ts` ist pure und
+unit-tested (`test/changelog.test.ts`, inkl. der echten CHANGELOG.md);
+eingebettet wird über einen Vite-`?raw`-Import, damit das Changelog mit der
+App-Shell in den PWA-Cache wandert und offline mitläuft.
+
+**UI:** Icon-Button in der Topbar (`scroll-text`, „Versionshistorie“) öffnet
+`<dialog id="changelogdlg">` — gleiches Muster wie `pngdlg`: scrollbarer
+Körper, neueste zuerst, Copyright und Build-Stempel im Fuß. Gerendert wird über die DOM-API
+(kein `innerHTML`), changelog-Text läuft nie als Markup.
+
+**Zurückgestellt (Entscheidung 2026-12-14):** kein „Was ist neu?“-Dialog, kein
+`lastSeenBuild` in localStorage — ein Update-Badge gibt es vorerst nicht. Das
+Format lässt das später ohne Änderung zu; der Build-Stempel ist der Anker für
+„neußer als“.

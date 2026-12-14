@@ -1,0 +1,70 @@
+# Changelog
+
+Was sich in Portolan geändert hat — neueste zuerst. Einträge tragen das
+Datum, keine Versionsnummer; welcher Build läuft, steht im Fuß des
+„Versionshistorie“-Dialogs.
+
+Format für Einträge: `## JJJJ-MM-TT` beginnt einen Abschnitt, `- ` einen
+Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
+wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
+`Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
+
+## 2026-12-14
+
+- **Versionshistorie:** dieses Changelog, über die Scroll-Schaltfläche in der Symbolleiste erreichbar
+- **Benutzer-Zonen:** lassen sich jetzt beschriften — Feld im Zonen-Panel, Klick in der Zonenliste springt zur Zone
+- **Benutzer-Zonen und Pins:** global aus- und einblendbar im Ansicht-Menü — ausgeblendet heißt: nicht gezeichnet und nicht anklickbar
+
+## 2026-12-11
+
+- **Benutzer-Zonen:** runde Zonen als Overlays malen, verschieben und löschen; Farbstreifen und Zonenliste im Werkzeug-Panel
+- **Benutzer-Pins:** beschriftbare Punkte setzen, verschieben und löschen; pro Karte gemerkt
+- **Antwort-Stapel:** mehrere Formeln über der Leiste (max. 3), Klick setzt eine zurück — die älteste fällt ab
+- Rechtsklick auf Karte oder Panel beendet das Zonen- und Pin-Werkzeug wie Esc
+
+## 2026-12-10
+
+- **Schifffahrts-Overlays:** Häfen, Leuchttürme, Schiffe, Anlandbarkeit und Leuchtturm-Schutzzone; der Hover-Text nennt Details
+- **Schiffe:** historische Rumpf-Silhouetten (game-icons, CC BY 3.0)
+- Leuchtturm-Schutzzone nur noch um Landregionen und bei jeder Zoomstufe gezeichnet
+
+## 2026-12-09
+
+- **Karten-Bibliothek:**
+  - mehrere Karten merken, umschalten und schließen
+  - gespeichert als Binärformat — Neuladen ohne Text-Parse
+- **Minimap:** Übersichtskarte in der Seitenleiste, als eigenes Fenster ausklappbar (Picture-in-Picture)
+- **Rechtsklick-Menü:** Koordinaten, Name, Terrain und Insel in die Zwischenablage kopieren
+- Wegberechnung rechnet im Web Worker — die Oberfläche bleibt dabei reagierbar
+- Suchtreffer und Statuszeile: kein Type-Präfix, Insel grün, Wegdistanz rot
+
+## 2026-12-06
+
+- **Auto-Navigation:** Land-/Seeweg-Routing mit Live-Vorschau nach Eressea-Regeln; Shift+Klick hängt den Weg an, Shift+Hover zeigt die Distanz
+- **Eingabeleiste erweitert:**
+  - `$`-Cheatheet: alle Funktionen und Variablen als durchsuchbare Liste — Enter fügt sie ein
+  - Enter-Taste löscht Eingabe und legt Formel und Ergebnis ab
+  - Zeilen-Historie: ↑/↓ holt abgelegte Eingaben zurück, wie in einer Shell
+  - Antwort-Faden über der Leiste: Klick setzt die letzte Formel wieder ein
+- **/-Suche:** ein führender `/` in der Prompt-Zeile sucht Namen mit Live-Vorschau
+- **Oberfläche:** einklappbare Seitenleiste, Ansicht-Menü, eigenes Ebenen-Dropdown
+- Terrain-Panel: Auswahl-Toggle und Insel-Statistik
+- Küstengewässer und Tiefsee neu gezeichnet; Export-Schalter „Tiefsee abdunkeln“
+
+## 2026-12-05
+
+- **Export:**
+  - CR: Regionsnamen als `Insel`-Tags zurück in den Bericht schreiben
+  - PNG: Dialog für Bereich, Zoomstufe und Bildoptionen — und gestreamter Streifen-Export für große Karten
+- **Offline:** die App läuft als PWA offline (App-Shell wird im Service Worker vorgehalten)
+- **Animierte Overlays:** Mahlstrom-Wirbel und aktiver Vulkan als Flipbook
+- **Neue Eingabeleiste** am unteren Kartenrand:
+  - Taschenrechner: Formeln rechnen (Klammern, `sqrt`, `^`), Ergebnis im Chip
+  - Route: `NACH O NO …` eingeben — der Weg erscheint als Pfeile auf der Karte; Fehleingaben werden gemeldet
+- **Namenssuche:** Strg+F springt zur Region, auch bei Tippfehlern
+- x:y-Koordinaten unter dem Regionsnamen
+
+## 2026-12-04
+
+- **Erste Version:** Browser-only Eressea-Kartenviewer — Computerreport rein, Hexkarte raus, deutschsprachige Oberfläche
+- Die geöffnete Karte wird gemerkt und kann bei Bedarf vergessen werden

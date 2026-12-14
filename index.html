@@ -70,13 +70,19 @@
             Abbildung: <a class="bluelink" href="https://commons.wikimedia.org/wiki/File:Mediterranean_chart_fourteenth_century2.jpg" target="_blank" rel="noopener">Wikimedia Commons</a> (gemeinfrei)
             · Text: <a class="bluelink" href="https://de.wikipedia.org/wiki/Portolankarte" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA 4.0)
           </small>
-          <!-- Fußzeile: Build-Stempel (SHA + Datum) geflutet von vite.config (define __BUILD__). -->
-          <small class="text-[11px] text-muted">
-            Portolan · © 2026 Thomas Gritzan · Build
-            <span id="buildsha" class="font-mono">…</span> · <span id="builddate">…</span>
-          </small>
         </span>
       </strong>
+      <!-- Versionshistorie-Dialog (DESIGN.md §13): Inhalt rendert main.ts aus dem
+           ?raw-Import von CHANGELOG.md. -->
+      <button
+        id="changelogbtn"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        aria-label="Versionshistorie"
+        title="Versionshistorie"
+      >
+        <i data-lucide="scroll-text" width="15" height="15"></i>
+      </button>
       <label class="filebtn" title="CR-Datei auswählen">
         <input id="file" class="hidden" type="file" accept=".cr,.txt" />
         <span class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text">
@@ -699,6 +705,41 @@
           class="cursor-pointer rounded border border-accent bg-accent px-3 py-[5px] font-medium text-[#080a0e] hover:brightness-110 disabled:cursor-default disabled:opacity-45"
         >
           Als PNG speichern
+        </button>
+      </div>
+    </dialog>
+    <!-- Versionshistorie-Dialog (DESIGN.md §13): neueste zuerst, scrollbar; der
+         Fuß nennt Copyright und den laufenden Build (SHA + Datum) statt einer
+         Versionsnummer — Entscheidung 2026-12-14. -->
+    <dialog
+      id="changelogdlg"
+      aria-labelledby="changelogtitle"
+      class="m-auto hidden max-h-[min(80dvh,720px)] w-[min(560px,calc(100vw-24px))] flex-col rounded-md border border-line bg-panel p-0 text-text shadow-[0_10px_24px_rgb(0_0_0/0.45)] backdrop:bg-black/55 open:flex"
+    >
+      <h2
+        id="changelogtitle"
+        class="border-b border-line px-4 py-2.5 text-sm font-semibold"
+      >
+        Versionshistorie
+      </h2>
+      <div
+        id="changelogbody"
+        class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm"
+      ></div>
+      <div
+        class="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5"
+      >
+        <small class="text-[11px] text-muted"
+          >Portolan · © 2026 Thomas Gritzan · Build
+          <span id="changelogbuild" class="font-mono">…</span> ·
+          <span id="changelogbuilddate" class="font-mono">…</span></small
+        >
+        <button
+          id="changelogclose"
+          type="button"
+          class="cursor-pointer rounded border border-line bg-control px-3 py-[5px] text-text hover:bg-line"
+        >
+          Schließen
         </button>
       </div>
     </dialog>
