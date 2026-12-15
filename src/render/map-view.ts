@@ -1061,6 +1061,9 @@ export class MapView {
     center: { x: number; y: number };
     radius: number;
   } | null = null;
+  /** whether the running draw started on a zone body: its click that never
+   *  grew a radius stays a selection instead of dropping a hex on the zone */
+  private zoneDrawOnZone = false;
   /** the live offset of the zone being moved */
   private zoneMove: { id: string; dx: number; dy: number } | null = null;
   /** the pressed cell a zone gesture started from */
@@ -1071,6 +1074,7 @@ export class MapView {
     this.userZones = zones.map((z) => ({ ...z }));
     this.selectedZoneId = null;
     this.zoneDraw = null;
+    this.zoneDrawOnZone = false;
     this.zoneMove = null;
     this.invalidateZoneGeometry();
     this.draw();
@@ -1081,6 +1085,7 @@ export class MapView {
     if (this.activeOverlay === tool) return;
     this.activeOverlay = tool;
     this.zoneDraw = null;
+    this.zoneDrawOnZone = false;
     this.zoneMove = null;
     this.zoneAnchor = null;
     this.pinMove = null;
@@ -1121,6 +1126,21 @@ export class MapView {
       const zone = this.userZones[i]!;
       if (zone.plane !== this.plane || zone.hidden) continue;
       if (this.zoneGeometryOf(zone).cellSet.has(key)) return zone;
+    }
+    return null;
+  }
+
+  /** The topmost visible zone whose centre cell (its Kern-Hex, decision
+   *  2026-12-15) sits under a cell; null while the zones are hidden globally.
+   *  The centre cell is the zone's move handle: a drag there moves, a drag
+   *  anywhere else on the zone draws a new one over it. */
+  zoneCenterAtCell(x: number, y: number): UserZone | null {
+    if (!this.showUserZones) return null;
+    for (let i = this.userZones.length - 1; i >= 0; i--) {
+      const zone = this.userZones[i]!;
+      if (zone.plane !== this.plane || zone.hidden) continue;
+      const c = zoneCenter(zone);
+      if (c.x === x && c.y === y) return zone;
     }
     return null;
   }
@@ -2662,8 +2682,9 @@ export class MapView {
   }
 
   /**
-   * Cursor affordance for the overlay tools: hovering a movable zone or pin
-   * shows grab, dragging one shows grabbing, open map the default. A disk
+   * Cursor affordance for the overlay tools: hovering a zone's centre cell
+   * or a pin shows grab, dragging one shows grabbing, everything else the
+   * default — a zone body draws a new zone on drag, it does not grab. A disk
    * draw in progress keeps the default — it draws, it does not grab. Browse
    * mode returns early: its cursor (the route ✕) belongs to setBlockedCursor.
    */
@@ -2674,7 +2695,7 @@ export class MapView {
       return;
     }
     const onTarget =
-      (this.activeOverlay === 'zone' && this.zoneAtCell(x, y) !== null) ||
+      (this.activeOverlay === 'zone' && this.zoneCenterAtCell(x, y) !== null) ||
       (this.activeOverlay === 'pin' && this.pinAtCell(x, y) !== null);
     this.canvas.style.cursor = onTarget ? 'grab' : '';
   }
@@ -2762,9 +2783,12 @@ export class MapView {
     this.lastY = e.clientY;
     this.canvas.setPointerCapture(e.pointerId);
     if (e.button === 0 && this.activeOverlay === 'zone') {
-      // zone tool: press on a zone selects it and arms a move; press on open
-      // map arms a disk draw (centre = pressed cell, radius grows with the
-      // drag). Panning stays out of the mode — Esc leaves it.
+      // zone tool: press on a zone's centre cell (its Kern-Hex) selects it
+      // and arms a move; press on a zone's body selects it and arms a draw,
+      // so a drag lays a new zone over the old one and the click alone stays
+      // a selection; press on open map arms a disk draw (centre = pressed
+      // cell, radius grows with the drag). Panning stays out of the mode —
+      // Esc leaves it.
       const { x, y } = this.worldCell(e.clientX, e.clientY);
       const hit = this.zoneAtCell(x, y);
       if (hit) {
@@ -2775,9 +2799,16 @@ export class MapView {
         // selectZone fires onZoneSelect, so the panel's row and the caption
         // field follow the click, not just the map's outline
         this.selectZone(hit.id);
-        this.zoneMove = { id: hit.id, dx: 0, dy: 0 };
+        const c = zoneCenter(hit);
+        if (c.x === x && c.y === y) {
+          this.zoneMove = { id: hit.id, dx: 0, dy: 0 };
+        } else {
+          this.zoneDraw = { center: { x, y }, radius: 0 };
+          this.zoneDrawOnZone = true;
+        }
       } else {
         this.zoneDraw = { center: { x, y }, radius: 0 };
+        this.zoneDrawOnZone = false;
       }
       this.zoneAnchor = { x, y };
       this.updateOverlayCursor(x, y);
@@ -2867,9 +2898,15 @@ export class MapView {
       // panned the map
       if (this.zoneDraw) {
         const { center, radius } = this.zoneDraw;
+        const onZone = this.zoneDrawOnZone;
         this.zoneDraw = null;
+        this.zoneDrawOnZone = false;
         this.zoneAnchor = null;
-        this.addZone(center, radius);
+        // a draw that grew commits; a draw started on a zone body that never
+        // grew stays the selection of the zone it pressed, while a draw from
+        // open map commits even at radius 0 (the click that draws one hex)
+        if (radius > 0 || !onZone) this.addZone(center, radius);
+        else this.draw();
       } else if (this.zoneMove) {
         const move = this.zoneMove;
         this.zoneMove = null;

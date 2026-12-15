@@ -741,10 +741,15 @@ kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
 - Ein Geste zeichnen: Druck setzt das Zentrum, Drag zeigt den Radius als
   Live-Wash (Hexdistanz, auf 10 begrenzt), Loslassen bestätigt. Ein Klick
   ohne Drag gibt Radius 0, also ein Hex.
-- Im Modus verschiebt ein Drag auf einer vorhandenen Zone die Zone (Treffer =
-  Zeigerzelle in der Zellmenge, oberste zuerst). Der Modus besitzt die Karte:
-  der Drag auf freiem Grund ist das Zeichen-Geste, Kart-Pan bleibt nur der
-  Rechte-Drag — der beim Loslassen den Modus verlässt.
+- Das **mittlere Hex** (der Kern-Hex-Umriss) ist der Griff der Zone
+  (Entscheidung 2026-12-15): ein Drag dort verschiebt die Zone (oberste
+  zuerst), der Hover über ihm zeigt den Greif-Cursor. Ein Drag auf dem
+  Zonenkörper zeichnet eine **neue Zone über die bestehende** — so lassen
+  sich Zonen im Radius einer anderen platzieren; ein Klick auf den Körper
+  wählt nur (ein Klick, der keinen Radius wachsen ließ, legt kein Hex an).
+  Der Modus besitzt die Karte: der Drag auf freiem Grund ist das
+  Zeichen-Geste, Kart-Pan bleibt nur der Rechte-Drag — der beim Loslassen
+  den Modus verlässt.
 - Klick wählt eine Zone (hellerer, dickerer Umriss), `Delete` löscht. Hover
   nennt sie in der Statuszeile („Zone · Rot · Radius 3", bei Beschriftung
   angehängt), wie `shippingHover`.
@@ -789,7 +794,8 @@ Anthrazit `#3d444d` als dunkler Neutralton — heller als die Marker-Casing
 Jede Benutzer-Zone trägt zusätzlich einen **Kern-Hex-Umriss** um ihren
 Mittelpunkt — der Umriss des zentralen Hexes (bei freier Form das Hexagon am
 Centroid), im gleichen Rezept wie der Rand; die Auswahl macht beides heller und
-dicker (Entscheidung 2026-12-10). Benutzer-Zonen mergen nicht mit
+dicker (Entscheidung 2026-12-10). Dieses Hex ist seit Entscheidung 2026-12-15
+zugleich der Move-Griff (Abschnitt _Interaktion_). Benutzer-Zonen mergen nicht mit
 Leuchtturm-Zonen; Überlappung bleibt sichtbare Überlappung.
 
 **Persistenz.** Das NameBook-Muster aus `settings.ts`, exakt wie die Inselnamen:

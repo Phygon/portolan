@@ -974,11 +974,14 @@ test('Zonen zeichnen, beschriften, Reload, Zone+Label noch da', async ({
   await page.locator('#zonelabel').fill('Leuchtfeuer');
   await expect(page.locator('#zonelist')).toContainText('Leuchtfeuer');
 
-  // Cursor-Affordanz: über der Zone grab, über offener Karte default.
+  // Cursor-Affordanz: über dem Mittel-Hex grab, über dem Zonenkörper und
+  // über offener Karte default (der Körper zeichnet bei Drag eine neue Zone).
   const cursorOf = async (): Promise<string> =>
     page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
   await page.mouse.move(cx + 2, cy + 2);
   await expect.poll(cursorOf).toBe('grab');
+  await page.mouse.move(cx + 40, cy);
+  await expect.poll(cursorOf).toBe('');
   await page.mouse.move(cx + 240, cy + 120);
   await expect.poll(cursorOf).toBe('');
 
@@ -989,6 +992,67 @@ test('Zonen zeichnen, beschriften, Reload, Zone+Label noch da', async ({
   await page.locator('#zonetool').click();
   await expect(page.locator('#zonecount')).toHaveText('1 Zone');
   await expect(page.locator('#zonelist')).toContainText('Leuchtfeuer');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Über einer Zone zeichnen: Körper-Drag legt an, Klick wählt, Mittel-Hex verschiebt', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x1, y1, { steps: 5 });
+    await page.mouse.up();
+  };
+  // Die Zonen-Mitten aus dem Buch: der ehrliche Maßstab für „verschoben“.
+  const centers = async (): Promise<{ x: number; y: number }[]> =>
+    page.evaluate(() => {
+      const raw = localStorage.getItem('portolan.user-zones.v1');
+      if (raw === null) return [];
+      const book = JSON.parse(raw) as Record<
+        string,
+        { shape: { kind: string; center?: { x: number; y: number } } }[]
+      >;
+      return Object.values(book).flatMap((zs) =>
+        zs.map((z) => z.shape.center ?? { x: Number.NaN, y: Number.NaN }),
+      );
+    });
+
+  await page.locator('#zonetool').click();
+  await drag(cx, cy, cx + 80, cy);
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+
+  // Klick auf den Zonenkörper wählt — er legt keine versehentliche Hex-Zone an.
+  await page.mouse.click(cx + 40, cy);
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect(page.locator('#zonelabel')).toBeFocused();
+
+  // Drag über den Körper einer bestehenden Zone zeichnet eine neue Zone
+  // darüber — der eigentliche Wunsch: Zonen im Radius einer anderen.
+  await drag(cx + 40, cy, cx + 40, cy + 50);
+  await expect(page.locator('#zonecount')).toHaveText('2 Zonen');
+
+  // Drag am Mittel-Hex der obersten Zone (B, gezeichnet bei cx+40) verschiebt
+  // sie statt eine weitere anzulegen.
+  const before = await centers();
+  expect(before).toHaveLength(2);
+  await drag(cx + 40, cy, cx + 100, cy + 60);
+  await expect(page.locator('#zonecount')).toHaveText('2 Zonen');
+  const after = await centers();
+  expect(after).toHaveLength(2);
+  expect(after[1]).not.toEqual(before[1]);
+  expect(after[0]).toEqual(before[0]);
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
