@@ -993,6 +993,56 @@ test('Zonen zeichnen, beschriften, Reload, Zone+Label noch da', async ({
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('ENTF löscht frische Zone und Pin — auch bei Fokus im Beschriftungsfeld', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+
+  // Regression: die frische Zone hat den Fokus im Beschriftungsfeld — ENTF
+  // löscht sie trotzdem, nicht erst nach einem Esc-Blur.
+  await page.locator('#zonetool').click();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect(page.locator('#zonelabel')).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#zonecount')).toHaveText('');
+  await expect(page.locator('#status')).toContainText('Zone gelöscht');
+
+  // Gegenprobe: beschriftete Zone — die Taste editiert den Text, löscht
+  // nicht.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('#zonelabel').fill('Beobachtung');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect(page.locator('#zonelist')).toContainText('Beobachtung');
+
+  // Genauso der frische Pin: Klick setzt ihn, das Feld übernimmt den Fokus,
+  // ENTF löscht ihn.
+  await page.locator('#pintool').click();
+  await page.mouse.click(cx + 120, cy + 60);
+  await expect(page.locator('#pincount')).toHaveText('1 Pin');
+  await expect(page.locator('#pinlabel')).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#pincount')).toHaveText('');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('Pins setzen, beschriften, Reload, Pin+Label noch da', async ({
   page,
 }) => {
