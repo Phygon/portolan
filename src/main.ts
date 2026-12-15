@@ -758,9 +758,13 @@ pintoolButton.addEventListener('click', () => {
   setOverlayTool(view.overlayTool === 'pin' ? 'none' : 'pin');
 });
 
-// Esc verlässt den Overlay-Modus, Delete löscht das gewählte Element. Im
-// Beschriftungsfeld zuerst nur Blur, dann Werkzeug — Textboxen behalten ihre
-// Tasten, das Werkzeug gehört der Karte, nicht der Zeile.
+// Esc verlässt den Overlay-Modus, Delete löscht das gewählte Element.
+// Textboxen behalten ihre Tasten — das Werkzeug gehört der Karte, nicht der
+// Zeile. Ausnahme (Entscheidung 2026-12-15): ENTF/Backspace im *leeren*
+// Beschriftungsfeld löscht die Auswahl. Eine frische Zone oder ein frischer
+// Pin landet mit Fokus im Feld, und im leeren Feld hat die Taste nichts zu
+// editieren — vorher verschluckte sie das Feld und die Zone ließ sich erst
+// nach einem Esc-Blur löschen.
 window.addEventListener('keydown', (event) => {
   const tool = view.overlayTool;
   if (tool === 'none') return;
@@ -772,7 +776,13 @@ window.addEventListener('keydown', (event) => {
   if (inField) {
     if (event.key === 'Escape' && target instanceof HTMLInputElement)
       target.blur();
-    return;
+    const caption = tool === 'zone' ? zoneLabelInput : pinLabelInput;
+    const deleteEmptyCaption =
+      (event.key === 'Delete' || event.key === 'Backspace') &&
+      target === caption &&
+      caption.value === '';
+    if (!deleteEmptyCaption) return;
+    event.preventDefault();
   }
   if (event.key === 'Escape') {
     setOverlayTool('none');

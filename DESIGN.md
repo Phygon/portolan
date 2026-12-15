@@ -766,7 +766,11 @@ trägt eine Beschriftung — `label: string` am `UserZone`, Cap 60 Zeichen
 geklickt oder Listen-Zeile), übernimmt das Feld ihren Text und den Fokus —
 `MapView.onZoneSelect` feuert das wie `onPinSelect`; jeder Tastenschlag
 zeichnet neu und persistiert (`onZonesChange`), Enter und Blur beenden die
-Bearbeitung einfach, der erste Esc blurrt nur das Feld. Labels zeichnen
+Bearbeitung einfach, der erste Esc blurrt nur das Feld. ENTF/Backspace im
+**leeren** Feld löscht die gewählte Zone (Entscheidung 2026-12-15): eine
+frische Zone landet mit Fokus im Feld, und im leeren Feld hat die Taste
+nichts zu editieren — vorher verschluckte das Feld die Taste und `Delete`
+griff erst nach einem Esc-Blur. Genauso für Pins (§12). Labels zeichnen
 screen-space (Inselnamen-Rezept: Halo-Stroke + Fill, 12 px, zoomunabhängig)
 zentriert über dem Mittel-Marker und teilen sich mit den Pin-Beschriften ein
 Decluttering-Pool (`drawOverlayLabels`): eine Beschriftung deren Screen-Box
@@ -838,7 +842,8 @@ Klick justiert die Stelle.
 geklickt oder Listen-Zeile), übernimmt das Feld seinen Text und den Fokus.
 Jeder Tastenschlag zeichnet neu und persistiert (`onPinsChange`); Enter und
 Blur beenden die Bearbeitung, der erste Esc blurrt nur das Feld, der nächste
-verlässt den Modus. Labels zeichnen screen-space (Inselnamen-Rezept: Halo-
+verlässt den Modus. ENTF/Backspace im leeren Feld löscht den gewählten Pin —
+dieselbe Ausnahme wie die Zonen (§11, Entscheidung 2026-12-15). Labels zeichnen screen-space (Inselnamen-Rezept: Halo-
 Stroke + Fill, 12 px, zoomunabhängig) neben dem Pin-Kopf, mit greedy
 Decluttering — eine Beschriftung deren Screen-Box einer gezeichneten
 kollidiert, entfällt, der Pin bleibt sichtbar; höchstens 60 Beschriftungen
