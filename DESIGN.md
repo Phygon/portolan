@@ -750,6 +750,16 @@ kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
   Der Modus besitzt die Karte: der Drag auf freiem Grund ist das
   Zeichen-Geste, Kart-Pan bleibt nur der Rechte-Drag — der beim Loslassen
   den Modus verlässt.
+- Der **Resize-Griff** der gewählten Disk-Zone (Entscheidung 2026-12-15):
+  ein screen-konstanter Punkt (gleiches Rezept wie der Mittel-Marker) in
+  der Mitte der flachen Ostkante der Rim-Zelle, auf dem gezeichneten
+  Umriss. Ein Drag ändert den Radius radial — `radius =
+  clampZoneRadius(Hexdistanz Zentrum → Zeigerzelle)`, Live-Preview während
+  des Drags, Commit beim Loslassen (`commitZoneResize`); der Hover zeigt
+  den `ew-resize`-Cursor. Nur die gewählte Disk-Zone trägt einen Griff;
+  freie Formen (noch nicht erzeugt) haben keinen Radius zum Ändern. Den
+  Griff zurück ins Zentrum gezogen schrumpft die Zone auf ein Hex
+  (Radius 0, Clamp).
 - Klick wählt eine Zone (hellerer, dickerer Umriss), `Delete` löscht. Hover
   nennt sie in der Statuszeile („Zone · Rot · Radius 3", bei Beschriftung
   angehängt), wie `shippingHover`.

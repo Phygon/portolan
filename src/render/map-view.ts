@@ -178,6 +178,9 @@ const MAX_ISLAND_LABELS = 400;
 const MAX_PIN_LABELS = 60;
 const HIGHLIGHT_CACHE = 64;
 
+/** Screen-px grab radius of a selected disk zone's resize handle. */
+const ZONE_RESIZE_HIT_PX = 12;
+
 /**
  * Hex rows and columns baked into one chunk canvas. Chunks stay around 512x256
  * device pixels: small enough to bake cheaply, big enough that a screen is a
@@ -1064,6 +1067,9 @@ export class MapView {
   /** whether the running draw started on a zone body: its click that never
    *  grew a radius stays a selection instead of dropping a hex on the zone */
   private zoneDrawOnZone = false;
+  /** the live candidate radius while a resize drag runs (id + radius); the
+   *  zone's shape only changes on release */
+  private zoneResize: { id: string; radius: number } | null = null;
   /** the live offset of the zone being moved */
   private zoneMove: { id: string; dx: number; dy: number } | null = null;
   /** the pressed cell a zone gesture started from */
@@ -1075,6 +1081,7 @@ export class MapView {
     this.selectedZoneId = null;
     this.zoneDraw = null;
     this.zoneDrawOnZone = false;
+    this.zoneResize = null;
     this.zoneMove = null;
     this.invalidateZoneGeometry();
     this.draw();
@@ -1086,6 +1093,7 @@ export class MapView {
     this.activeOverlay = tool;
     this.zoneDraw = null;
     this.zoneDrawOnZone = false;
+    this.zoneResize = null;
     this.zoneMove = null;
     this.zoneAnchor = null;
     this.pinMove = null;
@@ -1143,6 +1151,48 @@ export class MapView {
       if (c.x === x && c.y === y) return zone;
     }
     return null;
+  }
+
+  /** World position of the selected disk zone's resize handle: the middle of
+   *  the flat east edge of its rim cell, on the drawn outline (decision
+   *  2026-12-15). It follows the candidate radius while a resize runs. */
+  private resizeHandleWorld(
+    center: { x: number; y: number },
+    radius: number,
+  ): { px: number; py: number } {
+    const hp = cellCenter(center.x + radius, center.y);
+    return { px: hp.px + CELL_W / 2, py: hp.py };
+  }
+
+  /** The id of the selected disk zone whose resize handle sits under the
+   *  pointer, or null. Screen-space: the handle is a screen-constant dot. */
+  private zoneResizeHandleHit(clientX: number, clientY: number): string | null {
+    const zone = this.userZones.find((z) => z.id === this.selectedZoneId);
+    if (zone === undefined || zone.shape.kind !== 'disk') return null;
+    if (zone.plane !== this.plane || zone.hidden || !this.showUserZones)
+      return null;
+    const hp = this.resizeHandleWorld(zone.shape.center, zone.shape.radius);
+    const { px, py } = this.toWorld(clientX, clientY);
+    const dist = Math.hypot(px - hp.px, py - hp.py);
+    return dist <= ZONE_RESIZE_HIT_PX / this.scale ? zone.id : null;
+  }
+
+  /** Commit a finished resize: the zone keeps its centre, its radius becomes
+   *  the dragged one. A no-op when the radius did not change. */
+  private commitZoneResize(id: string, radius: number): void {
+    const zone = this.userZones.find((z) => z.id === id);
+    if (
+      zone === undefined ||
+      zone.shape.kind !== 'disk' ||
+      zone.shape.radius === radius
+    )
+      return;
+    const center = zone.shape.center;
+    this.userZones = this.userZones.map((z) =>
+      z.id === id ? { ...z, shape: { kind: 'disk', center, radius } } : z,
+    );
+    this.invalidateZoneGeometry();
+    this.notifyZones();
   }
 
   /** The zones as they stand, for the panel's list. */
@@ -1649,6 +1699,13 @@ export class MapView {
         );
         outline = zoneOutline(cells);
       }
+      const resize = this.zoneResize;
+      const resizing =
+        resize !== null && resize.id === zone.id && zone.shape.kind === 'disk';
+      if (resizing && zone.shape.kind === 'disk') {
+        cells = diskCells(zone.shape.center, resize.radius);
+        outline = zoneOutline(cells);
+      }
       const color = zoneColor(zone.color);
       wash(cells, color.hex, USER_ZONE_WASH_ALPHA);
       const selected = zone.id === this.selectedZoneId;
@@ -1683,6 +1740,15 @@ export class MapView {
       ctx.strokeStyle = zoneRgba(color.hex, lineAlpha);
       ctx.lineWidth = lineWidth / s;
       ctx.stroke(core);
+      // resize handle: the selected disk zone's grab dot on its east rim
+      if (selected && zone.shape.kind === 'disk') {
+        const hr =
+          resizing && zone.shape.kind === 'disk'
+            ? resize.radius
+            : zone.shape.radius;
+        const hp = this.resizeHandleWorld(zone.shape.center, hr);
+        dot(hp.px, hp.py, color.hex);
+      }
     }
 
     if (this.zoneDraw) {
@@ -2682,18 +2748,32 @@ export class MapView {
   }
 
   /**
-   * Cursor affordance for the overlay tools: hovering a zone's centre cell
-   * or a pin shows grab, dragging one shows grabbing, everything else the
-   * default — a zone body draws a new zone on drag, it does not grab. A disk
-   * draw in progress keeps the default — it draws, it does not grab. Browse
-   * mode returns early: its cursor (the route ✕) belongs to setBlockedCursor.
+   * Cursor affordance for the overlay tools: hovering a selected disk zone's
+   * resize handle shows ew-resize, hovering a zone's centre cell or a pin
+   * shows grab, dragging a move shows grabbing, everything else the default —
+   * a zone body draws a new zone on drag, it does not grab. A disk draw in
+   * progress keeps the default — it draws, it does not grab. Browse mode
+   * returns early: its cursor (the route ✕) belongs to setBlockedCursor.
    */
-  private updateOverlayCursor(x: number, y: number): void {
-    if (this.activeOverlay === 'none' || this.zoneDraw !== null) return;
+  private updateOverlayCursor(clientX: number, clientY: number): void {
+    if (this.activeOverlay === 'none') return;
+    if (this.zoneResize !== null) {
+      this.canvas.style.cursor = 'ew-resize';
+      return;
+    }
+    if (this.zoneDraw !== null) return;
     if (this.pinMove !== null || this.zoneMove !== null) {
       this.canvas.style.cursor = 'grabbing';
       return;
     }
+    if (
+      this.activeOverlay === 'zone' &&
+      this.zoneResizeHandleHit(clientX, clientY) !== null
+    ) {
+      this.canvas.style.cursor = 'ew-resize';
+      return;
+    }
+    const { x, y } = this.worldCell(clientX, clientY);
     const onTarget =
       (this.activeOverlay === 'zone' && this.zoneCenterAtCell(x, y) !== null) ||
       (this.activeOverlay === 'pin' && this.pinAtCell(x, y) !== null);
@@ -2783,13 +2863,26 @@ export class MapView {
     this.lastY = e.clientY;
     this.canvas.setPointerCapture(e.pointerId);
     if (e.button === 0 && this.activeOverlay === 'zone') {
-      // zone tool: press on a zone's centre cell (its Kern-Hex) selects it
-      // and arms a move; press on a zone's body selects it and arms a draw,
-      // so a drag lays a new zone over the old one and the click alone stays
-      // a selection; press on open map arms a disk draw (centre = pressed
-      // cell, radius grows with the drag). Panning stays out of the mode —
-      // Esc leaves it.
+      // zone tool: press on the selected disk zone's resize handle (the dot
+      // on its east rim) arms a resize; press on a zone's centre cell (its
+      // Kern-Hex) selects it and arms a move; press on a zone's body selects
+      // it and arms a draw, so a drag lays a new zone over the old one and
+      // the click alone stays a selection; press on open map arms a disk draw
+      // (centre = pressed cell, radius grows with the drag). Panning stays
+      // out of the mode — Esc leaves it.
       const { x, y } = this.worldCell(e.clientX, e.clientY);
+      const resizeId = this.zoneResizeHandleHit(e.clientX, e.clientY);
+      if (resizeId !== null) {
+        // The cancel keeps the caption field focused while the resize runs.
+        e.preventDefault();
+        const zone = this.userZones.find((z) => z.id === resizeId);
+        if (zone !== undefined && zone.shape.kind === 'disk') {
+          this.zoneResize = { id: resizeId, radius: zone.shape.radius };
+        }
+        this.updateOverlayCursor(e.clientX, e.clientY);
+        this.draw();
+        return;
+      }
       const hit = this.zoneAtCell(x, y);
       if (hit) {
         // The cancel keeps the browser's mousedown focus shift from blurring
@@ -2811,7 +2904,7 @@ export class MapView {
         this.zoneDrawOnZone = false;
       }
       this.zoneAnchor = { x, y };
-      this.updateOverlayCursor(x, y);
+      this.updateOverlayCursor(e.clientX, e.clientY);
       this.draw();
     } else if (e.button === 0 && this.activeOverlay === 'pin') {
       // pin tool: press on a pin selects it and arms a move; press on open
@@ -2833,7 +2926,7 @@ export class MapView {
         this.pinMove = { id: placed.id, dx: 0, dy: 0 };
       }
       this.pinAnchor = { x, y };
-      this.updateOverlayCursor(x, y);
+      this.updateOverlayCursor(e.clientX, e.clientY);
       this.draw();
     }
   };
@@ -2841,7 +2934,18 @@ export class MapView {
   private readonly onPointerMove = (e: PointerEvent): void => {
     if (this.activeOverlay !== 'none') {
       const { x, y } = this.worldCell(e.clientX, e.clientY);
-      this.updateOverlayCursor(x, y);
+      this.updateOverlayCursor(e.clientX, e.clientY);
+      const resize = this.zoneResize;
+      if (resize !== null) {
+        const zone = this.userZones.find((z) => z.id === resize.id);
+        if (zone !== undefined && zone.shape.kind === 'disk') {
+          resize.radius = clampZoneRadius(
+            hexDistance([zone.shape.center.x, zone.shape.center.y], [x, y]),
+          );
+          this.draw();
+        }
+        return;
+      }
       if (this.zoneDraw) {
         this.zoneDraw.radius = clampZoneRadius(
           hexDistance([this.zoneDraw.center.x, this.zoneDraw.center.y], [x, y]),
@@ -2892,11 +2996,15 @@ export class MapView {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
     if (this.activeOverlay !== 'none') {
-      const { x, y } = this.worldCell(e.clientX, e.clientY);
       // the overlay tools own the whole gesture: the zone tool commits its
-      // draw or move drag, the pin tool its move drag, a right-drag just
-      // panned the map
-      if (this.zoneDraw) {
+      // resize, draw or move drag, the pin tool its move drag, a right-drag
+      // just panned the map
+      const resize = this.zoneResize;
+      if (resize !== null) {
+        this.zoneResize = null;
+        this.commitZoneResize(resize.id, resize.radius);
+        this.draw();
+      } else if (this.zoneDraw) {
         const { center, radius } = this.zoneDraw;
         const onZone = this.zoneDrawOnZone;
         this.zoneDraw = null;
@@ -2929,7 +3037,7 @@ export class MapView {
       }
       // after the release the cursor follows the hover again: grab when the
       // pointer rests on the zone/pin, default on open map
-      this.updateOverlayCursor(x, y);
+      this.updateOverlayCursor(e.clientX, e.clientY);
       return;
     }
     if (this.dragged) {

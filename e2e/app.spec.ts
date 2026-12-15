@@ -1057,6 +1057,79 @@ test('Über einer Zone zeichnen: Körper-Drag legt an, Klick wählt, Mittel-Hex 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
 
+test('Zonengröße per Griff am Rand ändern: radial wächst und schrumpft', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  const box = await page.locator('#map').boundingBox();
+  const cx = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  const cy = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  const cursor = async (): Promise<string> =>
+    page.locator('#map').evaluate((el) => (el as HTMLElement).style.cursor);
+  const radiusInList = async (): Promise<number> => {
+    const text =
+      (await page.locator('#zonelist > div').first().textContent()) ?? '';
+    const m = /Radius (\d+)/.exec(text);
+    return m === null ? -1 : Number(m[1]);
+  };
+  // Der Griff ist der screen-konstante Punkt am östlichen Rand; der
+  // ew-resize-Cursor markiert ihn. Östlich vom Zentrum absuchen.
+  const findHandle = async (): Promise<number> => {
+    for (let dx = 8; dx <= 480; dx += 8) {
+      await page.mouse.move(cx + dx, cy);
+      if ((await cursor()) === 'ew-resize') return cx + dx;
+    }
+    return -1;
+  };
+
+  await page.locator('#zonetool').click();
+  // Eine Zone zeichnen: Drag ein Hex ostwärts.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 70, cy, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  const initial = await radiusInList();
+  expect(initial, 'Zone ohne Radius in der Liste').toBeGreaterThanOrEqual(1);
+
+  // Griff packen und nach außen ziehen: der Radius wächst.
+  const handle = await findHandle();
+  expect(handle, 'Resize-Griff nicht gefunden').toBeGreaterThan(0);
+  await page.mouse.move(handle, cy);
+  await page.mouse.down();
+  await page.mouse.move(handle + 150, cy, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(radiusInList).toBeGreaterThan(initial);
+
+  // Griff zurück mit ins Zentrum: schrumpft auf 0 und bleibt dort (Clamp) —
+  // kleiner wird eine Zone nie.
+  const handle2 = await findHandle();
+  expect(
+    handle2,
+    'Resize-Griff nach dem Wachsen nicht gefunden',
+  ).toBeGreaterThan(0);
+  await page.mouse.move(handle2, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx, cy, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(radiusInList).toBe(0);
+
+  // Die Größe übersteht den Reload.
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect.poll(radiusInList).toBe(0);
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
 test('ENTF löscht frische Zone und Pin — auch bei Fokus im Beschriftungsfeld', async ({
   page,
 }) => {
