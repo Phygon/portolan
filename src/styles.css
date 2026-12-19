@@ -426,6 +426,36 @@ main.side-collapsed {
   color: var(--color-muted);
 }
 
+/* Über offener Karte schaltet der Hinweis um: die Ghost-Karte gehört zur
+   leeren Ansicht, und die kleine Zeile nennt, was ein Drop mit der Karte auf
+   dem Schirm macht. Der Satz spiegelt die Drop-Semantik — bei Merge statt
+   Ersetzen anpassen (index.html, .drop-note).
+   Während eines Drags ist der Outline des Wraps der Rahmen: die Border des
+   Hinweises würde sonst einen zweiten, 6 px daneben liegenden Rahmen zeigen. */
+#canvaswrap.dragging #drop {
+  border: none;
+}
+#drop .drop-note {
+  display: none;
+}
+#drop.on-map::before {
+  display: none;
+}
+#drop.on-map small:not(.drop-note) {
+  display: none;
+}
+#drop.on-map .drop-note {
+  display: block;
+}
+/* Über einer echten Karte muss der Schleier decken: die 42 % der leeren
+   Ansicht lassen helle Hexe durch, und die Zeile verblasst. */
+#drop.on-map {
+  background: rgba(11, 14, 19, 0.85);
+}
+#drop.on-map .drop-note {
+  color: var(--color-text);
+}
+
 /* Die einklappbaren Sidebar-Panels (Export, Region, Terrain) teilen sich einen
    Summary-Kopf: kleine Großbuchstaben-Label mit Dreieck, das beim Aufklappen
    kippt. Die Summary ist kein <h2>, weil das <details> semantisch führt. */

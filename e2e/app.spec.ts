@@ -1492,3 +1492,36 @@ test('Versionshistorie-Dialog zeigt das Changelog, neueste zuerst, mit Copyright
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Drop-Hinweis: über offener Karte nennt er den Ersatz, leer bleibt er stehen', async ({
+  page,
+}) => {
+  const drag = (type: string): Promise<void> =>
+    page.evaluate((t) => {
+      window.dispatchEvent(
+        new DragEvent(t, { bubbles: true, cancelable: true }),
+      );
+    }, type);
+
+  await page.goto('/');
+
+  // leerer Viewer: der Platzhalter steht schon von vornherein, ein Drag hält ihn
+  await drag('dragenter');
+  await expect(page.locator('#drop')).toBeVisible();
+  await expect(page.locator('#drop small:not(.drop-note)')).toBeVisible();
+  await drag('dragleave');
+  await expect(page.locator('#drop')).toBeVisible();
+
+  // offene Karte: derselbe Hinweis, aber die Zeile nennt, was der Drop tut
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#status')).toContainText('Regionen', {
+    timeout: 15_000,
+  });
+  await expect(page.locator('#drop')).toBeHidden();
+  await drag('dragenter');
+  await expect(page.locator('#drop')).toBeVisible();
+  await expect(page.locator('#drop .drop-note')).toBeVisible();
+  await expect(page.locator('#drop small:not(.drop-note)')).toBeHidden();
+  await drag('dragleave');
+  await expect(page.locator('#drop')).toBeHidden();
+});

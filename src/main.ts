@@ -1711,7 +1711,7 @@ promptBox.addEventListener('submit', (event) => {
   if (isRouteInput(text)) {
     const route = parseRoute(text, selected ?? { x: 0, y: 0 });
     // a `/`-token is the search, not an error: Enter neither commits nor flashes
-    if (route?.stoppedAt && route.stoppedAt.token.startsWith('/')) return;
+    if (route?.stoppedAt?.token.startsWith('/')) return;
     if (route?.stoppedAt) {
       // an unknown token ends the route: Enter refuses to commit a line it
       // cannot read to the end — nothing clears, the flash says why
@@ -3006,7 +3006,7 @@ function show(s: CrSummary, name: string, ms: number): void {
   pendingRestore = null;
   summary = s;
   currentName = name;
-  drop.hidden = true; // the hint is for an empty viewer only
+  drop.hidden = true; // the idle hint belongs to the empty view; a drag re-shows it
   // the Taschenrechner keeps its text unless the report on screen changes
   const sameMap = restore !== null || reportId(name, s.turn) === report;
   report = reportId(name, s.turn);
@@ -4007,13 +4007,16 @@ resize();
 let dragDepth = 0;
 const endDrag = (): void => {
   wrap.classList.remove('dragging');
+  drop.classList.remove('on-map');
   drop.hidden = Boolean(summary); // keep the hint only while nothing is loaded
 };
 window.addEventListener('dragenter', (event) => {
   event.preventDefault();
   dragDepth++;
   wrap.classList.add('dragging');
-  if (!summary) drop.hidden = false;
+  // über offener Karte zeigt derselbe Hinweis, was der Drop mit ihr macht
+  drop.classList.toggle('on-map', summary !== null);
+  drop.hidden = false;
 });
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('dragleave', () => {
