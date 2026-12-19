@@ -32,9 +32,8 @@ while the pointer is elsewhere). `Insel-Markierung` switches that outline off,
 off (flat terrain colours instead). The three checkboxes are remembered across
 reloads (`localStorage`, key `portolan.view.v1`). In the sidebar, the **Terrain** heading
 (the last block, behind the region detail) folds the legend away, and so does the app
-remember (`terrainOpen` in the same key). The **Suche** field at the top of the sidebar finds any named region or
-island — umlaut- and typo-tolerant, Enter or click jumps to it and the map flies there. The
-**Insel** field below it shows the name of that
+remember (`terrainOpen` in the same key). The prompt box at the bottom of the map searches by name: a leading `/` (or a `/name` token inside a route line) finds any named region or island — umlaut- and typo-tolerant, Enter appends the route leg and Shift+Enter jumps to it and the map flies there. The
+**Insel** field in the sidebar shows the name of that
 region's island and can be edited: the disk button at the end of the field (or Enter)
 renames the whole landmass on the map
 and remembers it for this map (`localStorage`, key `portolan.island-names.v2`, keyed by
