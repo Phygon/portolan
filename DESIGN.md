@@ -16,6 +16,12 @@ guessing.
 
 ## 1. CR grammar (as csmapfx reads it)
 
+Eressea ships two report formats: the **CR** (Computer Report) — the
+machine-readable one this project parses — and the **NR**, a human-readable
+text report. Party and unit numbers differ between them: **base 10 in the CR**,
+**base 36 in the NR and in its messages**. The CR parser needs no conversion;
+anything cross-referenced from NR text or message logs does (base 36 → 10).
+
 Line-oriented text. After optional indentation a line is one of:
 
 | form         | example                                           | meaning                                                                                                                                        |
@@ -558,6 +564,7 @@ Der Rechtsklick auf eine Region öffnet ein Kopiermenü — portolan's Version v
 - **CR dialects**: only the current Eressea server output is covered. Older E1/E2
   reports and csmapfx's own saved "map CRs" may need fixture coverage.
 - Region **ids** are base36 in some dialects; we keep the tag value verbatim.
+  (Party/unit ids are base 36 in NRs and messages but base 10 in CRs — §1.)
 - Duplicate (x,y,plane) regions (merged reports) currently both draw; last one
   wins for hit testing. Real scale: the 1474 full-map report has 111 such cells.
 - Later milestones: region names and `x:y` coordinates at zoom (done), island labels (done, from `Insel`
