@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { NEIGHBOURS } from '../src/render/hex.ts';
 import {
+  clampFreeCells,
   clampZoneLabel,
   clampZoneRadius,
   diskCells,
   hexDistance,
   isZoneColorId,
+  MAX_FREE_CELLS,
   MAX_ZONE_LABEL,
   MAX_ZONE_RADIUS,
   shapeCells,
@@ -83,6 +85,27 @@ describe('clampZoneRadius', () => {
   it('unusable values fall to 0', () => {
     expect(clampZoneRadius(Number.NaN)).toBe(0);
     expect(clampZoneRadius(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe('clampFreeCells', () => {
+  it('keeps a list within the cap untouched (no copy)', () => {
+    const cells: [number, number][] = [
+      [0, 0],
+      [1, 0],
+    ];
+    expect(clampFreeCells(cells)).toBe(cells);
+  });
+
+  it('trims an overlong list to the first MAX_FREE_CELLS', () => {
+    const cells: [number, number][] = Array.from(
+      { length: MAX_FREE_CELLS + 50 },
+      (_, i) => [i, 0] as [number, number],
+    );
+    const trimmed = clampFreeCells(cells);
+    expect(trimmed).toHaveLength(MAX_FREE_CELLS);
+    expect(trimmed[0]).toEqual([0, 0]);
+    expect(trimmed[MAX_FREE_CELLS - 1]).toEqual([MAX_FREE_CELLS - 1, 0]);
   });
 });
 

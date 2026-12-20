@@ -28,6 +28,22 @@ export function clampZoneRadius(radius: number): number {
 }
 
 /**
+ * The most hexes a free-form zone holds (decision 2026-12-15): a brush
+ * stroke stops adding cells past this and `parseZone` trims an overlong
+ * stored shape, bounding storage and the per-frame draw the way
+ * MAX_ZONE_RADIUS bounds a disk (radius 10 is 331 hexes). The selection
+ * conversion (§14) clamps to the same cap.
+ */
+export const MAX_FREE_CELLS = 777;
+
+/** Trim a free-form cell list to MAX_FREE_CELLS, keeping the first ones. */
+export function clampFreeCells(cells: [number, number][]): [number, number][] {
+  return cells.length <= MAX_FREE_CELLS
+    ? cells
+    : cells.slice(0, MAX_FREE_CELLS);
+}
+
+/**
  * Every hex within `radius` steps of the centre hex — hex distance, grown one
  * ring per step, centre first. The same ring growth the lighthouse zone uses,
  * so a user disk and a tower's protection area read alike. Uncapped here: the

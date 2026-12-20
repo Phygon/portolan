@@ -470,8 +470,9 @@ output is byte-identical to the input (`Andune.cr`: 33,895 bytes both ways).
 (`#pngdlg`, the web form of csmapfx's `FXExportDlg`: Regionsgröße-Ladder 1…128, Namen/
 Koordinaten/Inselnamen an/aus, schwarzer oder weißer Hintergrund). The dialog adds the
 scope csmapfx does not have — the canvas as it is (`Ansicht`, `captureView`, device
-pixels included, everything else disabled), the whole plane (`ganze Karte`), or the
-selected island — and answers every choice with the size it really produces, including
+pixels included, everything else disabled), the whole plane (`ganze Karte`), the
+selected island, or the marked regions (§14: windowed to their bounds at native
+tile size, no rings) — and answers every choice with the size it really produces, including
 when the pixel budget shrinks a chosen zoom. Options:
 
 - **Zoomstufe**: `automatisch` (the budget fit; an island's automatic size is
@@ -709,6 +710,10 @@ Radius) in der Optik der Leuchtturm-Schutzbereiche (farbige Wash-Fläche +
 heller Umriss), verschieb- und löschbar, pro Report persistiert. Freie Form ist
 späteres Mitglied der Shape-Union — der Renderer braucht dafür keinen Umbau.
 
+**Freie Formen** entstehen derzeit nur durch die Umwandlung einer
+Regions-Auswahl (§14, decided 2026-12-20); der Pinsel aus dem
+unmerged `freie-zonen-pinsel`-Branch ist noch nicht übernommen.
+
 **Kernidee: Die Leuchtturm-Pipeline ist formagnostic.** `src/render/zones.ts`
 stellt die zwei geteilten Teile: `diskCells(center, radius)` (das
 Frontier-Wachstum, ein Ring pro Schritt, Zentrum zuerst) und `zoneOutline`
@@ -939,3 +944,41 @@ Körper, neueste zuerst, Copyright und Build-Stempel im Fuß. Gerendert wird üb
 `lastSeenBuild` in localStorage — ein Update-Badge gibt es vorerst nicht. Das
 Format lässt das später ohne Änderung zu; der Build-Stempel ist der Anker für
 „neußer als“.
+
+## 14. Auswahl-Werkzeug (decided 2026-12-20)
+
+Drittes Overlay-Werkzeug neben Zonen (§11) und Pins (§12), nach csmapfx'
+Region-Auswahl: Regionen markieren, um sie als Arbeitsbereich zu haben —
+**flüchtig und nicht-destruktiv**. Die Auswahl wird nie gespeichert, die
+Karte wird nie verändert, es gibt kein Entfernen und kein Merge (beide
+bewusst verworfen, Entscheidung 2026-12-20: der CR-Export bleibt derivativ
+und der Parser verlustbehaftet — ein Edit-Modell bräuchte einen vollständigen
+Serializer).
+
+**Geste:** Klick toggelt ein Hex, Drag malt (erstes Hex entscheidet
+Hinzu-/Entfernen); nur Regionen der sichtbaren Ebene, leere Zellen nicht
+wählbar; Esc/Rechtsklick beendet. Die Detail-Auswahl (`selectedRegion`)
+bleibt unberührt. **Zeichnung:** Wash + Umriss aus `zones.ts` (`zoneOutline`)
+in Akzent-Cyan, unter Route/Pins. **Panel-Operationen** (alle auf der
+aktuellen Ebene): Alle · Alle Inseln · Keine · Invertieren · Erweitern
+(+1 Ring) · Inseln (ganze Landmasse). „Alle Inseln“ nutzt die
+Landmassen-Definition von `resolveIslands` (Flood-Stopp Ozean/Mahlstrom/
+Feuerwand) — Auswahl und Karte meinen dasselbe. Ebenenwechsel leert die
+Auswahl (`setData`).
+
+**Pure Logik** in `src/render/selection.ts` (Set von `x,y,plane`-Keys,
+`test/selection.test.ts`); `MapView` hält nur den Zustand und feuert
+`onSelectionChange`.
+
+**Abnehmer:** PNG-Bereich „markierte Regionen“ (§5: Fenster aus der
+Bounds der Auswahl, native Kachelgröße, keine Ringe) und die Legende zählt
+bei nicht-leerer Auswahl die markierten Hexe statt Insel/Gesamtkarte.
+
+**In Zone umwandeln** (decided 2026-12-20): Die Auswahl wird zur
+freien Zone (`kind: 'free'`, §11) — Zellen in Ebenen-Reihenfolge,
+gestutzt auf `MAX_FREE_CELLS` = 777 (Entscheidung 2026-12-15, aus dem
+unmerged `freie-zonen-pinsel`-Branch übernommen, zusammen mit
+`clampFreeCells` und dem `parseZone`-Trim; der Pinsel selbst bleibt
+dort). Danach leert sich die Auswahl und das Zonen-Werkzeug übernimmt,
+damit die frische Zone gleich beschriftet werden kann. Farbe ist die
+aktuelle Zonenfarbe.

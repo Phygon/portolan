@@ -31,6 +31,7 @@ import {
   resolveIslands,
 } from './islands.ts';
 import { clampPinLabel, type UserPin } from './pins.ts';
+import { paintCell, selectionCells, selectionKey } from './selection.ts';
 import {
   isCompleteHarbor,
   isLandingSpot,
@@ -58,8 +59,8 @@ import {
   zoneOutline,
 } from './zones.ts';
 
-/** The overlay tool the map is in: none, the zone tool (§11), or the pin tool (§12). */
-export type OverlayTool = 'none' | 'zone' | 'pin';
+/** The overlay tool the map is in: none, the zone tool (§11), the pin tool (§12), or the selection tool (§14). */
+export type OverlayTool = 'none' | 'zone' | 'pin' | 'select';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
@@ -79,6 +80,11 @@ const LANDING_RING_K = 0.9;
  */
 const LIGHTHOUSE_ZONE_FILL = 'rgba(158, 162, 168, 0.2)';
 const LIGHTHOUSE_ZONE_OUTLINE = 'rgba(255, 255, 255, 0.4)';
+/** Selection wash and outline (DESIGN.md §14): the app accent, like the
+ *  active tool buttons wear it. */
+const SELECTION_HEX = '#22d3ee';
+const SELECTION_WASH_ALPHA = 0.3;
+const SELECTION_OUTLINE_ALPHA = 0.9;
 /**
  * User-zone wash and outline (DESIGN.md §11, decision 2026-12-10): the same
  * recipe as the lighthouse zone in the palette colour, a touch stronger —
@@ -315,6 +321,11 @@ export class MapView {
   /** fired when the user pans, zooms or fits, so the app can remember the view */
   onView: ((viewport: Viewport) => void) | null = null;
 
+  /** Fired when the region selection changes, with its hex count — `main.ts`
+   *  answers by refreshing the panel count, the legend and the PNG scope
+   *  (DESIGN.md §14). */
+  onSelectionChange: ((count: number) => void) | null = null;
+
   /** csmapfx shows island names at any zoom (Shift-F5 there); this is its switch. */
   showIslands = true;
 
@@ -460,6 +471,8 @@ export class MapView {
     this.route = null; // a route belongs to the plane and selection it was typed on
     this.selectedZoneId = null; // a zone selection belongs to the plane too
     this.selectedPinId = null; // and a pin selection with it
+    this.selection.clear(); // a region selection belongs to the plane too (§14)
+    this.selectionDrag = null;
     this.fit();
   }
 
@@ -548,6 +561,83 @@ export class MapView {
   /** the landmass of the region the sidebar is showing, `undefined` if nothing is selected */
   get selectedLandmass(): Landmass | undefined {
     return this.islandAt(this.selectedRegion);
+  }
+
+  // -------------------------------------------------------------------------
+  // Region selection (DESIGN.md §14)
+  // -------------------------------------------------------------------------
+
+  /** how many hexes of the current plane are selected */
+  get selectionCount(): number {
+    return this.selection.size;
+  }
+
+  /** the selected hexes as regions, in the plane's own order */
+  selectionRegions(): Region[] {
+    return this.regions.filter((r) =>
+      this.selection.has(selectionKey(r.x, r.y, r.plane)),
+    );
+  }
+
+  /** Replace the selection (panel operations) and redraw. */
+  setSelection(next: ReadonlySet<string>): void {
+    this.selection = new Set(next);
+    this.draw();
+    this.notifySelection();
+  }
+
+  /** Empty the selection and redraw. */
+  clearSelection(): void {
+    if (this.selection.size === 0) return;
+    this.selection.clear();
+    this.draw();
+    this.notifySelection();
+  }
+
+  private notifySelection(): void {
+    if (this.onSelectionChange) this.onSelectionChange(this.selection.size);
+  }
+
+  /** The selection wash and outline, under the shipping icons (§14). */
+  private drawSelection(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    if (this.selection.size === 0) return;
+    const { ctx } = this;
+    const s = this.scale;
+    const cells = selectionCells(this.selection, this.plane);
+    const inView = (px: number, py: number): boolean =>
+      !(
+        px + CELL_W < viewMinX ||
+        px > viewMaxX ||
+        py + CELL_W < viewMinY ||
+        py > viewMaxY
+      );
+    const wash = new Path2D();
+    for (const { x, y } of cells) {
+      const { px, py } = cellToPixel(x, y);
+      if (inView(px, py)) hexOutline(wash, px, py);
+    }
+    ctx.fillStyle = zoneRgba(SELECTION_HEX, SELECTION_WASH_ALPHA);
+    ctx.fill(wash);
+    const path = new Path2D();
+    for (const { x, y, edge } of zoneOutline(
+      cells.map((c) => [c.x, c.y] as [number, number]),
+    )) {
+      const { px, py } = cellToPixel(x, y);
+      if (!inView(px, py)) continue;
+      const [a, b] = NEIGHBOUR_EDGES[edge]!;
+      const va = HEX_VERTICES[a]!;
+      const vb = HEX_VERTICES[b]!;
+      path.moveTo(px + va[0], py + va[1]);
+      path.lineTo(px + vb[0], py + vb[1]);
+    }
+    ctx.strokeStyle = zoneRgba(SELECTION_HEX, SELECTION_OUTLINE_ALPHA);
+    ctx.lineWidth = 2 / s;
+    ctx.stroke(path);
   }
 
   /**
@@ -983,6 +1073,8 @@ export class MapView {
       this.drawLighthouseZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
     // user zones join the wash layer, under the shipping icons
     this.drawUserZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
+    // the region selection is a wash too, under the icons (§14)
+    this.drawSelection(viewMinX, viewMinY, viewMaxX, viewMaxY);
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
     if (!this.showHarbors && !this.showShips && !this.showLanding) return;
     this.drawShippingIcons(viewMinX, viewMinY, viewMaxX, viewMaxY);
@@ -1057,6 +1149,15 @@ export class MapView {
     }
   >();
   private activeOverlay: OverlayTool = 'none';
+  /** the region selection of the current plane (§14); ephemeral, never persisted */
+  private selection = new Set<string>();
+  /** the running paint drag: its direction (decided by the first hex the
+   *  drag touches — `null` while it is still on empty map) and the last hex
+   *  painted, so a move only paints when the hex changes */
+  private selectionDrag: {
+    add: boolean | null;
+    lastKey: string;
+  } | null = null;
   private zoneColorId: ZoneColorId = 'red';
   private selectedZoneId: string | null = null;
   /** the live disk while a draw drag runs (centre set, radius grows) */
@@ -1098,6 +1199,7 @@ export class MapView {
     this.zoneAnchor = null;
     this.pinMove = null;
     this.pinAnchor = null;
+    this.selectionDrag = null; // the selection itself survives the tool switch
     if (tool !== 'zone') this.selectedZoneId = null;
     if (tool !== 'pin') this.selectedPinId = null;
     // the overlay cursors (grab/grabbing) do not survive the mode change;
@@ -1569,6 +1671,29 @@ export class MapView {
     return geo;
   }
 
+  /**
+   * Create a free-form zone from a cell list — the selection conversion
+   * (§14) builds one from the marked hexes; the brush does not exist yet.
+   * Same shape as `addZone`: current colour, empty caption, selected and
+   * announced, so the zone panel takes over the caption field.
+   */
+  addFreeZone(cells: [number, number][]): void {
+    if (cells.length === 0) return;
+    const zone: UserZone = {
+      id: crypto.randomUUID(),
+      plane: this.plane,
+      color: this.zoneColorId,
+      shape: { kind: 'free', cells },
+      label: '',
+    };
+    this.userZones = [...this.userZones, zone];
+    this.selectedZoneId = zone.id;
+    this.invalidateZoneGeometry();
+    this.notifyZones();
+    if (this.onZoneSelect) this.onZoneSelect(zone);
+    this.draw();
+  }
+
   private addZone(center: { x: number; y: number }, radius: number): void {
     const zone: UserZone = {
       id: crypto.randomUUID(),
@@ -1712,29 +1837,15 @@ export class MapView {
       const lineAlpha = selected ? 1 : USER_ZONE_OUTLINE_ALPHA;
       const lineWidth = selected ? 3 : 2;
       stroke(outline, color.hex, lineAlpha, lineWidth);
-      // Mittelpunkt: Punkt und Umriss des Kern-Hexes — bei der Disk das
-      // Zentrum, bei freier Form der Centroid der Zellmitten; beides folgt
-      // dem Verschiebe-Preview.
-      let cx = 0;
-      let cy = 0;
-      if (zone.shape.kind === 'disk') {
-        const c = zone.shape.center;
-        const p = cellCenter(c.x + (shift?.dx ?? 0), c.y + (shift?.dy ?? 0));
-        cx = p.px;
-        cy = p.py;
-      } else if (cells.length > 0) {
-        let sx = 0;
-        let sy = 0;
-        for (const [x, y] of cells) {
-          const p = cellCenter(x, y);
-          sx += p.px;
-          sy += p.py;
-        }
-        cx = sx / cells.length;
-        cy = sy / cells.length;
-      } else {
-        continue; // leere freie Form: kein Zentrum, nichts zu markieren
-      }
+      // Mittelpunkt: Punkt und Umriss des Kern-Hexes — immer das
+      // Verschiebe-Hex (`zoneCenter`: Disk-Zentrum, sonst der gerundete
+      // Schwerpunkt), damit Markierung, Griff und Name auf demselben Hex
+      // liegen. Folgt dem Verschiebe-Preview.
+      if (zone.shape.kind === 'free' && cells.length === 0) continue;
+      const c = zoneCenter(zone);
+      const p = cellCenter(c.x + (shift?.dx ?? 0), c.y + (shift?.dy ?? 0));
+      const cx = p.px;
+      const cy = p.py;
       dot(cx, cy, color.hex);
       const core = hexOutline(new Path2D(), cx - HEX_W / 2, cy - HEX_H / 2);
       ctx.strokeStyle = zoneRgba(color.hex, lineAlpha);
@@ -2928,6 +3039,23 @@ export class MapView {
       this.pinAnchor = { x, y };
       this.updateOverlayCursor(e.clientX, e.clientY);
       this.draw();
+    } else if (e.button === 0 && this.activeOverlay === 'select') {
+      // selection tool (§14): the press toggles the hex; the drag then
+      // paints in the direction the first hex decided (selected → erase,
+      // unselected → add). The gesture arms even on empty map — the
+      // direction is decided by the first region the drag touches.
+      e.preventDefault();
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
+      if (this.byCell.has(this.keyOf(x, y))) {
+        const key = selectionKey(x, y, this.plane);
+        const add = !this.selection.has(key);
+        this.selection = paintCell(this.selection, x, y, this.plane, add);
+        this.selectionDrag = { add, lastKey: key };
+        this.draw();
+        this.notifySelection();
+      } else {
+        this.selectionDrag = { add: null, lastKey: '' };
+      }
     }
   };
 
@@ -2963,6 +3091,28 @@ export class MapView {
         this.pinMove.dx = x - this.pinAnchor.x;
         this.pinMove.dy = y - this.pinAnchor.y;
         this.draw();
+        return;
+      }
+      if (this.selectionDrag) {
+        const key = selectionKey(x, y, this.plane);
+        if (
+          key !== this.selectionDrag.lastKey &&
+          this.byCell.has(this.keyOf(x, y))
+        ) {
+          this.selectionDrag.lastKey = key;
+          // the first region decides the direction, like the press does
+          if (this.selectionDrag.add === null)
+            this.selectionDrag.add = !this.selection.has(key);
+          this.selection = paintCell(
+            this.selection,
+            x,
+            y,
+            this.plane,
+            this.selectionDrag.add,
+          );
+          this.draw();
+          this.notifySelection();
+        }
         return;
       }
     }
@@ -3029,6 +3179,8 @@ export class MapView {
         if (move.dx !== 0 || move.dy !== 0)
           this.commitPinMove(move.id, move.dx, move.dy);
         this.draw();
+      } else if (this.selectionDrag) {
+        this.selectionDrag = null;
       } else {
         this.zoneAnchor = null;
         this.pinAnchor = null;

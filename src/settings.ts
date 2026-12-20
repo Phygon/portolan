@@ -18,6 +18,7 @@ import { del, get, set } from 'idb-keyval';
 import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
+  clampFreeCells,
   clampZoneLabel,
   clampZoneRadius,
   isZoneColorId,
@@ -892,7 +893,7 @@ function parseZone(raw: unknown): UserZone | null {
       id,
       plane,
       color,
-      shape: { kind: 'free', cells },
+      shape: { kind: 'free', cells: clampFreeCells(cells) },
       label,
       ...(hidden === undefined ? {} : { hidden }),
     };

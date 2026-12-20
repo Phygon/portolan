@@ -25,7 +25,7 @@ import type { TerrainSprites } from '../render/sprites.ts';
 import { PngEncoder, srgbChunk, textChunk } from './png-stream.ts';
 
 /** Which window to paint. */
-export type ImageScope = 'view' | 'plane' | 'island';
+export type ImageScope = 'view' | 'plane' | 'island' | 'selection';
 
 /**
  * Getting a map out of the browser: the report back out as `.cr` with the island
@@ -146,6 +146,8 @@ export interface ImageOptions {
  *  - `plane`: the whole plane that is on screen, at whatever resolution the pixel
  *    budget leaves (a whole Eressea map lands near 5000 x 5000)
  *  - `island`: the selected island, at native tile size with a few rings of ocean
+ *  - `selection`: the marked regions (§14), windowed to their bounds at native
+ *    tile size — no rings, the selection is already the shape the user chose
  *
  * Every scope is written by the `PngEncoder` — even the screenshot and the
  * small single-canvas paints — so every file carries the same chunks: sRGB and
@@ -175,7 +177,12 @@ export async function buildImageExport(
   // A chosen zoom is honoured exactly — the pixel budget no longer shrinks it,
   // it decides instead *how* the file is painted (one canvas or bands).
   const box = windowFor(view, options.scope, options.hexPx);
-  if (!box || (options.scope === 'island' && !island)) return undefined;
+  if (
+    !box ||
+    (options.scope === 'island' && !island) ||
+    (options.scope === 'selection' && view.selectionRegions().length === 0)
+  )
+    return undefined;
 
   const request: ExportRequest = {
     regions: view.currentRegions,
@@ -267,7 +274,9 @@ function exportComment(
       ? 'Screen view'
       : scope === 'plane'
         ? 'Full plane'
-        : 'Selected island',
+        : scope === 'selection'
+          ? 'Selected regions'
+          : 'Selected island',
   ];
   if (scope === 'view') {
     if (screenZoom !== undefined && Number.isFinite(screenZoom))
@@ -343,6 +352,15 @@ function windowFor(
       ...budget,
       ...(hexPx === undefined ? {} : { hexPx }),
     });
+  if (scope === 'selection') {
+    const cells = view.selectionRegions();
+    return cells.length > 0
+      ? exportWindow(boundsOf(cells), {
+          ...budget,
+          hexPx: hexPx ?? NATIVE_HEX_PX,
+        })
+      : undefined;
+  }
   const island = view.selectedLandmass;
   return island
     ? exportWindow(boundsOf(island.cells), {

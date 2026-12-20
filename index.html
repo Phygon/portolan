@@ -170,6 +170,19 @@
       >
         <i data-lucide="map-pin" width="15" height="15"></i>
       </button>
+      <!-- Auswahl-Werkzeug (DESIGN.md §14): Regionen markieren, flüchtig —
+           nur für PNG-Bereich und Legenden-Zählung. Aktiver Zustand über
+           aria-pressed + Akzent-Klassen (main.ts). -->
+      <button
+        id="selecttool"
+        type="button"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        aria-pressed="false"
+        aria-label="Auswahl-Werkzeug"
+        title="Auswahl-Werkzeug — Klick toggelt ein Hex · Drag malt · Esc beendet"
+      >
+        <i data-lucide="box-dashed" width="15" height="15"></i>
+      </button>
       <div id="viewmenu" class="relative">
         <button
           id="viewbtn"
@@ -350,12 +363,12 @@
           id="zonepanel"
           class="absolute right-3 top-3 z-30 hidden w-60 flex-col gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
         >
-          <div class="flex items-baseline justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
             <span
               class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
               >Zonen</span
             >
-            <span id="zonecount" class="text-[11px] text-muted tabular-nums"></span>
+            <span id="zonecount" class="min-h-[1.5em] text-[11px] leading-[1.5] text-muted tabular-nums"></span>
           </div>
           <div id="zonecolors" class="flex flex-wrap gap-1.5"></div>
           <!-- Beschriftungsfeld der gewählten Zone (decision 2026-12-14,
@@ -379,12 +392,12 @@
           id="pinpanel"
           class="absolute right-3 top-3 z-30 hidden w-60 flex-col gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
         >
-          <div class="flex items-baseline justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
             <span
               class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
               >Pins</span
             >
-            <span id="pincount" class="text-[11px] text-muted tabular-nums"></span>
+            <span id="pincount" class="min-h-[1.5em] text-[11px] leading-[1.5] text-muted tabular-nums"></span>
           </div>
           <div id="pincolors" class="flex flex-wrap gap-1.5"></div>
           <input
@@ -397,6 +410,74 @@
           <div id="pinlist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
           <p class="text-[11px] leading-snug text-muted">
             Klick: Pin setzen · Drag auf Pin: verschieben · Esc oder Rechtsklick: beenden
+          </p>
+        </div>
+        <!-- Auswahl-Panel (DESIGN.md §14): Operationen auf der flüchtigen
+             Regions-Auswahl dieser Ebene, sichtbar nur im Auswahl-Werkzeug. -->
+        <div
+          id="selectpanel"
+          class="absolute right-3 top-3 z-30 hidden w-60 flex-col gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span
+              class="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase"
+              >Auswahl</span
+            >
+            <span id="selectcount" class="min-h-[1.5em] text-[11px] leading-[1.5] text-muted tabular-nums"></span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              id="select-none"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control"
+            >
+              Keine
+            </button>
+            <button
+              id="select-all"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control"
+            >
+              Alle
+            </button>
+            <button
+              id="select-invert"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control"
+            >
+              Invertieren
+            </button>
+            <button
+              id="select-islands-all"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control"
+            >
+              Alle Inseln
+            </button>
+            <button
+              id="select-extend"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control disabled:cursor-default disabled:opacity-45"
+            >
+              Erweitern (+1 Ring)
+            </button>
+            <button
+              id="select-expand-islands"
+              type="button"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-1 text-left text-[12px] text-text hover:bg-control disabled:cursor-default disabled:opacity-45"
+            >
+              Inseln (ganze Landmasse)
+            </button>
+            <button
+              id="select-to-zone"
+              type="button"
+              class="col-span-2 cursor-pointer rounded border border-accent bg-control px-2 py-1 text-left text-[12px] text-accent hover:bg-control disabled:border-line disabled:cursor-default disabled:text-muted disabled:opacity-45"
+            >
+              In Zone umwandeln
+            </button>
+          </div>
+          <p class="text-[11px] leading-snug text-muted">
+            Klick: Hex umschalten · Drag: malen · Esc oder Rechtsklick: beenden
           </p>
         </div>
         <div id="loading" hidden>
@@ -616,6 +697,7 @@
             <option value="plane">ganze Karte</option>
             <option value="view">Ansicht (1:1 vom Bildschirm)</option>
             <option value="island" name="island">gewählte Insel</option>
+            <option value="selection" name="selection">markierte Regionen</option>
           </select>
         </label>
         <div id="pngopts" class="grid gap-2.5">

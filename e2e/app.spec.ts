@@ -1525,3 +1525,109 @@ test('Drop-Hinweis: über offener Karte nennt er den Ersatz, leer bleibt er steh
   await drag('dragleave');
   await expect(page.locator('#drop')).toBeHidden();
 });
+
+test('Auswahl-Werkzeug: Alle nimmt die ganze Ebene, Drag malt, PNG-Bereich folgt', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  await page.locator('#selecttool').click();
+  await expect(page.locator('#selectpanel')).toBeVisible();
+  await expect(page.locator('#selecttool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#selectcount')).toHaveText('');
+
+  // Das Auftauchen der Zählung darf das Panel nicht verschieben: die erste
+  // Schaltfläche behält ihre Position, wenn „6 markiert“ erscheint.
+  const firstButtonY = (await page.locator('#select-all').boundingBox())?.y;
+  // „Alle“ nimmt die ganze Ebene (tiny.cr hat 6 Regionen auf Ebene 0).
+  await page.locator('#select-all').click();
+  await expect(page.locator('#selectcount')).toHaveText('6 markiert');
+  expect((await page.locator('#select-all').boundingBox())?.y).toBe(
+    firstButtonY,
+  );
+  await page.locator('#select-invert').click();
+  await expect(page.locator('#selectcount')).toHaveText('');
+
+  // Ein Drag malt die Hexe, die er streift: eine Serpentine über die ganze
+  // Canvas trifft sicher jede der wenigen Regionen von tiny.cr.
+  const box = await page.locator('#map').boundingBox();
+  const left = (box?.x ?? 0) + (box?.width ?? 0) * 0.05;
+  const right = (box?.x ?? 0) + (box?.width ?? 0) * 0.95;
+  const top = (box?.y ?? 0) + (box?.height ?? 0) * 0.1;
+  const bottom = (box?.y ?? 0) + (box?.height ?? 0) * 0.9;
+  await page.mouse.move(left, top);
+  await page.mouse.down();
+  for (let row = 0; row < 6; row++) {
+    const y = top + ((bottom - top) * row) / 5;
+    await page.mouse.move(row % 2 === 0 ? right : left, y, { steps: 20 });
+  }
+  await page.mouse.up();
+  await expect(page.locator('#selectcount')).toHaveText(/\d+ markiert/);
+
+  // Der PNG-Dialog bietet die markierten Regionen als Bereich an.
+  await page.locator('#exportpng').click();
+  await expect(page.locator('#pngdlg')).toBeVisible();
+  await expect(page.locator('#pngscope option[name=selection]')).toBeEnabled();
+  await page.locator('#pngscope').selectOption('selection');
+  await expect(page.locator('#pngsize')).toContainText('Auswahl');
+  await page.locator('#pngcancel').click();
+  await expect(page.locator('#pngdlg')).toBeHidden();
+
+  // „Keine“ leert die Auswahl wieder.
+  await page.locator('#select-none').click();
+  await expect(page.locator('#selectcount')).toHaveText('');
+
+  // Esc beendet das Werkzeug, die Auswahl bleibt aber stehen.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#selectpanel')).toBeHidden();
+  await expect(page.locator('#selecttool')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('Auswahl in Zone umwandeln: freie Zone entsteht, Werkzeug wechselt', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  await page.locator('#selecttool').click();
+  await page.locator('#select-all').click();
+  await expect(page.locator('#selectcount')).toHaveText('6 markiert');
+  await expect(page.locator('#select-to-zone')).toBeEnabled();
+
+  await page.locator('#select-to-zone').click();
+  // Das Zonen-Werkzeug übernimmt, die Zone ist gewählt und beschriftbar,
+  // die Markierung ist leer.
+  await expect(page.locator('#zonetool')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#zonepanel')).toBeVisible();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+  await expect(page.locator('#selectcount')).toHaveText('');
+  await expect(page.locator('#zonelabel')).toBeFocused();
+
+  // Die Zone übersteht den Reload (persistiert wie jede andere).
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('#zonetool').click();
+  await expect(page.locator('#zonecount')).toHaveText('1 Zone');
+
+  expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
+});

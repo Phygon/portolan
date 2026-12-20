@@ -1,4 +1,5 @@
 import {
+  BoxDashed,
   Calculator,
   CircleDashed,
   Compass,
@@ -46,9 +47,17 @@ import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
 import { MapView, type OverlayTool } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
+import {
+  expandIslands,
+  extendSelection,
+  invertSelection,
+  selectAll,
+  selectAllIslands,
+} from './render/selection.ts';
 import { shippingHover } from './render/shipping.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import {
+  clampFreeCells,
   ZONE_COLORS,
   type ZoneColorId,
   zoneCenter,
@@ -113,6 +122,7 @@ import {
 // sie gegen SVGs und kopiert deren Attribute (class, width, height).
 createIcons({
   icons: {
+    BoxDashed,
     Calculator,
     CircleDashed,
     Compass,
@@ -207,6 +217,16 @@ const pinColors = $<HTMLDivElement>('pincolors');
 const pinLabelInput = $<HTMLInputElement>('pinlabel');
 const pinList = $<HTMLDivElement>('pinlist');
 const pinCount = $<HTMLSpanElement>('pincount');
+const selecttoolButton = $<HTMLButtonElement>('selecttool');
+const selectPanel = $<HTMLDivElement>('selectpanel');
+const selectCount = $<HTMLSpanElement>('selectcount');
+const selectAllButton = $<HTMLButtonElement>('select-all');
+const selectIslandsAllButton = $<HTMLButtonElement>('select-islands-all');
+const selectNoneButton = $<HTMLButtonElement>('select-none');
+const selectInvertButton = $<HTMLButtonElement>('select-invert');
+const selectExtendButton = $<HTMLButtonElement>('select-extend');
+const selectExpandIslandsButton = $<HTMLButtonElement>('select-expand-islands');
+const selectToZoneButton = $<HTMLButtonElement>('select-to-zone');
 const side = $<HTMLElement>('side');
 const mainEl = document.querySelector<HTMLElement>('main');
 const sideToggle = $<HTMLButtonElement>('sidetoggle');
@@ -736,6 +756,7 @@ function setOverlayTool(tool: OverlayTool): void {
   view.setOverlayTool(tool);
   const zoneOn = tool === 'zone';
   const pinOn = tool === 'pin';
+  const selectOn = tool === 'select';
   zonetoolButton.setAttribute('aria-pressed', String(zoneOn));
   zonetoolButton.classList.toggle('border-accent', zoneOn);
   zonetoolButton.classList.toggle('text-accent', zoneOn);
@@ -744,11 +765,81 @@ function setOverlayTool(tool: OverlayTool): void {
   pintoolButton.classList.toggle('border-accent', pinOn);
   pintoolButton.classList.toggle('text-accent', pinOn);
   togglePanel(pinPanel, pinOn);
+  selecttoolButton.setAttribute('aria-pressed', String(selectOn));
+  selecttoolButton.classList.toggle('border-accent', selectOn);
+  selecttoolButton.classList.toggle('text-accent', selectOn);
+  togglePanel(selectPanel, selectOn);
   if (zoneOn) renderZoneList();
   if (pinOn) renderPinList();
+  if (selectOn) renderSelectCount();
   if (!zoneOn) zoneLabelInput.value = '';
   if (!pinOn) pinLabelInput.value = '';
 }
+
+/** Panel count and the enabled state of the operations that need a selection. */
+function renderSelectCount(): void {
+  const count = view.selectionCount;
+  selectCount.textContent = count > 0 ? `${count} markiert` : '';
+  selectExtendButton.disabled = count === 0;
+  selectExpandIslandsButton.disabled = count === 0;
+  selectToZoneButton.disabled = count === 0;
+}
+
+/** A panel operation on the current plane's regions. */
+function applySelection(next: ReadonlySet<string>): void {
+  view.setSelection(next);
+}
+
+selectAllButton.addEventListener('click', () =>
+  applySelection(selectAll(view.currentRegions)),
+);
+selectIslandsAllButton.addEventListener('click', () =>
+  applySelection(selectAllIslands(view.currentRegions)),
+);
+selectNoneButton.addEventListener('click', () => view.clearSelection());
+selectInvertButton.addEventListener('click', () =>
+  applySelection(invertSelection(currentSelectionSet(), view.currentRegions)),
+);
+selectExtendButton.addEventListener('click', () =>
+  applySelection(extendSelection(currentSelectionSet(), view.currentRegions)),
+);
+selectExpandIslandsButton.addEventListener('click', () =>
+  applySelection(expandIslands(currentSelectionSet(), view.currentRegions)),
+);
+
+// Die Auswahl wird zur freien Zone (DESIGN.md §14): Zellen in Ebenen-
+// Reihenfolge, gestutzt auf MAX_FREE_CELLS. Danach gehört die Zone der
+// Auswahl — die Markierung leert sich und das Zonen-Werkzeug übernimmt,
+// damit die frische Zone gleich beschriftet werden kann.
+selectToZoneButton.addEventListener('click', () => {
+  const marked = view.selectionRegions();
+  if (marked.length === 0) return;
+  const cells = clampFreeCells(
+    marked.map((r) => [r.x, r.y] as [number, number]),
+  );
+  // Erst das Werkzeug wechseln, dann anlegen: onZoneSelect fokussiert das
+  // Beschriftungsfeld nur, wenn das Zonen-Werkzeug aktiv ist.
+  setOverlayTool('zone');
+  view.addFreeZone(cells);
+  view.clearSelection();
+  showStatus(
+    cells.length < marked.length
+      ? `Zone mit ${cells.length} Hex erstellt (von ${marked.length} markiert)`
+      : `Zone mit ${cells.length} Hex erstellt`,
+    false,
+  );
+});
+
+/** The live selection as a set — the panel ops start from the map's own state. */
+function currentSelectionSet(): Set<string> {
+  const set = new Set<string>();
+  for (const r of view.selectionRegions()) set.add(`${r.x},${r.y},${r.plane}`);
+  return set;
+}
+
+selecttoolButton.addEventListener('click', () => {
+  setOverlayTool(view.overlayTool === 'select' ? 'none' : 'select');
+});
 
 zonetoolButton.addEventListener('click', () => {
   setOverlayTool(view.overlayTool === 'zone' ? 'none' : 'zone');
@@ -757,6 +848,13 @@ zonetoolButton.addEventListener('click', () => {
 pintoolButton.addEventListener('click', () => {
   setOverlayTool(view.overlayTool === 'pin' ? 'none' : 'pin');
 });
+
+// Die Auswahl ist flüchtig: Zählung und Legende folgen ihr sofort, nichts wird
+// gespeichert (§14).
+view.onSelectionChange = () => {
+  renderSelectCount();
+  if (summary) renderLegend(summary);
+};
 
 // Esc verlässt den Overlay-Modus, Delete löscht das gewählte Element.
 // Textboxen behalten ihre Tasten — das Werkzeug gehört der Karte, nicht der
@@ -809,6 +907,7 @@ function exitOverlayOnContextMenu(event: MouseEvent): void {
 canvas.addEventListener('contextmenu', exitOverlayOnContextMenu);
 zonePanel.addEventListener('contextmenu', exitOverlayOnContextMenu);
 pinPanel.addEventListener('contextmenu', exitOverlayOnContextMenu);
+selectPanel.addEventListener('contextmenu', exitOverlayOnContextMenu);
 
 /** Sidebar ein-/ausklappen: die 260px-Spalte entfaellt, der ResizeObserver auf
  *  #canvaswrap zeichnet die Karte in die neue Groesse neu. */
@@ -2897,23 +2996,28 @@ function afterPaint(text: string, work: () => void): void {
 }
 
 function renderLegend(s: CrSummary): void {
-  // Mit einer Auswahl auf der aktuellen Ebene zählt das Terrain-Panel die
-  // Insel der ausgewählten Region statt der ganzen Karte — die Auswahl ist
-  // der Arbeitskontext. Eine Auswahl von einer anderen Ebene zählt nicht.
+  // Mit einer Regions-Auswahl (§14) zählt das Terrain-Panel die markierten
+  // Hexe statt der ganzen Karte — die Auswahl ist der Arbeitskontext. Ohne
+  // Markierung zählt es die Insel der ausgewählten Region, sonst die Karte.
+  // Eine Auswahl von einer anderen Ebene zählt nicht (setData leert sie).
+  const marked = view.selectionRegions();
   const land =
-    selected && selected.plane === view.currentPlane
+    marked.length === 0 && selected && selected.plane === view.currentPlane
       ? view.islandAt(selected)
       : undefined;
-  const cells = land ? land.cells : s.regions;
+  const cells = marked.length > 0 ? marked : land ? land.cells : s.regions;
   const counts = new Map<Terrain, number>();
   for (const r of cells)
     counts.set(r.terrain, (counts.get(r.terrain) ?? 0) + 1);
 
   const title = legendBox.querySelector('summary');
   if (title)
-    title.textContent = land
-      ? `Terrain · ${land.name ?? `unbenannte Insel (${land.cells.length} Hex)`}`
-      : 'Terrain';
+    title.textContent =
+      marked.length > 0
+        ? `Terrain · Auswahl (${marked.length} Hex)`
+        : land
+          ? `Terrain · ${land.name ?? `unbenannte Insel (${land.cells.length} Hex)`}`
+          : 'Terrain';
 
   legend.innerHTML = '';
   for (const [terrain, count] of [...counts.entries()].sort(
@@ -3086,7 +3190,9 @@ function scopeLabel(scope: ImageScope): string {
     ? 'Ansicht'
     : scope === 'island'
       ? 'Insel'
-      : 'ganze Karte';
+      : scope === 'selection'
+        ? 'Auswahl'
+        : 'ganze Karte';
 }
 
 const megabytes = (bytes: number): string =>
@@ -3553,7 +3659,10 @@ function updatePngPlan(): void {
   const hexPx = pngZoomPx();
   const plan = planImage(view, scope, hexPx);
   if (!plan) {
-    pngSize.textContent = 'Erst eine Insel auf der Karte wählen.';
+    pngSize.textContent =
+      scope === 'selection'
+        ? 'Erst Regionen auf der Karte markieren.'
+        : 'Erst eine Insel auf der Karte wählen.';
     pngSave.disabled = true;
     return;
   }
@@ -3590,6 +3699,10 @@ function openPngDialog(): void {
   const option = pngScope.options.namedItem('island');
   if (option) option.disabled = !island;
   if (option?.disabled && pngScope.value === 'island') pngScope.value = 'plane';
+  const selectionOption = pngScope.options.namedItem('selection');
+  if (selectionOption) selectionOption.disabled = view.selectionCount === 0;
+  if (selectionOption?.disabled && pngScope.value === 'selection')
+    pngScope.value = 'plane';
   pngZoom.value = 'auto';
   pngNames.checked = true;
   pngCoords.checked = true;
@@ -3616,7 +3729,9 @@ function runPngExport(): void {
             `ebene-${view.currentPlane}`,
             'png',
           )
-        : exportFilename(currentName ?? 'karte', 'ansicht', 'png');
+        : scope === 'selection'
+          ? exportFilename(currentName ?? 'karte', 'auswahl', 'png')
+          : exportFilename(currentName ?? 'karte', 'ansicht', 'png');
   const hexPx = pngZoomPx();
 
   exporting = true;

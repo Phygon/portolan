@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'; // Node hat kein indexedDB; idb-keyval braucht es global
 import { describe, expect, it } from 'vitest';
 import { packReport } from '../src/cr/persist.ts';
+import { MAX_FREE_CELLS } from '../src/render/zones.ts';
 import {
   clearIslandNames,
   clearReport,
@@ -603,6 +604,13 @@ describe('user zones', () => {
     shape: { kind: 'disk' as const, center: { x: 3, y: -2 }, radius },
     label: '',
   });
+  const free = (id: string, plane: number, cells: [number, number][]) => ({
+    id,
+    plane,
+    color: 'red' as const,
+    shape: { kind: 'free' as const, cells },
+    label: '',
+  });
 
   it('come back for the same report', () => {
     const store = memoryStore();
@@ -646,6 +654,32 @@ describe('user zones', () => {
     expect(readUserZones('r#1', store)).toEqual([
       { ...disk('z1', 0, 4), label: 'Leuchtfeuer' },
     ]);
+  });
+
+  it('free-form zones come back with their cells', () => {
+    const store = memoryStore();
+    const cells: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ];
+    saveUserZones([free('z1', 0, cells)], 'r#1', store);
+    expect(readUserZones('r#1', store)).toEqual([free('z1', 0, cells)]);
+  });
+
+  it('trims a stored free zone to MAX_FREE_CELLS on read', () => {
+    const store = memoryStore();
+    const cells: [number, number][] = Array.from(
+      { length: MAX_FREE_CELLS + 10 },
+      (_, i) => [i, 0] as [number, number],
+    );
+    store.setItem(
+      'portolan.user-zones.v1',
+      JSON.stringify({ 'r#1': [free('z1', 0, cells)] }),
+    );
+    const [zone] = readUserZones('r#1', store);
+    const readCells = zone?.shape.kind === 'free' ? zone.shape.cells : [];
+    expect(readCells).toHaveLength(MAX_FREE_CELLS);
   });
 
   it('drops malformed entries and clamps an over-long radius', () => {
