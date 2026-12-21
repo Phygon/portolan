@@ -105,19 +105,22 @@
         </button>
         <div
           id="mapspanel"
-          class="absolute left-0 top-full z-40 mt-1.5 hidden w-[min(30rem,calc(100vw-24px))] flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
-        ></div>
+          class="absolute left-0 top-full z-40 mt-1.5 hidden w-max min-w-72 max-w-[min(30rem,calc(100vw-24px))] flex-col gap-0.5 rounded-md border border-line bg-panel p-1.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]"
+        >
+          <button
+            id="forget"
+            type="button"
+            class="mt-1 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
+            title="Geöffnete Karte schließen — sie bleibt in der Bibliothek"
+            disabled
+            hidden
+          >
+            <i data-lucide="x" width="15" height="15"></i>
+            <span>Karte schließen</span>
+          </button>
+        </div>
       </div>
-      <button
-        id="forget"
-        type="button"
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-control px-2.5 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
-        title="Karte schließen — sie bleibt in der Bibliothek"
-        disabled
-      >
-        <i data-lucide="x" width="15" height="15"></i>
-        <span>Schließen</span>
-      </button>
+      <div class="mx-1 h-6 w-px self-center bg-line" aria-hidden="true"></div>
       <!-- Ebenen-Menü wie das „Ansicht“-Popover: das äußere div trägt keine
            Display-Klasse, damit das hidden-Attribut (main.ts) gewinnt. -->
       <div id="planebox" class="relative" hidden>
@@ -555,6 +558,11 @@
         </form>
       </div>
       <aside id="side" class="overflow-auto border-l border-line bg-panel p-3">
+        <div
+          id="reportmeta"
+          class="mb-3 max-h-10 overflow-hidden text-xs leading-5 text-muted wrap-anywhere"
+          hidden
+        ></div>
         <details id="minimapbox" class="fold" open>
           <summary title="Übersichtskarte ein- und ausklappen">
             Übersicht

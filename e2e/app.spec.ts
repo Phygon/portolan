@@ -15,6 +15,7 @@ test('lädt eine CR-Datei und rendert die Karte', async ({ page }) => {
   await expect(page).toHaveTitle('portolan · Eressea-Kartenansicht');
   await expect(page.locator('#status')).toHaveText('keine Karte geladen');
   await expect(page.locator('#forget')).toBeDisabled();
+  await expect(page.locator('#forget')).toBeHidden();
   // Lucide hat die <i data-lucide>-Platzhalter in SVGs getauscht.
   await expect(page.locator('#topbar svg.lucide').first()).toBeVisible();
   expect(
@@ -25,8 +26,8 @@ test('lädt eine CR-Datei und rendert die Karte', async ({ page }) => {
   // tiny.cr über den Datei-Picker laden (derselbe Pfad wie der Drop).
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
 
-  // Nach dem Parsen: Status nennt Regionen, „Schließen" wird aktiviert.
-  await expect(page.locator('#status')).toContainText('Regionen', {
+  // Nach dem Parsen: Die Sidebar nennt Regionen, „Schließen" wird aktiviert.
+  await expect(page.locator('#reportmeta')).toContainText('Regionen', {
     timeout: 15_000,
   });
   await expect(page.locator('#forget')).toBeEnabled();
@@ -525,12 +526,13 @@ test('Schließen nimmt die Karte vom Schirm, behält sie in der Bibliothek', asy
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
   await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
 
+  await page.locator('#mapsbtn').click();
   await page.locator('#forget').click();
   await expect(page.locator('#status')).toHaveText('keine Karte geladen');
   await expect(page.locator('#forget')).toBeDisabled();
+  await expect(page.locator('#forget')).toBeHidden();
 
-  // nur vom Schirm weg — die Bibliothek führt die Karte weiter
-  await page.locator('#mapsbtn').click();
+  // nur vom Schirm weg — die Bibliothek führt die Karte weiter; das Popover bleibt offen
   await expect(page.locator('#mapspanel [data-map]')).toHaveCount(1);
 
   // und ein Neustart fällt nicht automatisch darauf zurück
@@ -548,21 +550,24 @@ test('Karten-Popover listet, schaltet um und schließt', async ({ page }) => {
   // Das Merken läuft nach dem ersten Paint: kurz warten, damit der Write done ist.
   await page.waitForTimeout(500);
 
+  // Das geöffnete Popover aktualisiert sich, wenn die zweite Karte gemerkt wird.
+  await page.locator('#mapsbtn').click();
+  const panel = page.locator('#mapspanel');
+  await expect(panel.locator('[data-map]')).toHaveCount(1);
+
   // Zweite Karte laden: beide liegen jetzt in der Bibliothek.
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny2.cr'));
-  await expect(page.locator('#status')).toContainText('Runde 43', {
+  await expect(page.locator('#reportmeta')).toContainText('Runde 43', {
     timeout: 15_000,
   });
-  await page.waitForTimeout(500);
+  await expect(panel.locator('[data-map]')).toHaveCount(2);
 
   // Popover: beide Karten, die offene markiert; die Zeile nennt Regionen und
   // Runde vor der Größe.
-  await page.locator('#mapsbtn').click();
-  const panel = page.locator('#mapspanel');
-  await expect(panel.locator('[data-map]')).toHaveCount(2);
   await expect(panel.locator('[data-map="tiny.cr#42"]')).toContainText(
     '8 Regionen · Runde 42',
   );
+  await expect(panel.locator('[data-map="tiny.cr#42"]')).toContainText('KB');
   await expect(
     panel.locator('[data-map="tiny2.cr#43"]').locator('button').first(),
   ).toHaveClass(/text-accent/);
@@ -581,7 +586,13 @@ test('Karten-Popover listet, schaltet um und schließt', async ({ page }) => {
     panel.locator('[data-map="tiny.cr#42"]').locator('button').first(),
   ).toHaveClass(/text-accent/);
 
-  // tiny2.cr über das × löschen: aus der Liste weg, tiny.cr#42 bleibt die offene.
+  // tiny2.cr über das Mülleimersymbol löschen: aus der Liste weg,
+  // tiny.cr#42 bleibt die offene.
+  await expect(
+    panel.locator(
+      '[data-map="tiny2.cr#43"] button[aria-label="tiny2.cr löschen"] svg',
+    ),
+  ).toHaveCount(1);
   await panel
     .locator('[data-map="tiny2.cr#43"]')
     .locator('button[aria-label="tiny2.cr löschen"]')
@@ -593,10 +604,9 @@ test('Karten-Popover listet, schaltet um und schließt', async ({ page }) => {
   );
 
   // Die offene Karte über „Schließen" vom Schirm nehmen — die Bibliothek
-  // behält sie (gelöscht wird nur über das × in der Zeile).
+  // behält sie (gelöscht wird nur über das Mülleimersymbol in der Zeile).
   await page.locator('#forget').click();
   await expect(page.locator('#status')).toHaveText('keine Karte geladen');
-  await page.locator('#mapsbtn').click();
   await expect(panel.locator('[data-map="tiny.cr#42"]')).toHaveCount(1);
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
@@ -879,10 +889,10 @@ test('eine Neuladung öffnet die gemerkte Karte über die Binärdaten', async ({
 
   // Neuladung: die Binärdaten werden ohne Worker-Parse zurückgeholt.
   await page.reload();
-  await expect(page.locator('#status')).toContainText('wiederhergestellt', {
+  await expect(page.locator('#reportmeta')).toContainText('wiederhergestellt', {
     timeout: 15_000,
   });
-  await expect(page.locator('#status')).toContainText('Runde 42');
+  await expect(page.locator('#reportmeta')).toContainText('Runde 42');
   await expect(page.locator('#forget')).toBeEnabled();
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
@@ -1514,7 +1524,7 @@ test('Drop-Hinweis: über offener Karte nennt er den Ersatz, leer bleibt er steh
 
   // offene Karte: derselbe Hinweis, aber die Zeile nennt, was der Drop tut
   await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('#status')).toContainText('Regionen', {
+  await expect(page.locator('#reportmeta')).toContainText('Regionen', {
     timeout: 15_000,
   });
   await expect(page.locator('#drop')).toBeHidden();

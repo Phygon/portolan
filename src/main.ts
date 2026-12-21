@@ -4,6 +4,7 @@ import {
   CircleDashed,
   Compass,
   createIcons,
+  createElement as createLucideElement,
   FolderOpen,
   Fullscreen,
   Layers,
@@ -16,6 +17,7 @@ import {
   ScrollText,
   Search,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide';
 import changelogMd from '../CHANGELOG.md?raw';
@@ -160,6 +162,7 @@ declare const __BUILD__: { sha: string; date: string };
 
 const canvas = $<HTMLCanvasElement>('map');
 const statusEl = $<HTMLSpanElement>('status');
+const reportMetaEl = $<HTMLDivElement>('reportmeta');
 const fileInput = $<HTMLInputElement>('file');
 const planeBox = $<HTMLDivElement>('planebox');
 const planeButton = $<HTMLButtonElement>('planebtn');
@@ -3158,7 +3161,8 @@ function show(s: CrSummary, name: string, ms: number): void {
     }
     rebuildSearchIndex();
     loading.hidden = true;
-    statusEl.textContent = reportLine(s, Boolean(restore), ms);
+    statusEl.textContent = '';
+    showReportMeta(s, Boolean(restore), ms);
   });
   updateForget();
   updateExport();
@@ -3168,7 +3172,9 @@ function show(s: CrSummary, name: string, ms: number): void {
 
 /** There is something to throw away only if a map is open or one was remembered. */
 function updateForget(): void {
-  forgetButton.disabled = !summary && storageNote === '';
+  const disabled = !summary && storageNote === '';
+  forgetButton.disabled = disabled;
+  forgetButton.hidden = disabled;
 }
 
 /**
@@ -3198,7 +3204,7 @@ function scopeLabel(scope: ImageScope): string {
 const megabytes = (bytes: number): string =>
   `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/** The report line the status bar shows once a plane is on screen. */
+/** The report metadata line shown at the top of the sidebar. */
 function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
   let other = 0;
   for (const [type, count] of Object.entries(s.blockCounts))
@@ -3210,6 +3216,13 @@ function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
     (restored ? ' · wiederhergestellt' : '') +
     storageNote
   );
+}
+
+function showReportMeta(s: CrSummary, restored = false, ms?: number): void {
+  const line = reportLine(s, restored, ms);
+  reportMetaEl.textContent = line;
+  reportMetaEl.title = line;
+  reportMetaEl.hidden = false;
 }
 
 /** The parsed map in `encodeMap` form, or null when the summary does not fit. */
@@ -3257,11 +3270,12 @@ async function rememberReport(name: string, s: CrSummary): Promise<void> {
 
   if (note) {
     storageNote = note;
-    // packing runs after the first paint, so the line that is already up needs the
-    // note added to it, and only while it is still the line for this report
-    if (summary === s) statusEl.textContent = reportLine(s, false);
+    // packing runs after the first paint, so the metadata needs the note added
+    // to it, and only while it is still the line for this report
+    if (summary === s) showReportMeta(s);
   }
   updateForget();
+  if (!mapsPanel.classList.contains('hidden')) void renderMapsPanel();
 }
 
 /** Save where the map is looking: plane, zoom and pan. */
@@ -3404,7 +3418,8 @@ function selectPlane(plane: number): void {
     postTerrain(); // the route worker needs the terrain of this plane
     minimap.refresh(); // neue Ebene: der Bake und der Rahmen gehören zur alten Ebene
     loading.hidden = true; // otherwise the stage indicator outlives the plane it was for
-    statusEl.textContent = reportLine(s, false);
+    statusEl.textContent = '';
+    showReportMeta(s);
     applyRouteInput(); // the text stays; the arrows re-anchor once a region on this plane is picked
     view.setPath(null); // a path is computed on one plane's grid — it does not follow the switch
     routeAnchor = null;
@@ -3446,6 +3461,7 @@ function closeCurrentMap(): void {
   if (!report) return;
   resetViewer();
   clearSession(store);
+  if (!mapsPanel.classList.contains('hidden')) void renderMapsPanel();
 }
 
 /** Clear the screen back to the empty viewer — storage stays untouched. */
@@ -3479,6 +3495,9 @@ function resetViewer(): void {
   renderDetail(null);
   loading.hidden = true;
   statusEl.textContent = 'keine Karte geladen';
+  reportMetaEl.hidden = true;
+  reportMetaEl.textContent = '';
+  reportMetaEl.removeAttribute('title');
   drop.hidden = false; // the hint is for an empty viewer
   promptBox.hidden = true;
   clearRoutePrompt();
@@ -3527,6 +3546,7 @@ async function renderMapsPanel(): Promise<void> {
     empty.className = 'px-2 py-1.5 text-sm text-muted';
     empty.textContent = 'keine gespeicherten Karten';
     mapsPanel.append(empty);
+    mapsPanel.append(forgetButton);
     return;
   }
   for (const entry of entries) {
@@ -3551,7 +3571,12 @@ async function renderMapsPanel(): Promise<void> {
     const parts: string[] = [];
     if (entry.regions != null) parts.push(`${entry.regions} Regionen`);
     if (entry.turn != null) parts.push(`Runde ${entry.turn}`);
-    parts.push(`${(entry.size / (1024 * 1024)).toFixed(1)} MB`);
+    const sizeKB = entry.size / 1024;
+    parts.push(
+      sizeKB < 1024
+        ? `${Math.max(1, Math.round(sizeKB))} KB`
+        : `${(sizeKB / 1024).toFixed(1)} MB`,
+    );
     meta.textContent = parts.join(' · ');
     open.append(name, meta);
     open.addEventListener('click', () => {
@@ -3563,10 +3588,16 @@ async function renderMapsPanel(): Promise<void> {
       'cursor-pointer rounded p-1 text-base leading-none text-muted hover:text-text';
     close.title = 'Karte aus der Bibliothek löschen';
     close.setAttribute('aria-label', `${entry.name} löschen`);
-    // Ein Text-Glyph statt <i data-lucide>: ein zweiter createIcons-Lauf würde
-    // das ganze Dokument nach Platzhaltern durchsuchen und für die bereits
-    // gesetzten Header-Icons Warnungen streuen.
-    close.textContent = '×';
+    // Direkt als SVG: ein zweiter createIcons-Lauf würde das ganze Dokument
+    // scannen und für bereits gesetzte Header-Icons Warnungen streuen.
+    close.append(
+      createLucideElement(Trash2, {
+        width: 15,
+        height: 15,
+        class: 'block',
+        'aria-hidden': 'true',
+      }),
+    );
     close.addEventListener('click', (event) => {
       event.stopPropagation();
       void closeMap(entry.report);
@@ -3574,6 +3605,7 @@ async function renderMapsPanel(): Promise<void> {
     row.append(open, close);
     mapsPanel.append(row);
   }
+  mapsPanel.append(forgetButton);
 }
 
 mapsButton.addEventListener('click', () => {

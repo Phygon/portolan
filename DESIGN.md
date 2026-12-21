@@ -259,6 +259,14 @@ scripts/build-terrain-sprites.py  csmapfx GIF tiles -> public/terrain/*.png + ma
 scripts/terrain-colors.py         TERRAIN_COLORS measured from those tiles
 ```
 
+**Topbar und Kartenmetadaten (decided 2026-12-21):** Die Topbar zeigt nur
+kurzlebige Statusmeldungen. Die dauerhafte Kartenmetadatenzeile steht als
+`#reportmeta` oben in der Sidebar; ihr voller Text bleibt im `title` verfügbar.
+„Schließen" liegt im Karten-Popover; das Popover aktualisiert sich nach dem
+Merken, und das Mülleimersymbol in einer Zeile löscht den Eintrag aus der
+Bibliothek. Der Schließen-Button ist im Leerzustand ausgeblendet; kleine Dateien
+werden in KB statt als „0,0 MB" angezeigt.
+
 `tsconfig.json` extends `@tsconfig/strictest` (pinned to 2.0.9: a preset bump would
 silently change what `npm run typecheck` accepts) and adds the Vite/Node plumbing on
 top — `lib` with `DOM.Iterable`, `moduleResolution: bundler`, `allowImportingTsExtensions`,

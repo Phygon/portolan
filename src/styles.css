@@ -461,7 +461,7 @@ main.side-collapsed {
    kippt. Die Summary ist kein <h2>, weil das <details> semantisch führt. */
 /* Der erste Fold der Seitenleiste braucht keinen eigenen 12px-Top-Margin:
    die p-3-Polsterung des <aside> ist schon der Abstand nach oben. */
-#side > .fold:first-child > summary {
+#side > .fold:first-of-type > summary {
   margin-top: 0;
 }
 
