@@ -144,11 +144,13 @@ const BASE_MAX_PX = 2048; // longest side of the overview bake
 const BASE_MAX_AREA = 4_000_000; // and its total pixels (about 16 MB)
 const BASE_UPSCALE = 2.5; // how much the overview bake may be scaled up before hexes are re-baked per chunk
 
+// No closePath(): `fill` closes each subpath itself, and Chromium's closePath
+// costs time linear in the Path2D's length — minutes for a selection of 150k
+// hexes. A caller that strokes the outline closes it.
 function hexOutline(path: Path2D, px: number, py: number): Path2D {
   const [first, ...rest] = HEX_VERTICES;
   path.moveTo(px + first![0], py + first![1]);
   for (const [dx, dy] of rest) path.lineTo(px + dx, py + dy);
-  path.closePath();
   return path;
 }
 
@@ -923,6 +925,7 @@ export class MapView {
     if (marked) {
       const { px, py } = cellToPixel(marked.x, marked.y);
       const path = hexOutline(new Path2D(), px, py);
+      path.closePath();
       ctx.lineWidth = 3 / this.scale;
       ctx.strokeStyle = '#f5f7fa';
       ctx.stroke(path);

@@ -761,16 +761,10 @@ function setOverlayTool(tool: OverlayTool): void {
   const pinOn = tool === 'pin';
   const selectOn = tool === 'select';
   zonetoolButton.setAttribute('aria-pressed', String(zoneOn));
-  zonetoolButton.classList.toggle('border-accent', zoneOn);
-  zonetoolButton.classList.toggle('text-accent', zoneOn);
   togglePanel(zonePanel, zoneOn);
   pintoolButton.setAttribute('aria-pressed', String(pinOn));
-  pintoolButton.classList.toggle('border-accent', pinOn);
-  pintoolButton.classList.toggle('text-accent', pinOn);
   togglePanel(pinPanel, pinOn);
   selecttoolButton.setAttribute('aria-pressed', String(selectOn));
-  selecttoolButton.classList.toggle('border-accent', selectOn);
-  selecttoolButton.classList.toggle('text-accent', selectOn);
   togglePanel(selectPanel, selectOn);
   if (zoneOn) renderZoneList();
   if (pinOn) renderPinList();

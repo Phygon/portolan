@@ -1552,6 +1552,10 @@ test('Auswahl-Werkzeug: Alle nimmt die ganze Ebene, Drag malt, PNG-Bereich folgt
     'aria-pressed',
     'true',
   );
+  // Das aktive Werkzeug ist auch sichtbar: Rahmen und Icon tragen den Akzent.
+  const color = (id: string) =>
+    page.locator(id).evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await color('#selecttool')).not.toBe(await color('#zonetool'));
   await expect(page.locator('#selectcount')).toHaveText('');
 
   // Das Auftauchen der Zählung darf das Panel nicht verschieben: die erste

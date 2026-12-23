@@ -149,24 +149,23 @@
         <i data-lucide="fullscreen" width="15" height="15"></i>
       </button>
       <!-- Zonen-Werkzeug (DESIGN.md §11): runde Zonen malen, verschieben,
-           löschen. Aktiver Zustand über aria-pressed + Akzent-Klassen (main.ts). -->
+           löschen. Aktiver Zustand über aria-pressed. -->
       <button
         id="zonetool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Zonen-Werkzeug"
-        title="Zonen-Werkzeug — Klick: 1 Hex · Drag: Radius · Drag auf Zone: verschieben · Delete löscht · Esc beendet"
+        title="Zonen-Werkzeug — Klick: 1 Hex · Drag: Radius · Drag am Mittel-Hex: verschieben · Delete löscht · Esc beendet"
       >
         <i data-lucide="circle-dashed" width="15" height="15"></i>
       </button>
       <!-- Pin-Werkzeug (DESIGN.md §12): Punkte mit Beschriftung setzen,
-           verschieben, löschen. Aktiver Zustand über aria-pressed +
-           Akzent-Klassen (main.ts). -->
+           verschieben, löschen. Aktiver Zustand über aria-pressed. -->
       <button
         id="pintool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Pin-Werkzeug"
         title="Pin-Werkzeug — Klick: Pin setzen · Drag auf Pin: verschieben · Beschriftung im Panel · Delete löscht · Esc beendet"
@@ -175,11 +174,11 @@
       </button>
       <!-- Auswahl-Werkzeug (DESIGN.md §14): Regionen markieren, flüchtig —
            nur für PNG-Bereich und Legenden-Zählung. Aktiver Zustand über
-           aria-pressed + Akzent-Klassen (main.ts). -->
+           aria-pressed. -->
       <button
         id="selecttool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Auswahl-Werkzeug"
         title="Auswahl-Werkzeug — Klick toggelt ein Hex · Drag malt · Esc beendet"
@@ -385,7 +384,7 @@
           />
           <div id="zonelist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
           <p class="text-[11px] leading-snug text-muted">
-            Klick: 1 Hex · Drag: Radius · Drag auf Zone: verschieben · Esc oder Rechtsklick: beenden
+            Klick: 1 Hex · Drag: Radius · Drag am Mittel-Hex: verschieben · Esc oder Rechtsklick: beenden
           </p>
         </div>
         <!-- Pin-Panel (DESIGN.md §12): Farbstreifen, Beschriftungsfeld des
