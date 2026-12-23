@@ -9,6 +9,26 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-21
+
+- **Kartenangaben:** stehen jetzt dauerhaft in der Seitenleiste, nicht nur kurz in der Statuszeile
+- **Kartenmenü:** Löschen ist deutlich vom Schließen getrennt
+
+## 2026-12-20
+
+- **Auswahl-Werkzeug:** Regionen per Klick und Ziehen markieren; Alle, Alle Inseln, Keine, Invertieren, Erweitern und Inseln im Panel
+- **Auswahl:** lässt sich als PNG exportieren oder in eine freie Zone umwandeln (höchstens 777 Hexfelder)
+
+## 2026-12-19
+
+- **Datei ziehen:** der Hinweis erscheint auch über einer offenen Karte und sagt, dass sie ersetzt wird
+
+## 2026-12-15
+
+- **Benutzer-Zonen:**
+  - Größe per Griff am rechten Rand ändern
+  - neue Zonen auch über bestehenden zeichnen; verschoben wird am Mittel-Hex
+
 ## 2026-12-14
 
 - **Versionshistorie:** dieses Changelog, über die Scroll-Schaltfläche in der Symbolleiste erreichbar
