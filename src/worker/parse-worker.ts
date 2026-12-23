@@ -11,7 +11,7 @@ interface Request {
 }
 
 type Response =
-  | { ok: true; id: number; name: string; ms: number; summary: CrSummary }
+  | { ok: true; id: number; name: string; summary: CrSummary }
   | { ok: false; id: number; name: string; error: string };
 
 const post = (message: Response): void => {
@@ -20,7 +20,6 @@ const post = (message: Response): void => {
 
 self.addEventListener('message', (event: MessageEvent<Request>) => {
   const request = event.data;
-  const started = performance.now();
   try {
     const { text, charset } = decodeCr(request.buffer);
     const summary = parseCr(text, charset);
@@ -28,7 +27,6 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
       ok: true,
       id: request.id,
       name: request.name,
-      ms: performance.now() - started,
       summary,
     });
   } catch (error) {

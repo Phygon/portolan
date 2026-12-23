@@ -146,7 +146,7 @@ createIcons({
 
 type WorkerRequest = { buffer: ArrayBuffer; name: string; id: number };
 type WorkerResponse =
-  | { ok: true; id: number; name: string; ms: number; summary: CrSummary }
+  | { ok: true; id: number; name: string; summary: CrSummary }
   | { ok: false; id: number; name: string; error: string };
 
 const $ = <T extends Element>(id: string): T => {
@@ -317,7 +317,7 @@ function getWorker(): Worker {
           statusEl.textContent = `Parsen fehlgeschlagen: ${message.error}`;
           return;
         }
-        show(message.summary, message.name, message.ms);
+        show(message.summary, message.name);
       },
     );
   }
@@ -3098,7 +3098,7 @@ function renderDetail(region: Region | null): void {
   }
 }
 
-function show(s: CrSummary, name: string, ms: number): void {
+function show(s: CrSummary, name: string): void {
   // only a stored view of *this* report is restored; a freshly dropped file starts fitted
   const restore =
     pendingRestore && pendingRestore.report === reportId(name, s.turn)
@@ -3156,7 +3156,7 @@ function show(s: CrSummary, name: string, ms: number): void {
     rebuildSearchIndex();
     loading.hidden = true;
     statusEl.textContent = '';
-    showReportMeta(s, Boolean(restore), ms);
+    showReportMeta(s);
   });
   updateForget();
   updateExport();
@@ -3198,22 +3198,18 @@ function scopeLabel(scope: ImageScope): string {
 const megabytes = (bytes: number): string =>
   `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/** The report metadata line shown at the top of the sidebar. */
-function reportLine(s: CrSummary, restored: boolean, ms?: number): string {
-  let other = 0;
-  for (const [type, count] of Object.entries(s.blockCounts))
-    if (type !== 'REGION') other += count;
+/** The report metadata line shown at the top of the sidebar: what the map is,
+ *  plus the two things that went wrong if they did. */
+function reportLine(s: CrSummary): string {
   return (
-    `${currentName ?? 'Karte'} · ${s.regions.length} Regionen · Runde ${s.turn ?? '?'} · ${other} andere Blöcke · ` +
-    `${s.charset}${ms === undefined ? '' : ` · ${Math.round(ms)} ms`}` +
+    `${currentName ?? 'Karte'} · ${s.regions.length} Regionen · Runde ${s.turn ?? '?'}` +
     (spritesFailed ? ' · ohne Terrain-Bilder' : '') +
-    (restored ? ' · wiederhergestellt' : '') +
     storageNote
   );
 }
 
-function showReportMeta(s: CrSummary, restored = false, ms?: number): void {
-  const line = reportLine(s, restored, ms);
+function showReportMeta(s: CrSummary): void {
+  const line = reportLine(s);
   reportMetaEl.textContent = line;
   reportMetaEl.title = line;
   reportMetaEl.hidden = false;
@@ -3357,10 +3353,9 @@ async function openStored(
   currentBytes = bytes;
 
   if (stored.binary) {
-    const started = performance.now();
     const summary = decodeMap(stored.binary);
     if (summary) {
-      show(summary, stored.name, performance.now() - started);
+      show(summary, stored.name);
       return;
     }
     // a binary from another format version: fall through to the text parse

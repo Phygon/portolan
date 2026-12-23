@@ -889,10 +889,9 @@ test('eine Neuladung öffnet die gemerkte Karte über die Binärdaten', async ({
 
   // Neuladung: die Binärdaten werden ohne Worker-Parse zurückgeholt.
   await page.reload();
-  await expect(page.locator('#reportmeta')).toContainText('wiederhergestellt', {
+  await expect(page.locator('#reportmeta')).toContainText('Runde 42', {
     timeout: 15_000,
   });
-  await expect(page.locator('#reportmeta')).toContainText('Runde 42');
   await expect(page.locator('#forget')).toBeEnabled();
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
@@ -1552,11 +1551,11 @@ test('Auswahl-Werkzeug: Alle nimmt die ganze Ebene, Drag malt, PNG-Bereich folgt
     'aria-pressed',
     'true',
   );
+  await expect(page.locator('#selectcount')).toHaveText('');
   // Das aktive Werkzeug ist auch sichtbar: Rahmen und Icon tragen den Akzent.
   const color = (id: string) =>
     page.locator(id).evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(await color('#selecttool')).not.toBe(await color('#zonetool'));
-  await expect(page.locator('#selectcount')).toHaveText('');
 
   // Das Auftauchen der Zählung darf das Panel nicht verschieben: die erste
   // Schaltfläche behält ihre Position, wenn „6 markiert“ erscheint.

@@ -262,6 +262,9 @@ scripts/terrain-colors.py         TERRAIN_COLORS measured from those tiles
 **Topbar und Kartenmetadaten (decided 2026-12-21):** Die Topbar zeigt nur
 kurzlebige Statusmeldungen. Die dauerhafte Kartenmetadatenzeile steht als
 `#reportmeta` oben in der Sidebar; ihr voller Text bleibt im `title` verfügbar.
+Sie nennt Datei, Regionenzahl und Runde, dazu nur Störungen (fehlende
+Terrain-Bilder, nicht gemerkte Karte) — keine Technik wie Blockzahl, Zeichensatz
+oder Ladezeit (decided 2026-12-23).
 „Schließen" liegt im Karten-Popover; das Popover aktualisiert sich nach dem
 Merken, und das Mülleimersymbol in einer Zeile löscht den Eintrag aus der
 Bibliothek. Der Schließen-Button ist im Leerzustand ausgeblendet; kleine Dateien
