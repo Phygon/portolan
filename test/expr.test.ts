@@ -52,6 +52,16 @@ describe('expression evaluator', () => {
     expect(ok('1e3+1')).toBe(1001);
   });
 
+  it('asks for the route keyword before bare directions', () => {
+    for (const line of ['o', 'o o', 'nw NO', 'e e']) {
+      expect(evaluateExpression(line)).toEqual({
+        ok: false,
+        error: 'ROUTE oder NACH fehlt',
+      });
+    }
+    expect(evaluateExpression('e')).toMatchObject({ ok: true });
+  });
+
   it('names the word that follows whitespace', () => {
     for (const [line, word] of [
       ['ans 5', 'Zahl „5“'],

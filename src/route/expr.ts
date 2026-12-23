@@ -17,6 +17,8 @@
  * never as a throw.
  */
 
+import { directionOf } from './route.ts';
+
 /** What the UI knows about the world a formula may refer to. */
 export type ExprVars = {
   ans?: number | undefined;
@@ -188,6 +190,11 @@ export function evaluateExpression(
 ): ExprResult {
   const text = input.replace(/\s+/g, '');
   if (!text) return { ok: false, error: '' }; // nothing typed: no message, no result
+
+  // bare directions are a route without its keyword — „e“ alone stays Euler
+  const words = text.toUpperCase() === 'E' ? [] : input.trim().split(/\s+/);
+  if (words.length && words.every((w) => directionOf(w.toUpperCase()) >= 0))
+    return { ok: false, error: 'ROUTE oder NACH fehlt' };
 
   // whitespace is free between tokens, but it ends every number and word:
   // „1 2“ is not 12, „ans 5“ not the word „ans5“
