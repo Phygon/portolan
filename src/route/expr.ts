@@ -189,6 +189,27 @@ export function evaluateExpression(
   const text = input.replace(/\s+/g, '');
   if (!text) return { ok: false, error: '' }; // nothing typed: no message, no result
 
+  // whitespace is free between tokens, but it ends every number and word:
+  // „1 2“ is not 12, „ans 5“ not the word „ans5“
+  // after a function name the parser's missing „(“ says it better
+  const gap = [
+    ...input.matchAll(/(?:[\p{L}\d]|\d\.)\s+(?=\.?\d|\p{L})/gu),
+  ].find((m) => {
+    const before = input.slice(0, m.index + 1);
+    const word = /\p{L}[\p{L}\d]*$/u.exec(before)?.[0];
+    return !word || !FUNCTIONS.includes(word.toLowerCase());
+  });
+  if (gap) {
+    const at = gap.index + gap[0].length;
+    const rest = input.slice(at);
+    const word = /^\p{L}[\p{L}\d]*/u.exec(rest)?.[0];
+    const cut = input.slice(0, at).replace(/\s+/g, '').length;
+    const what = word
+      ? `Unerwartetes Wort „${word}“`
+      : `Unerwartete Zahl „${/^[\d.]+/.exec(rest)![0]}“`;
+    return { ok: false, error: `${what} (Zeichen ${cut + 1})`, pos: cut };
+  }
+
   let pos = 0;
 
   const peek = (): string => text[pos] ?? '';
@@ -482,6 +503,13 @@ export function failedTokenRange(
     }
   }
   if (raw < 0) return null;
+  // a number is one token, decimal point included
+  if (/[\d.]/.test(text[raw]!)) {
+    let from = raw;
+    while (from > 0 && /[\d.]/.test(text[from - 1]!)) from--;
+    const len = /^[\d.]+/.exec(text.slice(from))![0].length;
+    return { start: from, len };
+  }
   if (BREAK.test(text[raw]!)) return { start: raw, len: 1 };
   let start = raw;
   while (start > 0 && !BREAK.test(text[start - 1]!)) start--;

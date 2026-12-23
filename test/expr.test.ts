@@ -52,6 +52,39 @@ describe('expression evaluator', () => {
     expect(ok('1e3+1')).toBe(1001);
   });
 
+  it('names the word that follows whitespace', () => {
+    for (const [line, word] of [
+      ['ans 5', 'Zahl „5“'],
+      ['5 ans', 'Wort „ans“'],
+      ['ans ans', 'Wort „ans“'],
+      ['5 pi', 'Wort „pi“'],
+    ] as const) {
+      expect(evaluateExpression(line, { ans: 7 })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(word),
+      });
+    }
+    expect(evaluateExpression('sqrt (16) + ans', { ans: 1 })).toEqual({
+      ok: true,
+      value: 5,
+    });
+  });
+
+  it('refuses to join two numbers across whitespace', () => {
+    for (const line of ['1 2', '10 000+1', '1 + 2 3', '1 .5']) {
+      expect(evaluateExpression(line)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('Unerwartete Zahl'),
+      });
+    }
+    expect(evaluateExpression(' 1 + 2 ')).toEqual({ ok: true, value: 3 });
+    const result = evaluateExpression('1 + 2 3.5');
+    expect(result).toMatchObject({
+      error: 'Unerwartete Zahl „3.5“ (Zeichen 4)',
+    });
+    expect(failedTokenRange('1 + 2 3.5', result)).toEqual({ start: 6, len: 3 });
+  });
+
   it('reports errors as values', () => {
     expect(evaluateExpression('1/0')).toMatchObject({ ok: false });
     expect(evaluateExpression('1%0')).toMatchObject({ ok: false });
