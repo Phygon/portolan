@@ -9,6 +9,14 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-23
+
+- **Taschenrechner:**
+  - Leerzeichen trennen Zahlen und Wörter: „1 2“ ist keine 12, sondern eine Fehlermeldung
+  - Eingaben nur aus Richtungen wie „o o“ weisen auf `ROUTE` oder `NACH` hin; „e“ allein bleibt die Eulersche Zahl
+- **Auswahl:** „Alle“ braucht auf großen Karten 1,5 s statt 182 s; das aktive Werkzeug ist wieder farbig
+- **Kartenangaben:** die Seitenleiste nennt Datei, Regionen, Runde und Störungen
+
 ## 2026-12-21
 
 - **Kartenangaben:** stehen jetzt dauerhaft in der Seitenleiste, nicht nur kurz in der Statuszeile
@@ -22,12 +30,14 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 ## 2026-12-19
 
 - **Datei ziehen:** der Hinweis erscheint auch über einer offenen Karte und sagt, dass sie ersetzt wird
+- **Ansicht-Panel:** ist scrollbar, wenn das Fenster zu niedrig für die volle Höhe ist
 
 ## 2026-12-15
 
 - **Benutzer-Zonen:**
   - Größe per Griff am rechten Rand ändern
   - neue Zonen auch über bestehenden zeichnen; verschoben wird am Mittel-Hex
+  - ENTF im leeren Beschriftungsfeld löscht die frische Zone bzw. den Pin
 
 ## 2026-12-14
 
@@ -45,6 +55,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Benutzer-Pins:** beschriftbare Punkte setzen, verschieben und löschen; pro Karte gemerkt
 - **Antwort-Stapel:** mehrere Formeln über der Leiste (max. 3), Klick setzt eine zurück — die älteste fällt ab
 - Rechtsklick auf Karte oder Panel beendet das Zonen- und Pin-Werkzeug wie Esc
+- Cursor: Zonen und Pins zeigen über sich eine Greif-Hand, beim Ziehen eine geschlossene; der Zeiger über dem Antwort-Faden ist ein Pointer
 
 ## 2026-12-10
 
