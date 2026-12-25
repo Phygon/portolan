@@ -29,3 +29,4 @@ playwright-report/
 # lokal: T3-Code-Konfiguration und Arbeitsnotizen
 t3.json
 .audit/
+graphify-out/

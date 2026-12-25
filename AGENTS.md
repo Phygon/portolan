@@ -54,6 +54,11 @@ läuft bewusst kein SW (keine alten Caches in Tests/Entwicklung).
 Manifest-Icons (`public/pwa-192.png`, `pwa-512.png`) stammen aus
 `favicon.svg` (inkscape); nach Icon-Änderungen neu rastern.
 
+## Code-Graph
+
+`graphify query "<question>"`, `graphify explain "<symbol>"` und `graphify affected "<symbol>"` antworten aus einem
+Code-Index in `graphify-out/` (nicht in Git). Führe `graphify update .` aus, wenn sich der Code geändert hat.
+
 ## Commits
 
 Deutsch, nach den üblichen Git-Vorschlägen — gilt für neue Commits; die
