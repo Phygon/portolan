@@ -9,6 +9,13 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-27
+
+- **Beschriftung:**
+  - Regionsnamen haben einen hellen Rand, brechen auf zwei Zeilen um und laufen nicht mehr in die Nachbarfelder; zu lange werden mit „…“ gekürzt
+  - Koordinaten sind kleiner und blasser; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld
+  - der PNG-Export zeigt dieselbe Schrift, dort mit allen Ozean-Koordinaten
+
 ## 2026-12-23
 
 - **Taschenrechner:**

@@ -7,6 +7,13 @@ import {
 import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import { buildRows, createCanvas } from './map-view.ts';
+import {
+  drawRegionLabels,
+  LABEL_SCALE,
+  labelSize,
+  MAX_LABELS,
+  type RegionLabel,
+} from './region-labels.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
 
 /**
@@ -37,10 +44,9 @@ export const ISLAND_RINGS = 3;
  */
 export const TILE_MIN_PX = 12;
 /** The automatic sizing keeps labels off below this; an explicit zoom keeps them. */
-export const LABEL_MIN_PX = 32;
+export const LABEL_MIN_PX = LABEL_SCALE * CELL_W;
 /** The zoom ladder tops out at twice the art's own size, like csmap's 1…128. */
 export const EXPORT_MAX_HEX_PX = 128;
-const MAX_LABELS = 4000;
 
 /** The window to paint, in world pixels, and the scale that fits it in the budget. */
 export interface ExportWindow {
@@ -295,42 +301,23 @@ function drawRegionNames(
   y0: number,
   y1: number,
 ): void {
-  // Same rule as on screen: the map view draws `11 / max(1, sqrt(scale))` world
-  // px under a `scale` transform, so the apparent size is 11·scale CSS px below
-  // zoom 1 and 11·sqrt(scale) above it. Here scale === box.k.
-  const size = 11 * (box.k < 1 ? box.k : Math.sqrt(box.k));
-  ctx.font = `${size}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic'; // baseline anchors, like on screen and in csmap
-  ctx.fillStyle = 'rgba(12,14,18,0.85)';
-  const m = ctx.measureText('Mg');
-  const h =
-    (m.fontBoundingBoxAscent ?? size * 0.8) +
-    (m.fontBoundingBoxDescent ?? size * 0.2);
-
-  let drawn = 0;
+  const labels: RegionLabel[] = [];
+  const reach = box.hexPx / 2;
   for (const region of regions) {
     const { px, py } = cellCenter(region.x, region.y);
-    const sx = (px - box.minX) * box.k;
-    const sy = (py - box.minY) * box.k;
-    // A slice paints only its band; a label belongs to the band it starts in.
-    if (sx < 0 || sx > box.width || sy < y0 || sy >= y1) continue;
-    // Two checked lines keep the on-screen layout: baselines h apart (csmap's
-    // font height), name at −h/6, coords at +5h/6. A lone line sits at +h/3.
+    const x = (px - box.minX) * box.k;
+    const y = (py - box.minY) * box.k;
+    if (x < 0 || x > box.width || y < 0 || y > box.height) continue;
+    // A label can cross the seam between two bands, so both paint it.
+    if (y + reach < y0 || y - reach >= y1) continue;
     const name = showNames ? region.name : undefined;
+    // Unlike on screen the sea keeps its coordinates: a file has no pointer.
     const coords = showCoords ? `${region.x}:${region.y}` : undefined;
-    if (name && coords) {
-      ctx.fillText(name, sx, sy - h / 6);
-      ctx.fillText(coords, sx, sy + (h * 5) / 6);
-    } else if (name) {
-      ctx.fillText(name, sx, sy + h / 3);
-    } else if (coords) {
-      ctx.fillText(coords, sx, sy + h / 3);
-    } else {
-      continue;
-    }
-    if (++drawn >= MAX_LABELS) break;
+    if (!name && !coords) continue;
+    labels.push({ x, y, name, coords });
+    if (labels.length >= MAX_LABELS) break;
   }
+  drawRegionLabels(ctx, labels, labelSize(box.k), box.hexPx);
 }
 
 /** Same rule as on screen: the name sizes with the landmass, not with the file. */

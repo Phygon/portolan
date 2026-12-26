@@ -31,6 +31,13 @@ import {
   resolveIslands,
 } from './islands.ts';
 import { clampPinLabel, type UserPin } from './pins.ts';
+import {
+  drawRegionLabels,
+  LABEL_SCALE,
+  labelSize,
+  MAX_LABELS,
+  type RegionLabel,
+} from './region-labels.ts';
 import { paintCell, selectionCells, selectionKey } from './selection.ts';
 import {
   isCompleteHarbor,
@@ -122,8 +129,6 @@ const SLOT_BUILDING_X = 13;
 const SLOT_BUILDING_Y = -19;
 const SLOT_SHIP_Y = 20;
 const MAX_SCALE = 8;
-const LABEL_SCALE = 0.5;
-const MAX_LABELS = 4000;
 // Below this a hex is a dozen device pixels wide: terrain tiles would be an
 // unreadable smear and a landmass outline costs a 37k-edge stroke nobody sees.
 const DETAIL_MIN_PX = 12;
@@ -448,6 +453,7 @@ export class MapView {
     canvas.addEventListener('contextmenu', this.onContextMenu);
     canvas.addEventListener('pointerleave', () => {
       this.hoverId = undefined;
+      this.hoverSea = null;
       this.draw();
       if (this.onHover) this.onHover(null, null);
     });
@@ -875,51 +881,8 @@ export class MapView {
     this.drawShipping(viewMinX, viewMinY, viewMaxX, viewMaxY);
     this.drawPins(viewMinX, viewMinY, viewMaxX, viewMaxY);
 
-    if (
-      this.scale >= LABEL_SCALE &&
-      (this.showRegionNames || this.showCoords)
-    ) {
-      const size = 11 / Math.max(1, Math.sqrt(this.scale));
-      ctx.font = `${size}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic'; // csmap anchors on the baseline (FXDC::drawText)
-      ctx.fillStyle = 'rgba(12,14,18,0.85)';
-      // csmap spaces its two lines by the font height h = ascent + descent
-      // (FXFont::getTextHeight, ≈ 1.2× the font size): name baseline at centre
-      // − h/6, coords at centre + 5h/6; a lone line sits at centre + h/3.
-      const m = ctx.measureText('Mg');
-      const h =
-        (m.fontBoundingBoxAscent ?? size * 0.8) +
-        (m.fontBoundingBoxDescent ?? size * 0.2);
-      let drawn = 0;
-      for (const region of this.regions) {
-        const { px, py } = cellToPixel(region.x, region.y);
-        if (
-          px + 64 < viewMinX ||
-          px > viewMaxX ||
-          py + 64 < viewMinY ||
-          py > viewMaxY
-        )
-          continue;
-        const cx = px + 32;
-        const cy = py + 32;
-        // two checked lines keep the export layout: name at −h/6, coords at
-        // +5h/6; a lone line sits at +h/3
-        const name = this.showRegionNames ? region.name : undefined;
-        const coords = this.showCoords ? `${region.x}:${region.y}` : undefined;
-        if (name && coords) {
-          ctx.fillText(name, cx, cy - h / 6);
-          ctx.fillText(coords, cx, cy + (h * 5) / 6);
-        } else if (name) {
-          ctx.fillText(name, cx, cy + h / 3);
-        } else if (coords) {
-          ctx.fillText(coords, cx, cy + h / 3);
-        } else {
-          continue;
-        }
-        if (++drawn >= MAX_LABELS) break;
-      }
-    }
+    if (this.scale >= LABEL_SCALE && (this.showRegionNames || this.showCoords))
+      this.drawRegionNames(viewMinX, viewMinY, viewMaxX, viewMaxY);
 
     const marked = this.selectedRegion;
     if (marked) {
@@ -937,6 +900,41 @@ export class MapView {
     this.drawPath();
     this.drawPreview();
     this.drawGhost();
+  }
+
+  /**
+   * Names and coordinates of the visible regions. The sea keeps quiet: its
+   * coordinates only show under the pointer and on the selected region.
+   */
+  private drawRegionNames(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    const labels: RegionLabel[] = [];
+    for (const region of this.regions) {
+      const { px, py } = cellToPixel(region.x, region.y);
+      if (
+        px + 64 < viewMinX ||
+        px > viewMaxX ||
+        py + 64 < viewMinY ||
+        py > viewMaxY
+      )
+        continue;
+      const name = this.showRegionNames ? region.name : undefined;
+      const coords =
+        this.showCoords &&
+        (region.terrain !== 'ocean' ||
+          region === this.hoverSea ||
+          region === this.selectedRegion)
+          ? `${region.x}:${region.y}`
+          : undefined;
+      if (!name && !coords) continue;
+      labels.push({ x: px + 32, y: py + 32, name, coords });
+      if (labels.length >= MAX_LABELS) break;
+    }
+    drawRegionLabels(this.ctx, labels, labelSize(this.scale) / this.scale);
   }
 
   /**
@@ -2783,6 +2781,8 @@ export class MapView {
 
   private selectedRegion: Region | null = null;
   private hoverId: number | undefined = undefined;
+  /** the ocean region under the pointer: only there does the sea show coordinates */
+  private hoverSea: Region | null = null;
 
   /** the Taschenrechner route drawn over the map; null hides it */
   private route: Route | null = null;
@@ -3139,10 +3139,20 @@ export class MapView {
     const id = this.islands.landmassOf.get(cellId(x, y));
     const islandChanged = id !== this.hoverId;
     this.hoverId = id;
-    if (this.onHover)
-      this.onHover(this.byCell.get(this.keyOf(x, y)) ?? null, { x, y });
-    // redraw on pan, and when the pointer moves onto or off another island
-    if ((islandChanged && this.showHighlight) || this.dragging) this.draw();
+    const region = this.byCell.get(this.keyOf(x, y)) ?? null;
+    if (this.onHover) this.onHover(region, { x, y });
+    const sea = region?.terrain === 'ocean' ? region : null;
+    const seaLabelChanged =
+      sea !== this.hoverSea && this.showCoords && this.scale >= LABEL_SCALE;
+    this.hoverSea = sea;
+    // redraw on pan, when the pointer moves onto or off another island, and
+    // when the coordinates shown on the sea move with it
+    if (
+      (islandChanged && this.showHighlight) ||
+      seaLabelChanged ||
+      this.dragging
+    )
+      this.draw();
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {

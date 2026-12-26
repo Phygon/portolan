@@ -227,6 +227,8 @@ src/changelog.ts         CHANGELOG.md → Abschnitte/Punkte mit **fett**/[Text](
                          (pure, unit-tested); das DOM entsteht in main.ts (§13)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
+src/render/region-labels.ts  Regionsnamen + Koordinaten: Umbruch, Kürzung, heller Rand;
+                         gemeinsam für Karte und PNG
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
                          in IndexedDB (idb-keyval), incl. the one-shot v1 migration
 src/export/export.ts     the way out: renames → patches → patched .cr, window → PNG,
@@ -305,14 +307,19 @@ viewport-culled per frame and are capped at `MAX_LABELS` (4000). `MIN_SCALE` is
 0.01 because a whole Eressea map is about 525 × 650 cells ≈ 31,000 × 31,000
 world px and needs ~0.02 to fit a laptop window.
 
-Region labels follow csmap's `show_names` + `show_koords` (both default on): only
-at `scale ≥ 0.5`, matching csmapfx's `regionSize < 30` skip — name with the
-`x:y` coordinates beneath it (`paintRegion` in `map.cpp`). Both y values are
-**baselines** (`textBaseline: 'alphabetic'` — FOX's `FXDC::drawText` anchors on
-the baseline), spaced by the font height h = ascent + descent (`measureText`
-`fontBoundingBox*`, ≈ 1.2× the font size): name at centre − h/6, coords at
-centre + 5h/6; a nameless region shows just its coords at centre + h/3. The font is `11 / √scale` world px (≈ 11 CSS px on screen), and
-`export-image.ts` re-paints the same two-line rule at export resolution.
+Region labels follow csmap's `show_names` + `show_koords` (both default on): the name
+with the `x:y` coordinates beneath it. Their look is portolan's own (Entscheidung
+2026-12-27) and lives in `src/render/region-labels.ts`, which the screen and the PNG
+export share:
+
+- **Halo**: dark text (weight 600) on a pale outline, readable on every terrain.
+- **Width**: a name stays inside its hex. `wrapName` breaks it at spaces into at most
+  two lines and shortens the rest with „…"; zooming in shows it in full.
+- **Coordinates** are smaller and paler than the name. On screen an **ocean** region
+  shows them only under the pointer or while selected; the PNG prints them everywhere,
+  because a file has no pointer.
+- **Size**: `labelSize` = 10.5 px × zoom below zoom 1, × √zoom above it. Labels start at
+  `LABEL_SCALE` = 0.75 (csmapfx: `regionSize < 30`, about 0.5), where they get legible.
 
 Coordinate convention, because it has bitten once: `scale`/`offsetX`/`offsetY` are
 **CSS px** per world px, the canvas is `dpr` times bigger in device px, and every
@@ -493,8 +500,8 @@ when the pixel budget shrinks a chosen zoom. Options:
   does — and only the automatic size is ever shrunk by the budget. A chosen
   zoom that does not fit one canvas is painted in bands instead (below).
 - **Regionsnamen / Koordinaten** as separate checkboxes (csmap splits them too);
-  one checked line sits at +h/3, both keep the on-screen two-line layout.
-  The automatic sizing keeps labels off below `LABEL_MIN_PX` = 32 px/hex like the
+  the labels are the on-screen ones (`region-labels.ts`, §3).
+  The automatic sizing keeps labels off below `LABEL_MIN_PX` = 48 px/hex like the
   screen; an explicit zoom paints whatever is checked — the dialog says which case
   applies. `MAX_LABELS` still caps the walk.
 - **Terrain-Bilder** and **Inselnamen** default to the header toggles.
