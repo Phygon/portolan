@@ -52,12 +52,12 @@ Open the page, then pick a `.cr` file with **Öffnen** or drag one onto the map.
 
 The box at the bottom of the map takes a search, a route or a formula.
 
-| input | effect |
-|---|---|
-| `/name` | find a region or island (umlaut- and typo-tolerant); `Enter` appends the way there, `Shift+Enter` jumps to it |
-| `ROUTE O O NW` or `NACH …` | draw a route from the selected hex; `PAUSE` marks the end of a turn |
-| `17*3`, `ans*2`, `REGION.Bauern` | calculate, also with values of the selected region |
-| `$` | list variables and functions |
+| input                            | effect                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `/name`                          | find a region or island (umlaut- and typo-tolerant); `Enter` appends the way there, `Shift+Enter` jumps to it |
+| `ROUTE O O NW` or `NACH …`       | draw a route from the selected hex; `PAUSE` marks the end of a turn                                           |
+| `17*3`, `ans*2`, `REGION.Bauern` | calculate, also with values of the selected region                                                            |
+| `$`                              | list variables and functions                                                                                  |
 
 `Ctrl+F` focuses the box, `Ctrl+/` starts a search (`⌘` on macOS). With a hex
 selected, holding `Shift` previews the way to the hovered one and `Shift+click`
