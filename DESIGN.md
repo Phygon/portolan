@@ -246,8 +246,9 @@ src/ui/overlay.ts        zone, pin and selection panels, including persistence c
 src/ui/island-editor.ts  island name editor, rename persistence and keyboard wiring
 src/ui/calculator.ts     prompt/calculator UI: input, history, answer stack,
                          route/search/help popovers and route previews
+src/ui/png-export.ts     PNG dialog: scope, size plan, options and export flow
 src/main.ts              DOM wiring: file input, drag&drop, legend, plane select,
-                         detail panel, loading indicator, export buttons
+                         detail panel, loading indicator, CR export
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
@@ -501,7 +502,9 @@ scope csmapfx does not have — the canvas as it is (`Ansicht`, `captureView`, d
 pixels included, everything else disabled), the whole plane (`ganze Karte`), the
 selected island, or the marked regions (§14: windowed to their bounds at native
 tile size, no rings) — and answers every choice with the size it really produces, including
-when the pixel budget shrinks a chosen zoom. Options:
+when the pixel budget shrinks a chosen zoom. Dialog and export flow live in
+`src/ui/png-export.ts`; `main.ts` supplies the current report/view values through callbacks.
+Options:
 
 - **Zoomstufe**: `automatisch` (the budget fit; an island's automatic size is
   `NATIVE_HEX_PX` = 64 plus `ISLAND_RINGS` = 3 rings of ocean) or a fixed 8…128 px
