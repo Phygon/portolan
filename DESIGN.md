@@ -267,7 +267,8 @@ scripts/render-window.ts CLI: SVG of a map window (--island x,y|--window …, --
 scripts/make-island.ts   CLI: random island as a .cr (--algo noise|grow), see §4
 scripts/build-ghost-map.ts CLI: the placeholder fragment in the empty view (Halmos,
                          same flags as test/fixtures/synthetic/halmos-grow-9042.cr,
-                         ocean ring cells included)
+                         ocean ring cells included; Seekarte paper, wind net,
+                         and compass rose)
 scripts/build-terrain-sprites.py  csmapfx GIF tiles -> public/terrain/*.png + manifest
 scripts/terrain-colors.py         TERRAIN_COLORS measured from those tiles
 ```
@@ -1068,6 +1069,9 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
 - **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
   (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
   Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.
+- Der Start-Platzhalter (`src/assets/ghost-map.svg`) nutzt denselben Stil als
+  vereinfachtes SVG: dunkles Papier, Windnetz, Kompassrose und
+  `flatColor('chart', …)`. Die feinen Canvas-Geländezeichen bleiben wegen des Fade weg.
 
 **Koordinatenrand und Kartusche** (decided 2026-12-27, `src/render/frame.ts`), in
 allen Stilen, Farben aus `StyleTheme.frame`:

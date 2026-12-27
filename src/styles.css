@@ -175,7 +175,7 @@ main.side-collapsed {
   pointer-events: none;
 }
 
-/* The placeholder: a generated map fragment (scripts/build-ghost-map.ts), faded out
+/* The placeholder: a generated Seekarte fragment (scripts/build-ghost-map.ts), faded out
    towards the frame so it looks like a chart seen through fog rather than a picture. */
 #drop::before {
   content: "";
