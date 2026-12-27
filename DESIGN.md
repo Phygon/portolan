@@ -241,6 +241,8 @@ src/export/export.ts     the way out: renames → patches → patched .cr, windo
                          plus the download helper and the file name rule
 src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resolution
 src/worker/parse-worker.ts  decode + parse off the main thread
+src/ui/dom.ts            DOM element lookup and panel toggling
+src/ui/overlay.ts        zone, pin and selection panels, including persistence callbacks
 src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, island
                          name editor, name search, detail panel, loading indicator,
                          export buttons
@@ -873,7 +875,7 @@ O(Pins + beschriftete Zonen) pro Frame. Keine Chunk-Cache-Invalidierung nötig.
 `selectZone`, `setZoneHidden`, `setZoneLabel`, `deleteZone`, `onZoneSelect`,
 `drawUserZones` (nur aktuelle Ebene), `drawOverlayLabels` (Pin- und
 Zonen-Beschriften, ein Declutter-Pool), Geometrie-Cache, Live-Draw-/Move-
-Vorschau. 4. ✅ `main.ts`: Tool-Button, Farbstreifen (aktiver Ring),
+Vorschau. 4. ✅ `src/ui/overlay.ts`: Tool-Button, Farbstreifen (aktiver Ring),
 Beschriftungsfeld `#zonelabel`, Zonenliste (Augen-Schalter, Löschen, Klick
 zentriert), Statuszeilen-Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen →
 beschriften → Reload → Zone+Beschriftung noch da.
@@ -934,7 +936,7 @@ O(Pins) pro Frame, das Label-Cap begrenzt den Text-Pass.
 Drop, Clamp, pro Report). 3. ✅ `MapView`: `overlayTool`-Union (statt
 `zoneTool`), `setPins`, `setPinColor`, `pinAtCell`, `selectPin`,
 `setPinHidden`, `setPinLabel`, `deletePin`, `drawPins`, `drawOverlayLabels`,
-`onPinsChange`/`onPinSelect`. 4. ✅ `main.ts` + `index.html`: Tool-Button,
+`onPinsChange`/`onPinSelect`. 4. ✅ `src/ui/overlay.ts` + `index.html`: Tool-Button,
 Farbstreifen, Beschriftungsfeld, Pin-Liste (Augen-Schalter, Löschen, Klick
 zentriert), Hover-Status, Esc/Delete. 5. ✅ e2e: Pin setzen → beschriften →
 Reload → Pin+Beschriftung noch da.

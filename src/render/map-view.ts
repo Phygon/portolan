@@ -285,26 +285,26 @@ export class MapView {
 
   /**
    * Fired after a user zone was added, moved, recoloured or deleted, with the
-   * full list — `main.ts` answers by persisting it (DESIGN.md §11).
+   * full list — `overlay.ts` answers by persisting it (DESIGN.md §11).
    */
   onZonesChange: ((zones: UserZone[]) => void) | null = null;
 
   /**
    * Fired when the zone selection changes, with the selected zone or null —
-   * `main.ts` answers by putting the caption field up for editing, the pin
+   * `overlay.ts` answers by putting the caption field up for editing, the pin
    * way (DESIGN.md §11, decision 2026-12-14).
    */
   onZoneSelect: ((zone: UserZone | null) => void) | null = null;
 
   /**
    * Fired after a user pin was added, moved, relabelled or deleted, with the
-   * full list — `main.ts` answers by persisting it (DESIGN.md §12).
+   * full list — `overlay.ts` answers by persisting it (DESIGN.md §12).
    */
   onPinsChange: ((pins: UserPin[]) => void) | null = null;
 
   /**
    * Fired when the pin selection changes, with the selected pin or null —
-   * `main.ts` answers by putting the caption field up for editing.
+   * `overlay.ts` answers by putting the caption field up for editing.
    */
   onPinSelect: ((pin: UserPin | null) => void) | null = null;
 
@@ -324,7 +324,7 @@ export class MapView {
   /** fired when the user pans, zooms or fits, so the app can remember the view */
   onView: ((viewport: Viewport) => void) | null = null;
 
-  /** Fired when the region selection changes, with its hex count — `main.ts`
+  /** Fired when the region selection changes, with its hex count — `overlay.ts`
    *  answers by refreshing the panel count, the legend and the PNG scope
    *  (DESIGN.md §14). */
   onSelectionChange: ((count: number) => void) | null = null;
@@ -3113,7 +3113,7 @@ export class MapView {
       const hit = this.zoneAtCell(x, y);
       if (hit) {
         // The cancel keeps the browser's mousedown focus shift from blurring
-        // the caption field the selection focuses (main.ts onZoneSelect), the
+        // the caption field the selection focuses (overlay.ts onZoneSelect), the
         // pin branch's trick for the same reason.
         e.preventDefault();
         // selectZone fires onZoneSelect, so the panel's row and the caption
@@ -3139,7 +3139,7 @@ export class MapView {
       // drag right after the click adjusts the spot. Panning stays out of
       // the mode. Esc leaves it.
       // The cancel keeps the browser's mousedown focus shift from blurring
-      // the caption field a fresh pin focuses (main.ts onPinSelect).
+      // the caption field a fresh pin focuses (overlay.ts onPinSelect).
       e.preventDefault();
       const { x, y } = this.worldCell(e.clientX, e.clientY);
       const hit = this.pinAtCell(x, y);
@@ -3359,7 +3359,7 @@ export class MapView {
    */
   private readonly onContextMenu = (e: MouseEvent): void => {
     // Overlay-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
-    // Modus (main.ts besitzt den Tool-State und schließt ihn dort)
+    // Modus (overlay.ts besitzt den Tool-State und schließt ihn dort)
     if (this.activeOverlay !== 'none') return;
     if (!this.onContextPick) return;
     const region = this.pick(e.clientX, e.clientY);
