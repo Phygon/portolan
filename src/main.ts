@@ -41,7 +41,6 @@ import {
 import { type Region, TERRAIN_LABELS, type Terrain } from './model.ts';
 import { EXPORT_MAX_PIXELS, LABEL_MIN_PX } from './render/export-image.ts';
 import { cellCenter } from './render/hex.ts';
-import { islandKey } from './render/islands.ts';
 import { flatColor, isMapStyle } from './render/map-style.ts';
 import { MapView } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
@@ -94,13 +93,13 @@ import {
   readView,
   reportId,
   type StoredReport,
-  saveIslandName,
   touchReport,
   writeReport,
   writeSession,
   writeView,
 } from './settings.ts';
 import { $, togglePanel } from './ui/dom.ts';
+import { setupIslandEditor } from './ui/island-editor.ts';
 import { setupOverlayUI } from './ui/overlay.ts';
 
 // Die Icons im Markup sind <i data-lucide="…">-Platzhalter; createIcons tauscht
@@ -197,9 +196,6 @@ const sideIconClose = $<HTMLSpanElement>('sidetog-i-close');
 const sideIconOpen = $<HTMLSpanElement>('sidetog-i-open');
 const legend = $<HTMLUListElement>('legend');
 const detail = $<HTMLDListElement>('detail');
-const islandInput = $<HTMLInputElement>('islandname');
-const islandSave = $<HTMLButtonElement>('islandsave');
-const islandHint = $<HTMLSpanElement>('islandhint');
 const drop = $<HTMLDivElement>('drop');
 const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loadingtext');
@@ -243,8 +239,6 @@ let selected: Region | null = null;
 let routeAnchor: HexPos | null = null;
 const routeStart = (): HexPos | null =>
   routeAnchor ?? (selected ? { x: selected.x, y: selected.y } : null);
-/** the landmass the sidebar editor currently shows */
-let editing: { key: string; name: string } | undefined;
 let sprites: TerrainSprites | null = null;
 let spritesFailed = false;
 /** name of the file the parsed report came from, and the plane the map shows now */
@@ -496,60 +490,17 @@ sideToggle.addEventListener('click', () => {
 
 applySidebar(savedView.sidebarOpen);
 
-/** The editor belongs to the selected region's landmass, not to the hover. */
-function renderIslandEdit(region: Region | null): void {
-  const landmass = view.islandAt(region);
-  if (!landmass) {
-    editing = undefined;
-    islandInput.disabled = true;
-    islandInput.value = '';
-    islandInput.placeholder = region
-      ? 'keine Insel: hier ist Meer oder Feuerwand'
-      : 'keine Region gewählt';
-    islandSave.disabled = true;
-    islandHint.textContent = '';
-    updateExport(); // the "gewählte Insel" export only exists while an island is selected
-    return;
-  }
-
-  const key = islandKey(landmass.cells);
-  editing = { key, name: landmass.name ?? '' };
-  islandInput.disabled = false;
-  islandInput.value = landmass.name ?? '';
-  islandInput.placeholder = `unbenannte Insel (${landmass.cells.length} Hex)`;
-  islandHint.textContent = `${landmass.cells.length} Hex${renames.has(key) ? ' · im Browser umbenannt' : ''}`;
-  syncIslandSave();
-  updateExport();
-}
-
-function syncIslandSave(): void {
-  islandSave.disabled = !editing || islandInput.value.trim() === editing.name;
-}
-
-/**
- * Apply the typed name to the map and keep it: the label, the hover status line
- * and the detail rows all read the landmass name, so re-resolving the islands is
- * enough to make the change visible everywhere.
- */
-function commitIslandName(): void {
-  if (!editing) return;
-  const { key, name: before } = editing;
-  const name = islandInput.value.trim();
-  if (name === before) return;
-
-  if (name) renames.set(key, name);
-  else renames.delete(key);
-  if (report) saveIslandName(report, key, name, store);
-  view.setIslandNames(renames);
-
-  renderDetail(selected);
-  if (summary) renderLegend(summary); // der Inselname steht auch im Terrain-Panel-Kopf
-  if (!loading.hidden) return;
-  const where = `Ebene ${key.slice(key.lastIndexOf(',') + 1)}, Hex ${key.slice(0, key.lastIndexOf(','))}`;
-  statusEl.textContent = name
-    ? `Insel umbenannt: ${before || 'unbenannt'} → ${name} (${where})`
-    : `Umbenennung zurückgenommen: ${before || 'unbenannt'} (${where})`;
-}
+const islandEditor = setupIslandEditor({
+  view,
+  store,
+  getReport: () => report,
+  getRenames: () => renames,
+  getSelected: () => selected,
+  getSummary: () => summary,
+  renderDetail,
+  renderLegend,
+  updateExport,
+});
 
 /**
  * Hover preview (Shift held): while a region is selected, every hovered
@@ -2644,7 +2595,7 @@ function markPlane(plane: number): void {
 }
 
 function renderDetail(region: Region | null): void {
-  renderIslandEdit(region);
+  islandEditor.render(region);
   detail.innerHTML = '';
   const rows: [string, string][] = region
     ? [
@@ -3170,18 +3121,6 @@ mapsButton.addEventListener('click', () => {
   togglePanel(mapsPanel, opening);
   if (opening) void renderMapsPanel();
 });
-
-islandInput.addEventListener('input', syncIslandSave);
-islandInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    commitIslandName();
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    renderIslandEdit(selected); // throw away what was typed
-  }
-});
-islandSave.addEventListener('click', commitIslandName);
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

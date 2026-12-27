@@ -243,9 +243,9 @@ src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resol
 src/worker/parse-worker.ts  decode + parse off the main thread
 src/ui/dom.ts            DOM element lookup and panel toggling
 src/ui/overlay.ts        zone, pin and selection panels, including persistence callbacks
-src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, island
-                         name editor, name search, detail panel, loading indicator,
-                         export buttons
+src/ui/island-editor.ts  island name editor, rename persistence and keyboard wiring
+src/main.ts              DOM wiring: file input, drag&drop, legend, plane select, name
+                         search, detail panel, loading indicator, export buttons
 index.html, src/styles.css
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
