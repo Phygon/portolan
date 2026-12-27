@@ -1,5 +1,12 @@
 import type { Region, Terrain } from '../model.ts';
 import { drawChartCell, drawChartPaper } from './chart.ts';
+import {
+  type Cartouche,
+  drawCartouche,
+  drawRuler,
+  EXPORT_MARGIN,
+  placeCartouche,
+} from './frame.ts';
 import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import {
@@ -137,18 +144,50 @@ export interface ExportRequest {
   /** an explicitly chosen zoom paints its labels at any size; automatic ones only above `LABEL_MIN_PX` */
   explicitZoom?: boolean | undefined;
   background?: string | undefined;
+  /** coordinate ruler in a margin around the map */
+  ruler?: boolean | undefined;
+  /** title plate with scale bar in the emptiest corner */
+  cartouche?: Cartouche | undefined;
+}
+
+/** Where the cartouche goes, in window px; nothing without one or without room. */
+function cartouchePlace({
+  cartouche,
+  window: box,
+  regions,
+  islands,
+}: ExportRequest) {
+  if (!cartouche) return undefined;
+  const { k, minX, minY } = box;
+  return placeCartouche(
+    box,
+    box.hexPx,
+    regions.map((r) => {
+      const { px, py } = cellCenter(r.x, r.y);
+      return {
+        x: (px - minX) * k,
+        y: (py - minY) * k,
+        land: islands.landmassOf.has(cellId(r.x, r.y)),
+      };
+    }),
+  );
+}
+
+/** Size of the file: the window, plus the margin the ruler needs. */
+export function exportSize(
+  box: ExportWindow,
+  ruler = false,
+): { width: number; height: number } {
+  const margin = ruler ? 2 * EXPORT_MARGIN : 0;
+  return { width: box.width + margin, height: box.height + margin };
 }
 
 /** Paint the whole window. Returns nothing if the browser cannot give a canvas. */
 export function renderExport(
   request: ExportRequest,
 ): OffscreenCanvas | HTMLCanvasElement | undefined {
-  const { window: box } = request;
-  const canvas = createCanvas(box.width, box.height);
-  const ctx = canvas?.getContext('2d');
-  if (!canvas || !ctx) return undefined;
-  paintWindow(ctx, request, 0, box.height);
-  return canvas;
+  const { height } = exportSize(request.window, request.ruler);
+  return renderSlice(request, 0, height);
 }
 
 /**
@@ -162,12 +201,49 @@ export function renderSlice(
   y0: number,
   y1: number,
 ): OffscreenCanvas | HTMLCanvasElement | undefined {
-  const { window: box } = request;
-  const canvas = createCanvas(box.width, y1 - y0);
+  const { window: box, ruler, cartouche } = request;
+  const margin = ruler ? EXPORT_MARGIN : 0;
+  const { width } = exportSize(box, ruler);
+  const canvas = createCanvas(width, y1 - y0);
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return undefined;
-  ctx.translate(0, -y0); // paint in window coordinates, clipped to the band
-  paintWindow(ctx, request, y0, y1);
+
+  // The map goes onto a canvas of its own: the chart paper covers all of it.
+  const top = Math.max(0, y0 - margin);
+  const bottom = Math.min(box.height, y1 - margin);
+  if (bottom > top) {
+    const map = margin ? createCanvas(box.width, bottom - top) : canvas;
+    const mctx = margin ? map?.getContext('2d') : ctx;
+    if (!map || !mctx) return undefined;
+    mctx.save();
+    mctx.translate(0, -top); // paint in window coordinates, clipped to the band
+    paintWindow(mctx, request, top, bottom);
+    mctx.restore();
+    if (map !== canvas) ctx.drawImage(map, margin, top + margin - y0);
+  }
+
+  ctx.translate(0, -y0);
+  const theme = styleTheme(request.style).frame;
+  const place = cartouchePlace(request);
+  if (cartouche && place)
+    drawCartouche(
+      ctx,
+      theme,
+      { ...place, x: place.x + margin, y: place.y + margin },
+      cartouche,
+    );
+  if (margin)
+    drawRuler(
+      ctx,
+      theme,
+      {
+        k: box.k,
+        ox: margin - box.minX * box.k,
+        oy: margin - box.minY * box.k,
+      },
+      { x: margin, y: margin, width: box.width, height: box.height },
+      margin,
+    );
   return canvas;
 }
 
@@ -293,7 +369,10 @@ function paintWindow(
       y0,
       y1,
     );
-  if (islandNames) drawIslandNames(ctx, islands, box, theme.island, y0, y1);
+  // the island in the cartouche needs no second name across its regions
+  const titled = cartouchePlace(request) && request.cartouche?.title;
+  if (islandNames)
+    drawIslandNames(ctx, islands, box, theme.island, titled, y0, y1);
 }
 
 /**
@@ -355,6 +434,7 @@ function drawIslandNames(
   islands: IslandMap,
   box: ExportWindow,
   theme: StyleTheme['island'],
+  skip: string | undefined,
   y0: number,
   y1: number,
 ): void {
@@ -363,6 +443,7 @@ function drawIslandNames(
 
   let drawn = 0;
   for (const label of islands.labels) {
+    if (label.name === skip) continue;
     const sx = (label.x - box.minX) * box.k;
     const sy = (label.y - box.minY) * box.k;
     if (sx < 0 || sx > box.width || sy < y0 || sy >= y1) continue;

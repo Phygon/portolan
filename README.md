@@ -31,7 +31,7 @@ Open the page, then pick a `.cr` file with **Öffnen** or drag one onto the map.
   or delete one from the browser. Reopening the page brings back the last map,
   plane, zoom and pan.
 - **Ansicht** picks one of three map styles (plain colours, classic graphics,
-  sea chart) and switches animations, water shading, names,
+  sea chart), shows a coordinate ruler and switches animations, water shading, names,
   coordinates, the island highlight, the shipping overlays (harbours,
   lighthouses, ships, landing, lighthouse radius) and your zones and pins.
 - The sidebar has a minimap (which can be popped out into its own window), the

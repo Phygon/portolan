@@ -7,6 +7,7 @@ import {
   EXPORT_MAX_SIDE,
   type ExportRequest,
   type ExportWindow,
+  exportSize,
   exportWindow,
   ISLAND_RINGS,
   NATIVE_HEX_PX,
@@ -131,6 +132,8 @@ export interface ImageOptions {
   islandNames: boolean;
   showNames: boolean;
   showCoords: boolean;
+  ruler?: boolean | undefined;
+  cartouche?: ExportRequest['cartouche'];
   /** canvas background for the painted scopes: unset is the app's dark */
   background?: string | undefined;
   /** the chosen zoom in canvas px per hex; unset is the scope's automatic size */
@@ -198,7 +201,10 @@ export async function buildImageExport(
     islandNames: options.islandNames,
     explicitZoom: options.hexPx !== undefined,
     background: options.background,
+    ruler: options.ruler,
+    cartouche: options.cartouche,
   };
+  const size = exportSize(box, options.ruler);
 
   const chunks = metaChunks(
     exportComment(
@@ -210,7 +216,8 @@ export async function buildImageExport(
 
   if (
     options.hexPx !== undefined &&
-    (box.width > EXPORT_MAX_SIDE || box.width * box.height > EXPORT_MAX_PIXELS)
+    (size.width > EXPORT_MAX_SIDE ||
+      size.width * size.height > EXPORT_MAX_PIXELS)
   ) {
     const blob = await renderExportChunked(
       request,
@@ -219,7 +226,7 @@ export async function buildImageExport(
       options.signal,
     );
     if (!blob) return undefined;
-    return { blob, filename, width: box.width, height: box.height };
+    return { blob, filename, ...size };
   }
 
   options.onProgress?.(0);
@@ -229,7 +236,7 @@ export async function buildImageExport(
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const blob = await streamPng(canvas.width, canvas.height, data, chunks);
   options.onProgress?.(1);
-  return { blob, filename, width: box.width, height: box.height };
+  return { blob, filename, ...size };
 }
 
 /** Push whole-image pixels through the encoder with the metadata chunks. */
@@ -298,6 +305,8 @@ function exportComment(
   if (options.coastalHighlight) parts.push('Coastal highlight');
   if (options.showNames) parts.push('Region names');
   if (options.showCoords) parts.push('Coordinates');
+  if (scope !== 'view' && options.ruler) parts.push('Coordinate ruler');
+  if (scope !== 'view' && options.cartouche) parts.push('Cartouche');
   // the chart brings its own paper
   if (scope !== 'view' && options.style !== 'chart')
     parts.push(options.background ? 'Light background' : 'Dark background');
@@ -315,7 +324,7 @@ async function renderExportChunked(
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<Blob | undefined> {
-  const { width, height } = request.window;
+  const { width, height } = exportSize(request.window, request.ruler);
   const encoder = new PngEncoder(width, height);
   onProgress?.(0);
   for (const { y0, y1 } of bandRanges(height, width)) {
@@ -388,9 +397,11 @@ export function planImage(
   view: MapView,
   scope: ImageScope,
   hexPx?: number,
+  ruler = false,
 ): { width: number; height: number; hexPx?: number } | undefined {
   if (scope === 'view') return view.viewSize;
-  return windowFor(view, scope, hexPx);
+  const box = windowFor(view, scope, hexPx);
+  return box && { ...exportSize(box, ruler), hexPx: box.hexPx };
 }
 
 /**

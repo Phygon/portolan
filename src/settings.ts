@@ -59,6 +59,10 @@ export interface ViewSettings {
   ships: boolean;
   /** landing spots: shore hexes with plains/forest or a finished harbor ringed */
   landing: boolean;
+  /** coordinate ruler along the edges of the map */
+  ruler: boolean;
+  /** cartouche with scale bar on the exported PNG */
+  cartouche: boolean;
   /** lighthouse protection zone: grey wash + white outline on the hexes within
    *  drift radius (log10(size)+1) of effective lighthouses (size ≥ 10) — where
    *  storms can't drift ships */
@@ -118,6 +122,8 @@ export const DEFAULT_VIEW: ViewSettings = {
   harbors: true,
   ships: true,
   landing: true,
+  ruler: false,
+  cartouche: false,
   lighthouseRadius: true,
   userZones: true,
   userPins: true,
@@ -165,6 +171,8 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       harbors: bool(stored.harbors, DEFAULT_VIEW.harbors),
       ships: bool(stored.ships, DEFAULT_VIEW.ships),
       landing: bool(stored.landing, DEFAULT_VIEW.landing),
+      ruler: bool(stored.ruler, DEFAULT_VIEW.ruler),
+      cartouche: bool(stored.cartouche, DEFAULT_VIEW.cartouche),
       lighthouseRadius: bool(
         stored.lighthouseRadius,
         DEFAULT_VIEW.lighthouseRadius,

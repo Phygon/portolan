@@ -8,6 +8,7 @@ import {
   drawChartPaper,
 } from './chart.ts';
 import { drawSign } from './chart-signs.ts';
+import { drawRuler, SCREEN_MARGIN } from './frame.ts';
 import {
   type Bounds,
   boundsOf,
@@ -365,6 +366,8 @@ export class MapView {
   showShips = true;
   /** landing rings on shore hexes with plains/forest or a finished harbor */
   showLanding = true;
+  /** coordinate ruler along the edges of the screen (DESIGN.md §15) */
+  showRuler = false;
   /** lighthouse protection zone: grey wash + outline on protected hexes */
   showLighthouseRadius = true;
   /** the user-drawn zones on the map, on every plane (DESIGN.md §11); off
@@ -941,6 +944,25 @@ export class MapView {
     this.drawPath();
     this.drawPreview();
     this.drawGhost();
+    if (this.showRuler) this.drawScreenRuler(dpr);
+  }
+
+  private drawScreenRuler(dpr: number): void {
+    const { ctx, canvas } = this;
+    const m = SCREEN_MARGIN;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawRuler(
+      ctx,
+      this.theme.frame,
+      { k: this.scale, ox: this.offsetX, oy: this.offsetY },
+      {
+        x: m,
+        y: m,
+        width: canvas.clientWidth - 2 * m,
+        height: canvas.clientHeight - 2 * m,
+      },
+      m,
+    );
   }
 
   /**

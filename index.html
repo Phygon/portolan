@@ -293,6 +293,13 @@
           </label>
           <label
             class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
+            title="Koordinaten am Rand der Karte; die x-Spalten laufen schräg, oben und unten stehen daher andere Zahlen"
+          >
+            <input id="ruler" class="accent-accent" type="checkbox" />
+            <span>Koordinatenrand</span>
+          </label>
+          <label
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
             title="Insel beim Hovern markieren"
           >
             <input id="highlight" class="accent-accent" type="checkbox" checked />
@@ -810,6 +817,14 @@
             <label class="inline-flex cursor-pointer items-center gap-2">
               <input id="pngcoords" class="accent-accent" type="checkbox" checked />
               <span>Koordinaten anzeigen</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngruler" class="accent-accent" type="checkbox" />
+              <span>Koordinatenrand</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2">
+              <input id="pngcartouche" class="accent-accent" type="checkbox" />
+              <span>Kartusche mit Maßstab</span>
             </label>
           </div>
         </div>

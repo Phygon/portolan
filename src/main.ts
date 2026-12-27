@@ -203,6 +203,9 @@ const coastalToggle = $<HTMLInputElement>('coastal');
 const harborsToggle = $<HTMLInputElement>('harbors');
 const shipsToggle = $<HTMLInputElement>('ships');
 const landingToggle = $<HTMLInputElement>('landing');
+const rulerToggle = $<HTMLInputElement>('ruler');
+const pngRuler = $<HTMLInputElement>('pngruler');
+const pngCartouche = $<HTMLInputElement>('pngcartouche');
 const lhradiusToggle = $<HTMLInputElement>('lhradius');
 const userzonesToggle = $<HTMLInputElement>('userzones');
 const userpinsToggle = $<HTMLInputElement>('userpins');
@@ -456,6 +459,9 @@ shipsToggle.checked = savedView.ships;
 view.showShips = savedView.ships;
 landingToggle.checked = savedView.landing;
 view.showLanding = savedView.landing;
+rulerToggle.checked = savedView.ruler;
+view.showRuler = savedView.ruler;
+pngCartouche.checked = savedView.cartouche;
 lhradiusToggle.checked = savedView.lighthouseRadius;
 view.showLighthouseRadius = savedView.lighthouseRadius;
 userzonesToggle.checked = savedView.userZones;
@@ -492,6 +498,8 @@ const persistView = (): void =>
       harbors: harborsToggle.checked,
       ships: shipsToggle.checked,
       landing: landingToggle.checked,
+      ruler: rulerToggle.checked,
+      cartouche: pngCartouche.checked,
       lighthouseRadius: lhradiusToggle.checked,
       userZones: userzonesToggle.checked,
       userPins: userpinsToggle.checked,
@@ -3677,7 +3685,7 @@ function updatePngPlan(): void {
   }
 
   const hexPx = pngZoomPx();
-  const plan = planImage(view, scope, hexPx);
+  const plan = planImage(view, scope, hexPx, pngRuler.checked);
   if (!plan) {
     pngSize.textContent =
       scope === 'selection'
@@ -3734,8 +3742,22 @@ function openPngDialog(): void {
   pngCoast.checked = coastalToggle.checked;
   pngDeep.checked = deepToggle.checked;
   pngBg.value = 'dark';
+  pngRuler.checked = view.showRuler;
   updatePngPlan();
   pngDlg.showModal();
+}
+
+/** Title of the cartouche: the island that is exported, else the report. */
+function cartoucheText(
+  scope: ImageScope,
+  island: string | undefined,
+): { title: string; subtitle: string } {
+  const report = (currentName ?? 'Karte').replace(/\.cr2?$/i, '');
+  const turn = summary?.turn;
+  return {
+    title: (scope === 'island' && island) || report,
+    subtitle: turn === undefined ? 'Eressea' : `Eressea · Runde ${turn}`,
+  };
 }
 
 /** Paint one PNG with the dialog's choices and hand it to the browser. */
@@ -3800,6 +3822,10 @@ function runPngExport(): void {
           showNames: pngNames.checked,
           showCoords: pngCoords.checked,
           background: pngBg.value === 'white' ? '#ffffff' : undefined,
+          ruler: pngRuler.checked,
+          cartouche: pngCartouche.checked
+            ? cartoucheText(scope, island?.name)
+            : undefined,
           hexPx,
           onProgress,
           signal: abort.signal,
@@ -3838,6 +3864,8 @@ pngZoom.addEventListener('change', updatePngPlan);
 pngStyle.addEventListener('change', updatePngPlan);
 pngNames.addEventListener('change', updatePngPlan);
 pngCoords.addEventListener('change', updatePngPlan);
+pngRuler.addEventListener('change', updatePngPlan);
+pngCartouche.addEventListener('change', persistView);
 $<HTMLButtonElement>('pngcancel').addEventListener('click', () =>
   pngDlg.close(),
 );
@@ -3958,6 +3986,12 @@ shipsToggle.addEventListener('change', () => {
 
 landingToggle.addEventListener('change', () => {
   view.showLanding = landingToggle.checked;
+  view.draw();
+  persistView();
+});
+
+rulerToggle.addEventListener('change', () => {
+  view.showRuler = rulerToggle.checked;
   view.draw();
   persistView();
 });

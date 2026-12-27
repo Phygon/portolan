@@ -231,6 +231,7 @@ src/render/map-style.ts  die drei Kartenstile: Flächenfarben, Farben und Schrif
                          Overlays (pure Daten, §15)
 src/render/chart.ts      der Stil „Seekarte“: Papier, Windnetz, Kompassrose, Zellen (§15)
 src/render/chart-signs.ts Hafen, Leuchtturm und Schiffe der „Seekarte“ (§15)
+src/render/frame.ts      Koordinatenrand und Kartusche (§15)
 src/render/region-labels.ts  Regionsnamen + Koordinaten: Umbruch, Kürzung, heller Rand;
                          gemeinsam für Karte und PNG
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
@@ -1058,3 +1059,16 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
 - **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
   (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
   Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.
+
+**Koordinatenrand und Kartusche** (decided 2026-12-27, `src/render/frame.ts`), in
+allen Stilen, Farben aus `StyleTheme.frame`:
+
+- Der **Rand** liegt am Bildschirm über den Kartenkanten und läuft beim Verschieben
+  mit (Ansicht, Default aus); im PNG bekommt er einen eigenen Streifen um das Bild.
+  Die y-Zahlen gelten für die ganze Zeile. Die x-Spalten laufen schräg, oben und
+  unten stehen daher verschiedene Zahlen. Weit herausgezoomt trägt nur noch jedes
+  2., 5., 10. … Hex eine Zahl.
+- Die **Kartusche** gibt es nur im PNG (Default aus, die Wahl bleibt gespeichert): Inselname (Export „gewählte Insel“) oder
+  Dateiname, Runde und ein Maßstab in Regionen. Ihr Titel ersetzt den großen
+  Inselnamen auf der Karte. Sie nimmt die Ecke, die am wenigsten Land verdeckt, und entfällt bei zu kleinen Bildern.
+- Beim Export „Ansicht“ gilt der Bildschirm: Rand wie zu sehen, keine Kartusche.

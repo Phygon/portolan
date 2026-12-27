@@ -74,6 +74,8 @@ describe('saved view toggles', () => {
         harbors: false,
         ships: true,
         landing: false,
+        ruler: true,
+        cartouche: true,
         lighthouseRadius: true,
         userZones: false,
         userPins: false,
@@ -98,6 +100,8 @@ describe('saved view toggles', () => {
       ships: true,
       landing: false,
       lighthouseRadius: true,
+      ruler: true,
+      cartouche: true,
       userZones: false,
       userPins: false,
     });
