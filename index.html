@@ -77,7 +77,7 @@
       <button
         id="changelogbtn"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line"
         aria-label="Versionshistorie"
         title="Versionshistorie"
       >
@@ -142,7 +142,7 @@
       <button
         id="fit"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line"
         aria-label="ganze Karte"
         title="Ausschnitt auf ganze Karte setzen"
       >
@@ -153,7 +153,7 @@
       <button
         id="zonetool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Zonen-Werkzeug"
         title="Zonen-Werkzeug — Klick: 1 Hex · Drag: Radius · Drag am Mittel-Hex: verschieben · Delete löscht · Esc beendet"
@@ -165,7 +165,7 @@
       <button
         id="pintool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Pin-Werkzeug"
         title="Pin-Werkzeug — Klick: Pin setzen · Drag auf Pin: verschieben · Beschriftung im Panel · Delete löscht · Esc beendet"
@@ -178,7 +178,7 @@
       <button
         id="selecttool"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text aria-pressed:border-accent aria-pressed:text-accent"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line aria-pressed:border-accent aria-pressed:text-accent"
         aria-pressed="false"
         aria-label="Auswahl-Werkzeug"
         title="Auswahl-Werkzeug — Klick toggelt ein Hex · Drag malt · Esc beendet"
@@ -377,7 +377,7 @@
       <button
         id="sidetoggle"
         type="button"
-        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text"
+        class="inline-flex cursor-pointer items-center justify-center rounded border border-line bg-control p-1.5 text-text transition-colors duration-150 hover:bg-line"
         title="Seitenleiste einklappen"
       >
         <span id="sidetog-i-close"><i data-lucide="panel-right-close" width="15" height="15"></i></span>
@@ -419,7 +419,7 @@
             class="w-full rounded border border-line bg-control px-2 py-1 text-[12px] text-text placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
           />
           <div id="zonelist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
-          <p class="text-[11px] leading-snug text-muted">
+          <p class="text-[11px] leading-snug text-muted text-pretty">
             Klick: 1 Hex · Drag: Radius · Drag am Mittel-Hex: verschieben · Esc oder Rechtsklick: beenden
           </p>
         </div>
@@ -446,7 +446,7 @@
             class="w-full rounded border border-line bg-control px-2 py-1 text-[12px] text-text placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
           />
           <div id="pinlist" class="flex max-h-44 flex-col gap-0.5 overflow-auto"></div>
-          <p class="text-[11px] leading-snug text-muted">
+          <p class="text-[11px] leading-snug text-muted text-pretty">
             Klick: Pin setzen · Drag auf Pin: verschieben · Esc oder Rechtsklick: beenden
           </p>
         </div>
@@ -514,7 +514,7 @@
               In Zone umwandeln
             </button>
           </div>
-          <p class="text-[11px] leading-snug text-muted">
+          <p class="text-[11px] leading-snug text-muted text-pretty">
             Klick: Hex umschalten · Drag: malen · Esc oder Rechtsklick: beenden
           </p>
         </div>
@@ -726,7 +726,7 @@
     >
       <h2
         id="pngdlgtitle"
-        class="border-b border-line px-4 py-2.5 text-sm font-semibold"
+        class="border-b border-line px-4 py-2.5 text-sm font-semibold text-balance"
       >
         Karte exportieren…
       </h2>
@@ -837,14 +837,14 @@
         <button
           id="pngcancel"
           type="button"
-          class="cursor-pointer rounded border border-line bg-control px-3 py-[5px] text-text hover:bg-line"
+          class="cursor-pointer rounded border border-line bg-control px-3 py-[5px] text-text transition-colors duration-150 hover:bg-line"
         >
           Abbrechen
         </button>
         <button
           id="pngsave"
           type="button"
-          class="cursor-pointer rounded border border-accent bg-accent px-3 py-[5px] font-medium text-[#080a0e] hover:brightness-110 disabled:cursor-default disabled:opacity-45"
+          class="cursor-pointer rounded border border-accent bg-accent px-3 py-[5px] font-medium text-[#080a0e] transition-[background-color,border-color,color,filter] duration-150 hover:brightness-110 disabled:cursor-default disabled:opacity-45"
         >
           Als PNG speichern
         </button>
@@ -860,7 +860,7 @@
     >
       <h2
         id="changelogtitle"
-        class="border-b border-line px-4 py-2.5 text-sm font-semibold"
+        class="border-b border-line px-4 py-2.5 text-sm font-semibold text-balance"
       >
         Versionshistorie
       </h2>

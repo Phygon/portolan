@@ -146,7 +146,7 @@ export function setupOverlayUI({
       });
 
       const label = document.createElement('span');
-      label.className = 'min-w-0 flex-1 truncate text-[12px]';
+      label.className = 'min-w-0 flex-1 truncate text-[12px] tabular-nums';
       const shape =
         zone.shape.kind === 'disk'
           ? `Radius ${zone.shape.radius}`
@@ -276,7 +276,7 @@ export function setupOverlayUI({
       });
 
       const label = document.createElement('span');
-      label.className = 'min-w-0 flex-1 truncate text-[12px]';
+      label.className = 'min-w-0 flex-1 truncate text-[12px] tabular-nums';
       label.textContent =
         pin.label === '' ? `Pin ${index + 1} · ${color.label}` : pin.label;
       index++;
