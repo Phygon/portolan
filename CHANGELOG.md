@@ -11,6 +11,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-27
 
+- **Inselnamen:** herangezoomt stehen sie als kleines Banner neben der Insel statt quer über den Regionen
 - **Koordinatenrand:** unter „Ansicht“ zuschaltbar und für den PNG-Export wählbar
 - **Kartusche:** der PNG-Export setzt auf Wunsch ein Titelschild mit Runde und Maßstab in eine freie Ecke
 - **Anlandbarkeit:** die gestrichelte Linie liegt jetzt im Wasser vor der Küste statt auf dem Landfeld; in der „Seekarte“ ist es ein Sandstrand

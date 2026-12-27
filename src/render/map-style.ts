@@ -92,6 +92,8 @@ export interface StyleTheme {
     | { kind: 'beach'; sand: string };
   /** coordinate ruler and the cartouche of the PNG */
   frame: { paper: string; ink: string; accent: string; font: string };
+  /** the ribbon with an island's name */
+  banner: { paper: string; ink: string; accent: string };
   /** harbor, lighthouse and ships: coloured icons or drawn in ink */
   signs: 'icons' | 'ink';
   /** the ×N beside a convoy */
@@ -126,6 +128,8 @@ const MODERN: StyleTheme = {
     accent: '#ffd98a',
     font: 'system-ui, sans-serif',
   },
+  // light cloth: the dark of the frame looks like a hole in the bright sea
+  banner: { paper: '#fbf3df', ink: '#2b2a33', accent: '#d9982f' },
   signs: 'icons',
   badge: {
     font: '700 9px system-ui, sans-serif',
@@ -174,6 +178,7 @@ const CHART: StyleTheme = {
     accent: '#a5402c',
     font: CHART_FONT,
   },
+  banner: { paper: '#eadcb4', ink: '#3a2410', accent: '#a5402c' },
   signs: 'ink',
   badge: { font: `700 11px ${CHART_FONT}`, ink: '#3a2410', halo: '#f3e8cb' },
   // Dashed gold: a solid brown line would read as a second coast, and gold

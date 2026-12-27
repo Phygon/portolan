@@ -1,6 +1,7 @@
 import { type Region, TERRAIN_COLORS, type Terrain } from '../model.ts';
 import type { HexPos, RouteMode } from '../route/astar.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
+import { bannerSize, drawBanner, placeBanner } from './banner.ts';
 import {
   CHART_PAD,
   drawBeach,
@@ -25,6 +26,7 @@ import {
 import { drawFilledIcon, drawIcon, shippingIcons } from './icons.ts';
 import {
   cellId,
+  type IslandLabel,
   type IslandMap,
   type IslandRenames,
   type Landmass,
@@ -2816,7 +2818,13 @@ export class MapView {
     const highlighted = this.showHighlight ? this.highlightId() : undefined;
     const theme = this.theme.island;
     let drawn = 0;
+    // With the region names on the map, an island's name moves beside it.
+    const banners = this.showRegionNames && this.scale >= LABEL_SCALE;
     for (const label of this.islands.labels) {
+      if (banners) {
+        if (this.drawIslandBanner(label) && ++drawn >= MAX_ISLAND_LABELS) break;
+        continue;
+      }
       const sx = this.offsetX + label.x * this.scale;
       const sy = this.offsetY + label.y * this.scale;
       if (sx < 0 || sx > cw || sy < 0 || sy > ch) continue;
@@ -2837,6 +2845,51 @@ export class MapView {
       if (++drawn >= MAX_ISLAND_LABELS) break;
     }
     ctx.restore();
+  }
+
+  private drawIslandBanner(label: IslandLabel): boolean {
+    const { ctx, canvas, scale } = this;
+    const cw = canvas.clientWidth || 1;
+    const ch = canvas.clientHeight || 1;
+    // nothing to do for an island far off the screen
+    const reach = 200;
+    const sx = this.offsetX + label.x * scale;
+    const sy = this.offsetY + label.y * scale;
+    const halfW = (label.width * scale) / 2 + reach;
+    const halfH = (label.height * scale) / 2 + reach;
+    if (sx + halfW < 0 || sx - halfW > cw) return false;
+    if (sy + halfH < 0 || sy - halfH > ch) return false;
+
+    const size = 17;
+    const theme = this.theme.island;
+    ctx.font = `${theme.face} ${size}px ${theme.font}`;
+    const { width, height } = bannerSize(
+      ctx.measureText(label.name).width,
+      size,
+    );
+    const { landmassOf, landmasses } = this.islands;
+    const spot = placeBanner(
+      landmasses[label.landmass]!.cells,
+      width / scale,
+      height / scale,
+      (x, y) => landmassOf.has(cellId(x, y)),
+      {
+        x: -this.offsetX / scale,
+        y: -this.offsetY / scale,
+        width: cw / scale,
+        height: ch / scale,
+      },
+    );
+    if (!spot) return false;
+    drawBanner(
+      ctx,
+      this.theme.banner,
+      label.name,
+      this.offsetX + spot.x * scale,
+      this.offsetY + spot.y * scale,
+      size,
+    );
+    return true;
   }
 
   private selectedRegion: Region | null = null;

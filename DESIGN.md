@@ -232,6 +232,7 @@ src/render/map-style.ts  die drei Kartenstile: Flächenfarben, Farben und Schrif
 src/render/chart.ts      der Stil „Seekarte“: Papier, Windnetz, Kompassrose, Zellen (§15)
 src/render/chart-signs.ts Hafen, Leuchtturm und Schiffe der „Seekarte“ (§15)
 src/render/frame.ts      Koordinatenrand und Kartusche (§15)
+src/render/banner.ts     Inselname als Band neben der Insel (§15)
 src/render/region-labels.ts  Regionsnamen + Koordinaten: Umbruch, Kürzung, heller Rand;
                          gemeinsam für Karte und PNG
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
@@ -1072,3 +1073,9 @@ allen Stilen, Farben aus `StyleTheme.frame`:
   Dateiname, Runde und ein Maßstab in Regionen. Ihr Titel ersetzt den großen
   Inselnamen auf der Karte. Sie nimmt die Ecke, die am wenigsten Land verdeckt, und entfällt bei zu kleinen Bildern.
 - Beim Export „Ansicht“ gilt der Bildschirm: Rand wie zu sehen, keine Kartusche.
+
+**Inselbanner** (decided 2026-12-27, `src/render/banner.ts`): Sobald die
+Regionsnamen sichtbar sind, steht der Inselname als Band im Wasser neben der Insel
+statt über ihr. Es rutscht von oben, unten, rechts oder links so weit zur Mitte, wie
+das Wasser reicht; eine sichtbare Stelle gewinnt. Weiter draußen bleibt der große
+Schriftzug. Der PNG-Export ist davon nicht berührt.
