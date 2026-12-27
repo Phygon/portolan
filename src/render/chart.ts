@@ -6,6 +6,7 @@ import {
   HEX_VERTICES,
   NEIGHBOUR_EDGES,
   NEIGHBOURS,
+  ROW_STEP_Y,
 } from './hex.ts';
 import { cellId } from './islands.ts';
 import { CHART_FONT, flatColor, type OceanShade } from './map-style.ts';
@@ -430,6 +431,19 @@ function tree(c: Off, x: number, y: number, r: number): void {
   c.arc(x, y - r * 1.6, r * 0.6, -0.4, 1.3);
   c.stroke();
 }
+function fir(c: Off, x: number, y: number, r: number): void {
+  line(c, [x, y, x, y - r * 0.6], 1);
+  c.beginPath();
+  c.moveTo(x, y - r * 3);
+  c.lineTo(x + r * 0.9, y - r * 0.5);
+  c.lineTo(x - r * 0.9, y - r * 0.5);
+  c.closePath();
+  c.fillStyle = '#7d9060';
+  c.fill();
+  c.lineWidth = 0.9;
+  c.stroke();
+  line(c, [x + r * 0.1, y - r * 1.7, x + r * 0.45, y - r * 1.1], 0.7);
+}
 const hill = (c: Off, x: number, y: number, w: number) => {
   curve(c, x - w, y, x, y - w * 1.3, x + w, y, 1.1);
   line(c, [x + w * 0.35, y - w * 0.4, x + w * 0.5, y - w * 0.1], 0.7);
@@ -474,73 +488,273 @@ function paintFire(c: Off): void {
   c.restore();
 }
 
-/** Ink symbols in three variants; the middle of the hex stays free for the name. */
-function symbols(c: Off, terrain: Terrain, v: number): void {
-  const j = (i: number, amount: number) => (rand(i, v, 77) - 0.5) * 2 * amount;
-  switch (terrain) {
-    case 'mountain':
-      peak(c, 23 + j(1, 2), 25, 9, 13 + j(2, 2));
-      peak(c, 38 + j(3, 3), 26, 11, 17 + j(4, 2));
-      peak(c, 30 + j(5, 8), 57, 8, 9);
-      break;
-    case 'highland':
-      hill(c, 24 + j(1, 3), 22, 8);
-      hill(c, 40 + j(2, 3), 24, 9);
-      hill(c, 32 + j(3, 9), 55, 8);
-      break;
-    case 'forest':
-      for (const [i, x, y] of [
-        [1, 22, 23],
-        [2, 32, 18],
-        [3, 42, 23],
-        [4, 25, 56],
-        [5, 37, 57],
-      ] as const)
-        tree(c, x + j(i, 2), y + j(i + 9, 1.5), 4);
-      break;
-    case 'swamp':
-      for (const [i, x, y] of [
-        [1, 22, 20],
-        [2, 40, 19],
-        [3, 31, 24],
-        [4, 24, 52],
-        [5, 39, 54],
-      ] as const) {
-        tuft(c, x + j(i, 3), y, 5);
-        line(c, [x + j(i, 3) - 6, y + 1.5, x + j(i, 3) + 6, y + 1.5], 0.7);
-      }
-      break;
-    case 'desert':
+type Place = readonly [x: number, y: number, size: number];
+
+/** How a terrain is drawn: one sign, scattered over a hex and over the seams. */
+interface Growth {
+  sign: (c: Off, x: number, y: number, size: number, i: number) => void;
+  /** arrangements to choose from; the middle of the hex stays free for the name */
+  layouts: readonly (readonly Place[])[];
+  /**
+   * What stands on the border to a neighbour of the same terrain, so that ranges
+   * and woods run on: on the east edge, and on the south-west one (mirrored for
+   * the south-east). An east sign stays between the ends of its edge (y 16 to 48):
+   * beyond them a third hex would cut it off.
+   */
+  east: readonly Place[];
+  south: readonly Place[];
+  /** how far a sign may stray from its place */
+  jitter: number;
+}
+
+const ice = (c: Off, x: number, y: number, size: number, i: number) =>
+  i % 3 === 2
+    ? line(c, [x - 8, y, x - 3, y - 3, x + 2, y + 1, x + 8, y - 2], 0.8)
+    : peak(c, x, y, size, size * 1.45, '#f4f3ea');
+
+const ICE: Growth = {
+  sign: ice,
+  layouts: [
+    [
+      [25, 25, 9],
+      [40, 25, 8],
+      [32, 55, 8],
+    ],
+    [
+      [33, 25, 11],
+      [23, 56, 6],
+      [40, 56, 8],
+    ],
+    [
+      [20, 24, 7],
+      [44, 25, 10],
+      [30, 20, 8],
+      [32, 58, 8],
+    ],
+  ],
+  east: [[64, 28.5, 7]],
+  south: [[16, 60, 7]],
+  jitter: 2,
+};
+
+const GROWTH: Partial<Record<Terrain, Growth>> = {
+  mountain: {
+    sign: (c, x, y, size, i) =>
+      peak(c, x, y, size, size * (1.35 + (i % 3) / 8)),
+    layouts: [
+      [
+        [23, 25, 9],
+        [39, 26, 11],
+        [31, 57, 8],
+      ],
+      [
+        [32, 25, 13],
+        [24, 57, 7],
+        [38, 58, 8],
+      ],
+      [
+        [18, 24, 7],
+        [46, 24, 8],
+        [32, 26, 10],
+        [33, 57, 9],
+      ],
+      [
+        [25, 26, 12],
+        [43, 25, 8],
+        [28, 58, 6],
+        [38, 57, 7],
+      ],
+    ],
+    east: [[64, 28.5, 7]],
+    south: [[16, 60, 8]],
+    jitter: 2,
+  },
+  highland: {
+    sign: (c, x, y, size, i) => {
+      hill(c, x, y, size);
+      if (i % 3 === 1) tuft(c, x - size, y + 1, 2.5);
+    },
+    layouts: [
+      [
+        [24, 22, 8],
+        [40, 24, 9],
+        [32, 56, 8],
+      ],
+      [
+        [32, 23, 12],
+        [25, 56, 6],
+        [38, 58, 7],
+      ],
+      [
+        [19, 24, 6],
+        [31, 21, 8],
+        [45, 24, 7],
+        [34, 57, 9],
+      ],
+    ],
+    east: [[64, 25, 9]],
+    south: [[16, 59, 8]],
+    jitter: 2.5,
+  },
+  forest: {
+    sign: (c, x, y, size, i) =>
+      i % 4 === 3 ? fir(c, x, y, size) : tree(c, x, y, size),
+    layouts: [
+      [
+        [22, 23, 4],
+        [32, 18, 4],
+        [42, 23, 4],
+        [26, 56, 4],
+        [37, 58, 4],
+      ],
+      [
+        [18, 21, 3.5],
+        [27, 23, 4.5],
+        [38, 19, 4],
+        [45, 24, 3.5],
+        [32, 57, 4.5],
+      ],
+      [
+        [25, 19, 4],
+        [34, 24, 4.5],
+        [44, 20, 4],
+        [24, 57, 3.5],
+        [32, 60, 4],
+        [40, 56, 4],
+      ],
+    ],
+    east: [
+      [58, 25, 3.5],
+      [66, 27, 3.8],
+      [64, 46, 3],
+    ],
+    south: [
+      [12, 57, 4],
+      [20, 61, 4],
+    ],
+    jitter: 1.8,
+  },
+  swamp: {
+    sign: (c, x, y, size, i) => {
+      if (i % 3 !== 2) tuft(c, x, y, size);
+      line(c, [x - size * 1.2, y + 1.5, x + size * 1.2, y + 1.5], 0.7);
+    },
+    layouts: [
+      [
+        [22, 20, 5],
+        [40, 19, 5],
+        [31, 24, 5],
+        [24, 52, 5],
+        [39, 54, 5],
+      ],
+      [
+        [30, 17, 5],
+        [20, 24, 4],
+        [43, 23, 6],
+        [33, 56, 5],
+      ],
+      [
+        [25, 22, 6],
+        [38, 24, 4],
+        [36, 16, 4],
+        [22, 54, 4],
+        [32, 58, 5],
+        [42, 53, 4],
+      ],
+    ],
+    east: [
+      [64, 24, 5],
+      [64, 45, 3.5],
+    ],
+    south: [[16, 58, 5]],
+    jitter: 2.5,
+  },
+  desert: {
+    sign: (c, x, y, size, i) => {
+      curve(c, x - size, y, x - size * 0.1, y - size * 0.85, x + size, y - 1);
       c.fillStyle = INK;
-      for (let i = 0; i < 16; i++) {
-        const top = i % 2 === 0;
+      for (let k = 0; k < 5; k++) {
         c.beginPath();
         c.arc(
-          16 + rand(i, v, 5) * 32,
-          (top ? 12 : 48) + rand(i, v, 6) * 9,
+          x + (rand(k, i, 5) - 0.5) * size * 2.6,
+          y + 2 + rand(k, i, 6) * 5,
           0.6,
           0,
           7,
         );
         c.fill();
       }
-      curve(c, 16, 21, 24 + j(1, 2), 13, 34, 20);
-      curve(c, 28, 54, 37 + j(2, 2), 47, 46, 53);
-      break;
-    case 'plains':
-      for (const [i, x, y] of [
-        [1, 24, 18],
-        [2, 41, 21],
-        [3, 33, 55],
-      ] as const)
-        tuft(c, x + j(i, 5), y + j(i + 4, 2), 3);
-      break;
-    case 'glacier':
-    case 'iceberg':
-      peak(c, 25 + j(1, 2), 25, 9, 14, '#f4f3ea');
-      peak(c, 40 + j(2, 2), 25, 8, 11, '#f4f3ea');
-      line(c, [24, 53, 30, 50, 34, 54, 41, 51], 0.8);
-      break;
+    },
+    layouts: [
+      [
+        [25, 20, 9],
+        [37, 54, 9],
+      ],
+      [
+        [36, 19, 12],
+        [25, 55, 7],
+      ],
+      [
+        [21, 22, 7],
+        [41, 19, 8],
+        [32, 56, 10],
+      ],
+    ],
+    east: [[64, 25, 10]],
+    south: [[16, 58, 9]],
+    jitter: 2.5,
+  },
+  plains: {
+    sign: (c, x, y, size) => tuft(c, x, y, size),
+    layouts: [
+      [
+        [24, 18, 3],
+        [41, 21, 3],
+        [33, 55, 3],
+      ],
+      [
+        [32, 17, 3.5],
+        [27, 54, 3],
+        [41, 56, 2.5],
+      ],
+      [
+        [20, 21, 2.5],
+        [24, 19, 3.5],
+        [44, 18, 3],
+        [36, 57, 3],
+      ],
+      [
+        [37, 20, 3.5],
+        [41, 22, 2.5],
+        [23, 55, 3],
+      ],
+    ],
+    east: [[64, 22, 3]],
+    south: [[16, 57, 3]],
+    jitter: 4,
+  },
+  glacier: ICE,
+  iceberg: ICE,
+};
+
+function grow(c: Off, g: Growth, places: readonly Place[], seed: number): void {
+  // from the back to the front
+  places
+    .map(([x, y, size], i): [number, number, number, number] => [
+      x + (rand(i, seed, 77) - 0.5) * 2 * g.jitter,
+      y + (rand(i, seed, 78) - 0.5) * g.jitter,
+      size * (0.9 + rand(i, seed, 79) * 0.2),
+      i + seed,
+    ])
+    .sort((a, b) => a[1] - b[1])
+    .forEach((place) => {
+      g.sign(c, ...place);
+    });
+}
+
+/** Terrain that is drawn as one scene of its own. */
+function scene(c: Off, terrain: Terrain): void {
+  switch (terrain) {
     case 'packice':
     case 'icefloe':
       line(c, [18, 22, 27, 17, 34, 23, 45, 18], 0.8);
@@ -584,8 +798,15 @@ function maskedEdges(mask: number): Path2D {
   return path;
 }
 
-/** Fill the hex a little past its edge and rule a faint grid over it. */
-function ground(c: Off, color: string, grid: number): void {
+const ALL_EDGES = 63;
+/** Strength of the grid between like neighbours: ranges run on, hexes stay countable. */
+const SEAM = 0.1;
+
+/**
+ * Fill the hex a little past its edge and rule a faint grid over it, fainter
+ * still towards the neighbours in `same`.
+ */
+function ground(c: Off, color: string, grid: number, same = 0): void {
   c.beginPath();
   hex(c);
   c.fillStyle = color;
@@ -594,13 +815,24 @@ function ground(c: Off, color: string, grid: number): void {
   c.lineWidth = 1.2;
   c.stroke();
   c.strokeStyle = INK;
-  c.globalAlpha = grid;
   c.lineWidth = 0.7;
-  c.stroke();
+  c.globalAlpha = grid;
+  c.stroke(maskedEdges(ALL_EDGES & ~same));
+  if (same) {
+    c.globalAlpha = SEAM;
+    c.stroke(maskedEdges(same));
+  }
   c.globalAlpha = 1;
 }
 
 const COAST_WIDTH = 2.2;
+const SIGN_ALPHA = 0.72;
+/** Every arrangement comes in this many versions; few enough to cache them all. */
+const VERSIONS = 12;
+const pick = (x: number, y: number, s: number): number =>
+  Math.floor(rand(x, y, s) * VERSIONS);
+/** The ground of a hex reaches a little past its edge, and so do shared signs. */
+const SEAM_CLIP = 1.022;
 /** Distance from the coast and strength of the shorelines in the water. */
 const SHORELINES = [
   [17, 0.3],
@@ -676,20 +908,54 @@ export function drawChartCell(
   if (SEA.has(terrain)) {
     const land = mask(isLand);
     put(`sea:${color}:${land}`, (c) => paintSea(c, color, land));
-    if (terrain === 'mahlstrom') put('whirl', (c) => symbols(c, terrain, 0));
+    if (terrain === 'mahlstrom') put('whirl', (c) => scene(c, terrain));
     return;
   }
 
-  const variant = Math.floor(rand(region.x, region.y, 3) * 3);
-  put(`${terrain}:${variant}`, (c) => {
-    ground(c, color, 0.24);
+  const growth = GROWTH[terrain];
+  const same = mask((nx, ny) => terrainAt(nx, ny) === terrain);
+  put(`${terrain}:${same}`, (c) => {
+    ground(c, color, 0.24, same);
     if (terrain === 'firewall') {
       paintFire(c);
       return;
     }
-    c.globalAlpha = 0.72;
-    symbols(c, terrain, variant);
+    c.globalAlpha = SIGN_ALPHA;
+    if (!growth) scene(c, terrain);
   });
+  if (growth) {
+    NEIGHBOURS.forEach(([dx, dy], k) => {
+      if (!(same & (1 << k))) return;
+      // East, south-west and south-east edges belong to this hex, the other three
+      // to the neighbour: both sides draw the same signs, each up to the border.
+      const own = k === 0 || k > 3;
+      const edge = own ? k : (k + 3) % 6;
+      const [ox, oy] = own ? [0, 0] : [dx, dy];
+      const seed = pick(region.x + ox, region.y + oy, 11 + edge);
+      put(`${terrain}:seam:${k}:${seed}`, (c) => {
+        c.beginPath();
+        for (const [vx, vy] of HEX_VERTICES)
+          c.lineTo(32 + (vx - 32) * SEAM_CLIP, 32 + (vy - 32) * SEAM_CLIP);
+        c.clip();
+        c.translate(ox * CELL_W + oy * (CELL_W / 2), -oy * ROW_STEP_Y);
+        c.globalAlpha = SIGN_ALPHA;
+        const places = edge === 0 ? growth.east : growth.south;
+        grow(
+          c,
+          growth,
+          edge === 5
+            ? places.map(([x, y, size]) => [CELL_W - x, y, size])
+            : places,
+          seed,
+        );
+      });
+    });
+    const seed = pick(region.x, region.y, 3);
+    put(`${terrain}:signs:${seed}`, (c) => {
+      c.globalAlpha = SIGN_ALPHA;
+      grow(c, growth, growth.layouts[seed % growth.layouts.length]!, seed);
+    });
+  }
   // Only towards water: where the map ends, nobody knows the coast yet.
   const coast = isLand(region.x, region.y)
     ? mask((nx, ny) => SEA.has(terrainAt(nx, ny)))

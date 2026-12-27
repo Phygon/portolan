@@ -16,6 +16,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
   - **Schlicht** zeigt eine Farbe je Geländeart
   - **Klassisch** zeigt die bisherigen Regionsgrafiken
   - **Seekarte** ist neu: gezeichnet wie eine alte Portolankarte, mit Windnetz und Kompassrose
+  - in der **Seekarte** laufen Gebirge, Wälder und andere gleiche Nachbarfelder ineinander; Häfen, Leuchttürme und Schiffe sind mit Tusche gezeichnet
 - **Beschriftung:**
   - Regionsnamen haben einen hellen Rand, brechen auf zwei Zeilen um und laufen nicht mehr in die Nachbarfelder; zu lange werden mit „…“ gekürzt
   - Koordinaten sind kleiner und blasser; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld

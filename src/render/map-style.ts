@@ -90,6 +90,10 @@ export interface StyleTheme {
   landing:
     | { kind: 'dashed'; color: string; width: number }
     | { kind: 'beach'; sand: string };
+  /** harbor, lighthouse and ships: coloured icons or drawn in ink */
+  signs: 'icons' | 'ink';
+  /** the ×N beside a convoy */
+  badge: { font: string; ink: string; halo: string };
   lighthouse: { fill: string; line: string; width: number; dash: number[] };
 }
 
@@ -114,6 +118,12 @@ const MODERN: StyleTheme = {
   highlight: '#ffd98a',
   // the route red: shore hexes are where a route may land
   landing: { kind: 'dashed', color: '#ff6257', width: 2.5 },
+  signs: 'icons',
+  badge: {
+    font: '700 9px system-ui, sans-serif',
+    ink: '#f5f7fa',
+    halo: '#12161c',
+  },
   // A neutral grey wash and a bright border, after the grey-“landmass”
   // world-map reference.
   lighthouse: {
@@ -150,6 +160,8 @@ const CHART: StyleTheme = {
   highlight: '#a5402c',
   // the old sign for a sandy shore; everywhere else the coast stays a bare line
   landing: { kind: 'beach', sand: '#ecd9a4' },
+  signs: 'ink',
+  badge: { font: `700 11px ${CHART_FONT}`, ink: '#3a2410', halo: '#f3e8cb' },
   // Dashed gold: a solid brown line would read as a second coast, and gold
   // shows on the sea as well as on the dark paper beyond it.
   lighthouse: {

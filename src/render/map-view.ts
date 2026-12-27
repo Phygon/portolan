@@ -7,6 +7,7 @@ import {
   drawChartCell,
   drawChartPaper,
 } from './chart.ts';
+import { drawSign } from './chart-signs.ts';
 import {
   type Bounds,
   boundsOf,
@@ -1985,6 +1986,8 @@ export class MapView {
     const { ctx } = this;
     const s = this.scale;
     const icons = shippingIcons();
+    const { badge, signs } = this.theme;
+    const inkSigns = signs === 'ink';
 
     for (const region of this.regions) {
       const { px, py } = cellToPixel(region.x, region.y);
@@ -2001,15 +2004,10 @@ export class MapView {
       if (this.showHarbors && region.harbor !== undefined) {
         ctx.save();
         if (!isCompleteHarbor(region.harbor.size)) ctx.globalAlpha = 0.45;
-        drawIcon(
-          ctx,
-          icons.anchor,
-          c.px - SLOT_BUILDING_X,
-          c.py + SLOT_BUILDING_Y,
-          s,
-          BUILDING_ICON_PX,
-          '#2563eb',
-        );
+        const x = c.px - SLOT_BUILDING_X;
+        const y = c.py + SLOT_BUILDING_Y;
+        if (inkSigns) drawSign(ctx, 'anchor', x, y, s);
+        else drawIcon(ctx, icons.anchor, x, y, s, BUILDING_ICON_PX, '#2563eb');
         ctx.restore();
       }
 
@@ -2019,15 +2017,11 @@ export class MapView {
         region.lighthouses !== undefined &&
         region.lighthouses.length > 0
       ) {
-        drawIcon(
-          ctx,
-          icons.lighthouse,
-          c.px + SLOT_BUILDING_X,
-          c.py + SLOT_BUILDING_Y,
-          s,
-          BUILDING_ICON_PX,
-          '#ffd166',
-        );
+        const x = c.px + SLOT_BUILDING_X;
+        const y = c.py + SLOT_BUILDING_Y;
+        if (inkSigns) drawSign(ctx, 'lighthouse', x, y, s);
+        else
+          drawIcon(ctx, icons.lighthouse, x, y, s, BUILDING_ICON_PX, '#ffd166');
       }
 
       // ships: the largest convoy represents the region; the badge shows its
@@ -2039,28 +2033,32 @@ export class MapView {
       ) {
         const ship = representativeShip(region);
         if (ship) {
-          drawFilledIcon(
-            ctx,
-            icons[shipIcon(ship.typ)],
-            c.px,
-            c.py + SLOT_SHIP_Y,
-            s,
-            SHIP_ICON_PX,
-            '#eef4f8',
-          );
+          const y = c.py + SLOT_SHIP_Y;
+          const hull = shipIcon(ship.typ);
+          if (inkSigns) drawSign(ctx, hull, c.px, y, s);
+          else
+            drawFilledIcon(
+              ctx,
+              icons[hull],
+              c.px,
+              y,
+              s,
+              SHIP_ICON_PX,
+              '#eef4f8',
+            );
           if (ship.anzahl > 1) {
             // badge right of the ship icon, in screen space at the icon's slot
             ctx.save();
             ctx.translate(c.px, c.py + SLOT_SHIP_Y);
             ctx.scale(1 / s, 1 / s);
-            ctx.font = '700 9px system-ui, sans-serif';
+            ctx.font = badge.font;
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.lineWidth = 2.5;
-            ctx.strokeStyle = '#12161c';
+            ctx.strokeStyle = badge.halo;
             const badgeX = SHIP_ICON_PX / 2 + 4;
             ctx.strokeText(`×${ship.anzahl}`, badgeX, 0);
-            ctx.fillStyle = '#f5f7fa';
+            ctx.fillStyle = badge.ink;
             ctx.fillText(`×${ship.anzahl}`, badgeX, 0);
             ctx.restore();
           }

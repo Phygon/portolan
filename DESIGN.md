@@ -230,6 +230,7 @@ src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
 src/render/map-style.ts  die drei Kartenstile: Flächenfarben, Farben und Schrift der
                          Overlays (pure Daten, §15)
 src/render/chart.ts      der Stil „Seekarte“: Papier, Windnetz, Kompassrose, Zellen (§15)
+src/render/chart-signs.ts Hafen, Leuchtturm und Schiffe der „Seekarte“ (§15)
 src/render/region-labels.ts  Regionsnamen + Koordinaten: Umbruch, Kürzung, heller Rand;
                          gemeinsam für Karte und PNG
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
@@ -1043,8 +1044,17 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
   bleibt die blanke Tuschelinie.
 - **Feuerwand**: Reihen von Flammenzungen, die das ganze Feld füllen (`paintFire`).
   Das Muster wiederholt sich im Hexraster, die Wand läuft also ohne Naht durch.
-- **Gelände**: Aquarellfarbe plus Tuschezeichen in drei Varianten, fest nach
-  Koordinate gewählt. Die Hexmitte bleibt für den Namen frei.
+- **Gelände**: Aquarellfarbe plus Tuschezeichen (`GROWTH`), je Geländeart mehrere
+  Anordnungen in zusammen 12 Fassungen, fest nach Koordinate gewählt. Die Hexmitte
+  bleibt für den Namen frei.
+- **Gleiche Nachbarn wachsen zusammen** (decided 2026-12-27): Auf ihrer gemeinsamen
+  Kante stehen weitere Zeichen, so laufen Gebirge und Wälder durch. Die Gitterlinie
+  dazwischen wird blasser (`SEAM`), verschwindet aber nicht: ganz ohne war der Gewinn
+  gering, und die Felder ließen sich nicht mehr abzählen. Beide Felder malen dasselbe
+  Zeichen, jedes nur bis zur Kante. So entstehen auch an den Rändern der
+  vorgezeichneten Blöcke und der Export-Streifen keine Nähte.
 - Unter `DETAIL_MIN_PX` bleiben die Flächenfarben des Stils. Die Animationen
   (Mahlstrom, Vulkan) gibt es nur in „Klassisch“.
-- Hafen-, Leuchtturm- und Schiffsymbole sind in allen Stilen dieselben.
+- **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
+  (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
+  Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.
