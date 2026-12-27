@@ -38,15 +38,11 @@ import {
   planImage,
   saveBlob,
 } from './export/export.ts';
-import {
-  type Region,
-  TERRAIN_COLORS,
-  TERRAIN_LABELS,
-  type Terrain,
-} from './model.ts';
+import { type Region, TERRAIN_LABELS, type Terrain } from './model.ts';
 import { EXPORT_MAX_PIXELS, LABEL_MIN_PX } from './render/export-image.ts';
 import { cellCenter } from './render/hex.ts';
 import { islandKey } from './render/islands.ts';
+import { flatColor, isMapStyle } from './render/map-style.ts';
 import { MapView, type OverlayTool } from './render/map-view.ts';
 import { Minimap } from './render/minimap.ts';
 import {
@@ -184,7 +180,7 @@ const pngZoom = $<HTMLSelectElement>('pngzoom');
 const pngNames = $<HTMLInputElement>('pngnames');
 const pngCoords = $<HTMLInputElement>('pngcoords');
 const pngIslands = $<HTMLInputElement>('pngislands');
-const pngTiles = $<HTMLInputElement>('pngtiles');
+const pngStyle = $<HTMLSelectElement>('pngstyle');
 const pngCoast = $<HTMLInputElement>('pngcoast');
 const pngDeep = $<HTMLInputElement>('pngdeep');
 const pngBg = $<HTMLSelectElement>('pngbg');
@@ -196,7 +192,9 @@ const exportBox = $<HTMLDetailsElement>('exportbox');
 const regionBox = $<HTMLDetailsElement>('regionbox');
 const islandsToggle = $<HTMLInputElement>('islands');
 const highlightToggle = $<HTMLInputElement>('highlight');
-const tilesToggle = $<HTMLInputElement>('tiles');
+const styleRadios = [
+  ...document.querySelectorAll<HTMLInputElement>('input[name=mapstyle]'),
+];
 const whirlsToggle = $<HTMLInputElement>('whirls');
 const deepToggle = $<HTMLInputElement>('deep');
 const regionNamesToggle = $<HTMLInputElement>('regnames');
@@ -441,7 +439,8 @@ minimapPop.addEventListener('click', (e) => {
 const store: FlagStore | undefined =
   typeof localStorage === 'undefined' ? undefined : localStorage;
 const savedView = readView(store);
-tilesToggle.checked = savedView.tiles;
+for (const radio of styleRadios)
+  radio.checked = radio.value === savedView.style;
 whirlsToggle.checked = savedView.whirls;
 deepToggle.checked = savedView.deepOcean;
 view.showDeep = savedView.deepOcean;
@@ -469,7 +468,7 @@ minimapBox.open = savedView.minimapOpen;
 legendBox.open = savedView.terrainOpen;
 exportBox.open = savedView.exportOpen;
 regionBox.open = savedView.regionOpen;
-view.showSprites = savedView.tiles;
+view.mapStyle = savedView.style;
 view.showWhirls = savedView.whirls;
 view.showIslands = savedView.islands;
 view.showHighlight = savedView.highlight;
@@ -477,7 +476,7 @@ view.showHighlight = savedView.highlight;
 const persistView = (): void =>
   writeView(
     {
-      tiles: tilesToggle.checked,
+      style: view.mapStyle,
       whirls: whirlsToggle.checked,
       islands: islandsToggle.checked,
       highlight: highlightToggle.checked,
@@ -1866,14 +1865,14 @@ const ISLAND_GLYPH =
   '<path d="M2.5 19 L9 6.5 L13 13 L16 8 L21.5 19 Z"/></svg>';
 
 /**
- * Paint an element as a terrain swatch: the terrain colour, with the csmapfx
- * tile on top when the sprites are loaded and the tile toggle is on — the
- * terrain panel's look, shared by the legend rows and the search results.
+ * Paint an element as a terrain swatch in the current map style: the terrain
+ * colour, with the csmapfx tile on top in „Klassisch" once the sprites are
+ * loaded — shared by the legend rows and the search results.
  */
 function applyTerrainSwatch(el: HTMLElement, terrain: Terrain): void {
-  el.style.background = TERRAIN_COLORS[terrain];
+  el.style.background = flatColor(view.mapStyle, terrain);
   const tile =
-    sprites && tilesToggle.checked ? sprites.urlFor(terrain) : undefined;
+    view.mapStyle === 'classic' ? sprites?.urlFor(terrain) : undefined;
   if (tile) {
     el.style.backgroundImage = `url("${tile}")`;
     el.style.backgroundSize = 'contain';
@@ -3203,7 +3202,7 @@ const megabytes = (bytes: number): string =>
 function reportLine(s: CrSummary): string {
   return (
     `${currentName ?? 'Karte'} · ${s.regions.length} Regionen · Runde ${s.turn ?? '?'}` +
-    (spritesFailed ? ' · ohne Terrain-Bilder' : '') +
+    (spritesFailed ? ' · ohne Geländebilder' : '') +
     storageNote
   );
 }
@@ -3689,6 +3688,9 @@ function updatePngPlan(): void {
   }
   pngSave.disabled = false;
 
+  // the chart paints its own paper
+  pngBg.disabled = pngStyle.value === 'chart';
+
   const hexNow = plan.hexPx;
   const notes: string[] = [];
   if (
@@ -3728,7 +3730,7 @@ function openPngDialog(): void {
   pngNames.checked = true;
   pngCoords.checked = true;
   pngIslands.checked = islandsToggle.checked;
-  pngTiles.checked = tilesToggle.checked;
+  pngStyle.value = view.mapStyle;
   pngCoast.checked = coastalToggle.checked;
   pngDeep.checked = deepToggle.checked;
   pngBg.value = 'dark';
@@ -3787,7 +3789,11 @@ function runPngExport(): void {
         const out = await buildImageExport(view, filename, {
           scope,
           sprites: view.sprites,
-          tiles: pngTiles.checked,
+          // the screenshot shows the screen, whatever the dialog says
+          style:
+            scope === 'view' || !isMapStyle(pngStyle.value)
+              ? view.mapStyle
+              : pngStyle.value,
           deepOcean: pngDeep.checked,
           coastalHighlight: pngCoast.checked,
           islandNames: pngIslands.checked,
@@ -3829,6 +3835,7 @@ exportPngButton.addEventListener('click', () => {
 pngDlg.addEventListener('close', updateExport);
 pngScope.addEventListener('change', updatePngPlan);
 pngZoom.addEventListener('change', updatePngPlan);
+pngStyle.addEventListener('change', updatePngPlan);
 pngNames.addEventListener('change', updatePngPlan);
 pngCoords.addEventListener('change', updatePngPlan);
 $<HTMLButtonElement>('pngcancel').addEventListener('click', () =>
@@ -4091,12 +4098,15 @@ whirlsToggle.addEventListener('change', () => {
   persistView();
 });
 
-tilesToggle.addEventListener('change', () => {
-  view.showSprites = tilesToggle.checked;
-  view.draw();
-  if (summary) renderLegend(summary); // the legend shows the tile or the colour
-  persistView();
-});
+for (const radio of styleRadios)
+  radio.addEventListener('change', () => {
+    if (!isMapStyle(radio.value)) return;
+    view.mapStyle = radio.value;
+    view.draw();
+    minimap.refresh();
+    if (summary) renderLegend(summary); // its swatches follow the style
+    persistView();
+  });
 
 /**
  * csmapfx region graphics. Small (~100 KB) and optional: without them the map

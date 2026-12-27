@@ -1,4 +1,5 @@
 import { CELL_W } from './hex.ts';
+import type { StyleTheme } from './map-style.ts';
 
 /**
  * Region labels (name plus `x:y` coordinates), shared by the map view and the
@@ -11,7 +12,6 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export const LABEL_SCALE = 0.75;
 export const MAX_LABELS = 4000;
 
-const FONT = 'system-ui, sans-serif';
 /** Share of the hex width a line may fill; the rest keeps neighbours apart. */
 const LINE_WIDTH = 0.89;
 const LINE_HEIGHT = 1.05;
@@ -69,11 +69,12 @@ export function drawRegionLabels(
   ctx: Ctx,
   labels: readonly RegionLabel[],
   size: number,
+  theme: StyleTheme['region'],
   hexWidth: number = CELL_W,
 ): void {
   const small = size * COORD_SIZE;
-  const nameFont = `600 ${size}px ${FONT}`;
-  const coordFont = `${small}px ${FONT}`;
+  const nameFont = `600 ${size}px ${theme.font}`;
+  const coordFont = `${small}px ${theme.font}`;
   const max = hexWidth * LINE_WIDTH;
 
   ctx.save();
@@ -86,7 +87,7 @@ export function drawRegionLabels(
     let lines: string[] = [];
     if (name) {
       ctx.font = nameFont;
-      const key = `${(size / hexWidth).toFixed(4)}|${name}`;
+      const key = `${theme.font}|${(size / hexWidth).toFixed(4)}|${name}`;
       const cached = wrapped.get(key);
       lines = cached ?? wrapName(name, max, (t) => ctx.measureText(t).width);
       if (!cached) {
@@ -99,8 +100,8 @@ export function drawRegionLabels(
     const coordStep = coords ? small * COORD_LINE_HEIGHT : 0;
     let top = y - (lines.length * nameStep + coordStep) / 2;
 
-    ctx.strokeStyle = 'rgba(255,252,240,0.78)';
-    ctx.fillStyle = '#14161c';
+    ctx.strokeStyle = theme.halo;
+    ctx.fillStyle = theme.ink;
     for (const line of lines) {
       ctx.strokeText(line, x, top + nameStep / 2);
       ctx.fillText(line, x, top + nameStep / 2);
@@ -108,8 +109,8 @@ export function drawRegionLabels(
     }
     if (coords) {
       ctx.font = coordFont;
-      ctx.strokeStyle = 'rgba(255,252,240,0.5)';
-      ctx.fillStyle = 'rgba(20,22,28,0.72)';
+      ctx.strokeStyle = theme.coordHalo;
+      ctx.fillStyle = theme.coordInk;
       ctx.strokeText(coords, x, top + coordStep / 2);
       ctx.fillText(coords, x, top + coordStep / 2);
     }

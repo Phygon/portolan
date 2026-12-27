@@ -58,7 +58,7 @@ describe('saved view toggles', () => {
     const store = memoryStore();
     writeView(
       {
-        tiles: false,
+        style: 'chart',
         whirls: false,
         islands: true,
         highlight: false,
@@ -81,7 +81,7 @@ describe('saved view toggles', () => {
       store,
     );
     expect(readView(store)).toEqual({
-      tiles: false,
+      style: 'chart',
       whirls: false,
       islands: true,
       highlight: false,
@@ -109,15 +109,26 @@ describe('saved view toggles', () => {
     expect(readView(broken)).toEqual(DEFAULT_VIEW);
 
     const partial = memoryStore();
-    partial.setItem('portolan.view.v1', JSON.stringify({ tiles: false }));
-    expect(readView(partial)).toEqual({ ...DEFAULT_VIEW, tiles: false });
+    partial.setItem('portolan.view.v1', JSON.stringify({ islands: false }));
+    expect(readView(partial)).toEqual({ ...DEFAULT_VIEW, islands: false });
 
     const wrongTypes = memoryStore();
     wrongTypes.setItem(
       'portolan.view.v1',
-      JSON.stringify({ tiles: 'no', highlight: 1 }),
+      JSON.stringify({ style: 'neon', tiles: 'no', highlight: 1 }),
     );
     expect(readView(wrongTypes)).toEqual(DEFAULT_VIEW);
+  });
+
+  it('turns the old Terrain-Bilder checkbox into a map style', () => {
+    const styleFor = (stored: object): string => {
+      const store = memoryStore();
+      store.setItem('portolan.view.v1', JSON.stringify(stored));
+      return readView(store).style;
+    };
+    expect(styleFor({ tiles: false })).toBe('plain');
+    expect(styleFor({ tiles: true })).toBe('classic');
+    expect(styleFor({ style: 'chart', tiles: false })).toBe('chart');
   });
 
   it('survives a store that refuses to answer', () => {

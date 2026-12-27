@@ -56,7 +56,7 @@ export const TERRAIN_NAMES: Record<string, Terrain> = {
  * Flat fill colors: the average colour of the matching terrain tile, averaged in
  * linear light (that is what the eye does with a textured hex) and converted back
  * to sRGB. `npm run colors` prints this block from public/terrain/*.png, so the
- * two render modes — Terrain-Bilder on and off — stay equally bright.
+ * map styles „Schlicht" and „Klassisch" stay equally bright.
  */
 export const TERRAIN_COLORS: Record<Terrain, string> = {
   ocean: '#687cd9',

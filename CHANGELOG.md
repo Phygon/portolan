@@ -11,6 +11,11 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-27
 
+- **Anlandbarkeit:** die gestrichelte Linie liegt jetzt im Wasser vor der Küste statt auf dem Landfeld; in der „Seekarte“ ist es ein Sandstrand
+- **Kartenstil:** unter „Ansicht“ wählbar, auch für den PNG-Export
+  - **Schlicht** zeigt eine Farbe je Geländeart
+  - **Klassisch** zeigt die bisherigen Regionsgrafiken
+  - **Seekarte** ist neu: gezeichnet wie eine alte Portolankarte, mit Windnetz und Kompassrose
 - **Beschriftung:**
   - Regionsnamen haben einen hellen Rand, brechen auf zwei Zeilen um und laufen nicht mehr in die Nachbarfelder; zu lange werden mit „…“ gekürzt
   - Koordinaten sind kleiner und blasser; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld

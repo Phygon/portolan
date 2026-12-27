@@ -227,6 +227,9 @@ src/changelog.ts         CHANGELOG.md → Abschnitte/Punkte mit **fett**/[Text](
                          (pure, unit-tested); das DOM entsteht in main.ts (§13)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
+src/render/map-style.ts  die drei Kartenstile: Flächenfarben, Farben und Schrift der
+                         Overlays (pure Daten, §15)
+src/render/chart.ts      der Stil „Seekarte“: Papier, Windnetz, Kompassrose, Zellen (§15)
 src/render/region-labels.ts  Regionsnamen + Koordinaten: Umbruch, Kürzung, heller Rand;
                          gemeinsam für Karte und PNG
 src/settings.ts          header checkboxes + typed-in island names + session in localStorage; the report
@@ -265,7 +268,7 @@ scripts/terrain-colors.py         TERRAIN_COLORS measured from those tiles
 kurzlebige Statusmeldungen. Die dauerhafte Kartenmetadatenzeile steht als
 `#reportmeta` oben in der Sidebar; ihr voller Text bleibt im `title` verfügbar.
 Sie nennt Datei, Regionenzahl und Runde, dazu nur Störungen (fehlende
-Terrain-Bilder, nicht gemerkte Karte) — keine Technik wie Blockzahl, Zeichensatz
+Geländebilder, nicht gemerkte Karte) — keine Technik wie Blockzahl, Zeichensatz
 oder Ladezeit (decided 2026-12-23).
 „Schließen" liegt im Karten-Popover; das Popover aktualisiert sich nach dem
 Merken, und das Mülleimersymbol in einer Zeile löscht den Eintrag aus der
@@ -344,7 +347,7 @@ nicht das 16-px-Spill der Nachbarkacheln, und liess helle Kanten stehen.
 Gezeichnet in allen Pfaden (Screen-Kacheln, Chunk-Bake, Export); der
 Flat-Modus nimmt den `DEEP_OCEAN`-Ton (Kachel-Mittel byte-weise halbiert).
 
-Terrain graphics (`Terrain-Bilder`, `src/render/sprites.ts`): the 64×64 tiles
+Terrain graphics (map style „Klassisch“, §15, `src/render/sprites.ts`): the 64×64 tiles
 under `public/terrain/` are pre-scaled into a bucket ladder (`pickBucket`) and
 cached, so a chunk bake blits already-scaled bitmaps instead of resampling the
 source per hex. Below `DETAIL_MIN_PX` (12) the tiles are replaced by flat
@@ -504,7 +507,8 @@ when the pixel budget shrinks a chosen zoom. Options:
   The automatic sizing keeps labels off below `LABEL_MIN_PX` = 48 px/hex like the
   screen; an explicit zoom paints whatever is checked — the dialog says which case
   applies. `MAX_LABELS` still caps the walk.
-- **Terrain-Bilder** and **Inselnamen** default to the header toggles.
+- **Kartenstil** (§15) and **Inselnamen** default to what the screen shows. The sea
+  chart paints its own paper, so **Hintergrund** is disabled for it.
 - **Tiefsee abdunkeln** (default an) schaltet die Deep-Ocean-Dunklung im
   Export ab — dann ist der ganze Ozean in einer Farbe; der Comment nennt
   `Uniform ocean` nur dann. Die Ansicht bleibt immer Tiefsee-Look.
@@ -621,8 +625,10 @@ selbst gezeichnet.
    entscheidet nicht (echte Reports packen viele einzelne Konvois
    verschiedener Klassen in diesel Küsten-Hex).
 2. **Anlandungs-Ring nur küstennah**: gestrichelte Ozean-Kanten in
-   Route-Rot (`#ff6257`) auf Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
-   fertigen Hafen haben. Binnen-Ebenen/Walde bleiben unmarkiert: ein Schiff
+   Route-Rot (`#ff6257`) an Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
+   fertigen Hafen haben. Der Strich liegt **im Wasser davor** (decided 2026-12-27,
+   `shoreEdges`): das Landfeld ist mit Name und Symbolen schon voll. Die „Seekarte“
+   zeichnet stattdessen einen Sandstrand (§15). Binnen-Ebenen/Walde bleiben unmarkiert: ein Schiff
    erreicht nur an den Ozean angrenzende Hexes, und ~60 % des Kontents zu ringen
    wäre Rauschen. Ein Hafen auf Bergen bekommt trotzdem den Ring (die
    Hafen-Bedingung greift) — „Hafen enables landing in jedem Terrain" bleibt
@@ -709,7 +715,7 @@ Schiff unten am Rand mit `×N`-Badge rechts daneben.
 3. ✅ **Overlays** (erledigt 2026-12-09): `MapView.drawShipping` —
 Leuchtturm-Schutzbereich zuerst (graue Fläche + weißer Umriss auf den
 Union-Hexes im Radius `log10(size)+1`), dann Anlandungs-Ring (nur
-ozeanzugewandte Kanten, `#ff6257`, knapp innerhalb der Hex-Kante), dann Icons:
+ozeanzugewandte Kanten, `#ff6257`, seit 2026-12-27 im Wasser davor), dann Icons:
 Hafen Navy `#2563eb` (im Bau Alpha 0.45), Leuchtturm `#ffd166`, Schiff
 `#eef4f8` mit `×N`-Badge; Schwelle `SHIPPING_MIN_HEX_PX = 44`. Pure Regeln in
 `src/render/shipping.ts` (`isLandingSpot`, `representativeShip`,
@@ -1000,3 +1006,45 @@ unmerged `freie-zonen-pinsel`-Branch übernommen, zusammen mit
 dort). Danach leert sich die Auswahl und das Zonen-Werkzeug übernimmt,
 damit die frische Zone gleich beschriftet werden kann. Farbe ist die
 aktuelle Zonenfarbe.
+
+## 15. Kartenstile (decided 2026-12-27)
+
+Das Ansicht-Panel wählt unter „Karte“ einen von drei Stilen. Er ersetzt die Checkbox
+„Terrain-Bilder“; gespeicherte Einstellungen wandern mit (`tiles: false` wird
+`plain`, sonst gilt der Standard `classic`).
+
+| Name          | `MapStyle` | Aussehen                                             |
+| ------------- | ---------- | ---------------------------------------------------- |
+| **Schlicht**  | `plain`    | eine Farbe je Geländeart                             |
+| **Klassisch** | `classic`  | die csmapfx-Regionsgrafiken, mit Animationen         |
+| **Seekarte**  | `chart`    | gezeichnet nach dem Vorbild der alten Portolankarten |
+
+`src/render/map-style.ts` hält alles, was vom Stil abhängt, als Daten: `flatColor`
+(Gelände, dazu Tiefsee und Küstengewässer) und `StyleTheme` (Gitter, Schrift,
+Inselmarkierung, Anlandbarkeit, Leuchtturm-Radius). Karte, Übersicht, Legende und
+PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
+
+**Seekarte** (`src/render/chart.ts`):
+
+- **Papier**: nachtdunkles Pergament, wo nichts bekannt ist. Hell war der erste
+  Entwurf; dunkel heben sich auch weit herausgezoomt kleine Inseln ab.
+- **Windnetz**: 16 Knoten auf einem Kreis um die Karte und einer in der Mitte, jeder
+  mit jedem verbunden (Gold, Grün, Rot). Die **Kompassrose** steht dort, wo die
+  bekannte Karte am meisten Platz lässt (`placeRose`).
+- **Zellen** sind deckend. Dadurch braucht das Papier keine Maske; das Netz läuft
+  deshalb nicht über das Meer. Ein schmaler, weicher Saum (`drawRim`) liegt unter
+  den äußeren Feldern.
+- **Küste**: Tuschelinie plus drei Uferlinien im Wasser. Beides hängt nur von den
+  sechs Nachbarn ab, also reichen höchstens 64 Kacheln je Meeresfarbe. Meer und Land
+  zeichnen die Küstenlinie beide, damit die Reihenfolge egal ist. Zum Unbekannten
+  hin gibt es keine Küstenlinie.
+- **Anlandbarkeit** ist ein gepunkteter Sandstreifen vor der Küste (`drawBeach`), das
+  alte Kartenzeichen für flachen Strand. Wo große Schiffe nicht anlegen können,
+  bleibt die blanke Tuschelinie.
+- **Feuerwand**: Reihen von Flammenzungen, die das ganze Feld füllen (`paintFire`).
+  Das Muster wiederholt sich im Hexraster, die Wand läuft also ohne Naht durch.
+- **Gelände**: Aquarellfarbe plus Tuschezeichen in drei Varianten, fest nach
+  Koordinate gewählt. Die Hexmitte bleibt für den Namen frei.
+- Unter `DETAIL_MIN_PX` bleiben die Flächenfarben des Stils. Die Animationen
+  (Mahlstrom, Vulkan) gibt es nur in „Klassisch“.
+- Hafen-, Leuchtturm- und Schiffsymbole sind in allen Stilen dieselben.

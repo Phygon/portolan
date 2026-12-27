@@ -1644,3 +1644,45 @@ test('Auswahl in Zone umwandeln: freie Zone entsteht, Werkzeug wechselt', async 
 
   expect(errors, `uncaught errors: ${errors.join(' | ')}`).toEqual([]);
 });
+
+test('Kartenstil: Seekarte wirkt sofort, in der Legende und nach dem Reload', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+
+  // Mittlere Farbe der linken oberen Kartenecke, dort ist nichts bekannt.
+  const corner = (): Promise<number[]> =>
+    page.locator('#map').evaluate((el) => {
+      const ctx = (el as HTMLCanvasElement).getContext('2d')!;
+      return [...ctx.getImageData(4, 4, 1, 1).data.slice(0, 3)];
+    });
+  const swatch = page.locator('#legend .swatch .fill').first();
+  expect(await corner()).toEqual([0x12, 0x16, 0x1c]);
+  await expect(swatch).toHaveCSS('background-image', /terrain\//);
+
+  await page.locator('#viewbtn').click();
+  await page.locator('#mapstyle').getByText('Seekarte').click();
+  // warmes, dunkles Papier statt des blaugrauen Hintergrunds
+  const [r, , b] = await corner();
+  expect(r).toBeGreaterThan(b! + 10);
+  await expect(swatch).toHaveCSS('background-image', 'none');
+
+  await page.reload();
+  await expect(page.locator('#forget')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.locator('#mapstyle input[value=chart]')).toBeChecked();
+  const [r2, , b2] = await corner();
+  expect(r2).toBeGreaterThan(b2! + 10);
+
+  // Der Export übernimmt den Stil; das eigene Papier ersetzt den Hintergrund.
+  await page.locator('#exportpng').click();
+  await expect(page.locator('#pngstyle')).toHaveValue('chart');
+  await expect(page.locator('#pngbg')).toBeDisabled();
+  const download = page.waitForEvent('download');
+  await page.locator('#pngsave').click();
+  expect((await download).suggestedFilename()).toMatch(/\.png$/);
+  expect(errors).toEqual([]);
+});

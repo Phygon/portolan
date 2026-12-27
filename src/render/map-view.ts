@@ -1,12 +1,12 @@
-import {
-  COASTAL_OCEAN,
-  DEEP_OCEAN,
-  type Region,
-  TERRAIN_COLORS,
-  type Terrain,
-} from '../model.ts';
+import { type Region, TERRAIN_COLORS, type Terrain } from '../model.ts';
 import type { HexPos, RouteMode } from '../route/astar.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
+import {
+  CHART_PAD,
+  drawBeach,
+  drawChartCell,
+  drawChartPaper,
+} from './chart.ts';
 import {
   type Bounds,
   boundsOf,
@@ -17,7 +17,6 @@ import {
   HEX_VERTICES,
   HEX_W,
   NEIGHBOUR_EDGES,
-  NEIGHBOURS,
   pixelToCell,
   ROW_STEP_Y,
 } from './hex.ts';
@@ -30,6 +29,13 @@ import {
   landmassEdges,
   resolveIslands,
 } from './islands.ts';
+import {
+  flatColor,
+  type MapStyle,
+  type OceanShade,
+  type StyleTheme,
+  styleTheme,
+} from './map-style.ts';
 import { clampPinLabel, type UserPin } from './pins.ts';
 import {
   drawRegionLabels,
@@ -45,6 +51,7 @@ import {
   lighthouseZone,
   representativeShip,
   shipIcon,
+  shoreEdges,
   touchesOcean,
 } from './shipping.ts';
 import {
@@ -72,21 +79,6 @@ export type OverlayTool = 'none' | 'zone' | 'pin' | 'select';
 // Taschenrechner route arrows: red like csmapfx's calculator route (which = 1),
 // grey for the steps after a PAUSE. Cyan would disappear on the ocean blue.
 const ROUTE_ARROW = '#ff6257';
-/**
- * Landing-ring scale: a touch inside the hex border (k=1.0), so the ring runs
- * clear of the region mark and the island coastline that trace that same edge.
- */
-const LANDING_RING_K = 0.9;
-/**
- * Lighthouse-zone wash and border, after the grey-“landmass” world-map
- * reference: a neutral grey fill over the protected water hexes and a bright
- * outline on the zone border. Land regions stay out of the wash — drift only
- * happens on open water — so the border runs along the coast. The fill is one
- * wash per hex (zones are unioned in `lighthouseZone`), so overlapping
- * lighthouse zones never double up.
- */
-const LIGHTHOUSE_ZONE_FILL = 'rgba(158, 162, 168, 0.2)';
-const LIGHTHOUSE_ZONE_OUTLINE = 'rgba(255, 255, 255, 0.4)';
 /** Selection wash and outline (DESIGN.md §14): the app accent, like the
  *  active tool buttons wear it. */
 const SELECTION_HEX = '#22d3ee';
@@ -341,7 +333,21 @@ export class MapView {
 
   /** csmapfx region graphics per terrain; null keeps the flat terrain colours. */
   sprites: TerrainSprites | null = null;
-  showSprites = true;
+
+  private style: MapStyle = 'classic';
+  private theme: StyleTheme = styleTheme('classic');
+
+  /** The look of the map (DESIGN.md §15). Baked paint depends on it. */
+  get mapStyle(): MapStyle {
+    return this.style;
+  }
+
+  set mapStyle(style: MapStyle) {
+    this.style = style;
+    this.theme = styleTheme(style);
+    this.chunks.clear();
+    this.base = null;
+  }
 
   /** Off shows the static tiles instead of the animated overlays. */
   showWhirls = true;
@@ -405,12 +411,37 @@ export class MapView {
    * tone) or `null` (normal). The two are exclusive by construction — deep
    * sea is ocean without land neighbours, coast is ocean with them.
    */
-  private oceanShade(region: Region): 'deep' | 'coast' | null {
+  private oceanShade(region: Region): OceanShade {
     if (region.terrain !== 'ocean') return null;
     const isCoast = this.islands.coastal.has(cellId(region.x, region.y));
     if (this.deepOn && !isCoast) return 'deep';
     if (this.coastalOn && isCoast) return 'coast';
     return null;
+  }
+
+  private cellColor(region: Region): string {
+    return flatColor(this.style, region.terrain, this.oceanShade(region));
+  }
+
+  private drawChartCell(
+    ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+    region: Region,
+    x: number,
+    y: number,
+    size: number,
+    tilePx: number,
+  ): void {
+    drawChartCell(
+      ctx,
+      region,
+      this.oceanShade(region),
+      (cx, cy) => this.islands.landmassOf.has(cellId(cx, cy)),
+      (cx, cy) => this.terrainAt(cx, cy),
+      x,
+      y,
+      size,
+      tilePx,
+    );
   }
 
   private whirl: FlipbookOverlay | null = null;
@@ -815,6 +846,15 @@ export class MapView {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#12161c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (this.style === 'chart')
+      drawChartPaper(
+        ctx,
+        this.regions,
+        this.scale * dpr,
+        this.offsetX * dpr,
+        this.offsetY * dpr,
+        dpr,
+      );
 
     const viewMinX = -this.offsetX / this.scale;
     const viewMinY = -this.offsetY / this.scale;
@@ -823,7 +863,7 @@ export class MapView {
 
     const tilePx = CELL_W * this.scale * dpr;
     const detailed = tilePx >= DETAIL_MIN_PX;
-    const sprites = this.showSprites ? this.sprites : null;
+    const sprites = this.style === 'classic' ? this.sprites : null;
     const base = tilePx < DETAIL_MIN_PX ? this.ensureBase() : null;
 
     if (base && this.scale * dpr <= base.k * BASE_UPSCALE)
@@ -934,7 +974,12 @@ export class MapView {
       labels.push({ x: px + 32, y: py + 32, name, coords });
       if (labels.length >= MAX_LABELS) break;
     }
-    drawRegionLabels(this.ctx, labels, labelSize(this.scale) / this.scale);
+    drawRegionLabels(
+      this.ctx,
+      labels,
+      labelSize(this.scale) / this.scale,
+      this.theme.region,
+    );
   }
 
   /**
@@ -1078,6 +1123,8 @@ export class MapView {
     this.drawSelection(viewMinX, viewMinY, viewMaxX, viewMaxY);
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
     if (!this.showHarbors && !this.showShips && !this.showLanding) return;
+    if (this.showLanding)
+      this.drawLanding(viewMinX, viewMinY, viewMaxX, viewMaxY);
     this.drawShippingIcons(viewMinX, viewMinY, viewMaxX, viewMaxY);
   }
 
@@ -1110,7 +1157,8 @@ export class MapView {
         continue;
       hexOutline(fill, px, py);
     }
-    ctx.fillStyle = LIGHTHOUSE_ZONE_FILL;
+    const theme = this.theme.lighthouse;
+    ctx.fillStyle = theme.fill;
     ctx.fill(fill);
 
     const border = new Path2D();
@@ -1129,9 +1177,11 @@ export class MapView {
       border.moveTo(px + va[0], py + va[1]);
       border.lineTo(px + vb[0], py + vb[1]);
     }
-    ctx.strokeStyle = LIGHTHOUSE_ZONE_OUTLINE;
-    ctx.lineWidth = 2 / s;
+    ctx.strokeStyle = theme.line;
+    ctx.lineWidth = theme.width / s;
+    ctx.setLineDash(theme.dash.map((d) => d / s));
     ctx.stroke(border);
+    ctx.setLineDash([]);
   }
 
   // -------------------------------------------------------------------------
@@ -1881,6 +1931,48 @@ export class MapView {
   }
 
   /**
+   * Shores a ship over a Boot can land on (plains, forest, or a finished harbor —
+   * DESIGN.md §10 decision 2), marked in the water in front of them: the land hex
+   * is already full of name and icons. „Seekarte" draws a sandy beach instead.
+   */
+  private drawLanding(
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): void {
+    const { ctx } = this;
+    const { landing } = this.theme;
+    const terrainAt = this.terrainAt.bind(this);
+    ctx.save();
+    for (const region of this.regions) {
+      const { px, py } = cellToPixel(region.x, region.y);
+      if (
+        px + 2 * CELL_W < viewMinX ||
+        px - CELL_W > viewMaxX ||
+        py + 2 * CELL_W < viewMinY ||
+        py - CELL_W > viewMaxY
+      )
+        continue;
+      if (!isLandingSpot(region, touchesOcean(region, terrainAt))) continue;
+      if (landing.kind === 'beach') {
+        drawBeach(ctx, region, terrainAt, landing.sand);
+        continue;
+      }
+      ctx.setLineDash([6 / this.scale, 8 / this.scale]);
+      ctx.lineWidth = landing.width / this.scale;
+      ctx.strokeStyle = landing.color;
+      for (const [ax, ay, bx, by] of shoreEdges(region, terrainAt, 0.13)) {
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
    * Landing rings, harbor/lighthouse and ship icons — the screen-constant
    * icon layer, only drawn where a hex is wide enough to hold one.
    */
@@ -1904,47 +1996,6 @@ export class MapView {
       )
         continue;
       const c = cellCenter(region.x, region.y);
-
-      // landing ring: dashed hex on shore hexes a ship over a Boot can use
-      // (plains, forest, or a finished harbor — DESIGN.md §10 decision 2). It
-      // traces the region border (the hex edge), hugging the island coast from
-      // the inside, so it reads as a coastline mark rather than a floating ring
-      if (
-        this.showLanding &&
-        isLandingSpot(region, touchesOcean(region, this.terrainAt.bind(this)))
-      ) {
-        ctx.save();
-        ctx.setLineDash([6 / s, 8 / s]);
-        ctx.lineWidth = 2.5 / s;
-        ctx.strokeStyle = ROUTE_ARROW;
-        // only the edges that face the sea: for each of the six neighbours,
-        // stroke the hex edge it shares (NEIGHBOUR_EDGES[k]) when that
-        // neighbour is ocean — the ring hugs the coast from the land side and
-        // never runs along a land boundary. The vertices are scaled about the
-        // cell centre (LANDING_RING_K) so the ring sits just inside the border
-        // instead of on top of the region mark and coastline.
-        for (let k = 0; k < NEIGHBOURS.length; k++) {
-          const [dx, dy] = NEIGHBOURS[k]!;
-          if (this.terrainAt(region.x + dx, region.y + dy) !== 'ocean')
-            continue;
-          const [a, b] = NEIGHBOUR_EDGES[k]!;
-          const va = HEX_VERTICES[a]!;
-          const vb = HEX_VERTICES[b]!;
-          ctx.beginPath();
-          // HEX_VERTICES are box-relative (0..64); cellCenter is the box centre
-          // (32, 32), so (v - 32) * k scales the edge toward the centre
-          ctx.moveTo(
-            c.px + (va[0] - 32) * LANDING_RING_K,
-            c.py + (va[1] - 32) * LANDING_RING_K,
-          );
-          ctx.lineTo(
-            c.px + (vb[0] - 32) * LANDING_RING_K,
-            c.py + (vb[1] - 32) * LANDING_RING_K,
-          );
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
 
       // harbor: anchor top-left, dimmed while it is still a foundation
       if (this.showHarbors && region.harbor !== undefined) {
@@ -2240,20 +2291,13 @@ export class MapView {
 
     bctx.setTransform(1, 0, 0, 1, 0, 0);
     bctx.lineWidth = Math.max(0.4, k);
-    bctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    bctx.strokeStyle = this.theme.overviewGrid;
     // Fill and stroke on the same path: building each hex path costs more than
     // the paint, and a neighbour strokes the shared edge anyway.
-    for (const [terrain, color] of Object.entries(TERRAIN_COLORS)) {
+    for (const terrain of Object.keys(TERRAIN_COLORS)) {
       for (const region of regions) {
         if (region.terrain !== terrain) continue;
-        // Tiefsee/Küste wie in den anderen Pfaden.
-        const shade = this.oceanShade(region);
-        bctx.fillStyle =
-          shade === 'deep'
-            ? DEEP_OCEAN
-            : shade === 'coast'
-              ? COASTAL_OCEAN
-              : color;
+        bctx.fillStyle = this.cellColor(region);
         hex(region);
         bctx.fill();
         bctx.stroke();
@@ -2330,7 +2374,7 @@ export class MapView {
       );
       return;
     }
-    if (!sprites) {
+    if (!sprites && this.style !== 'chart') {
       this.drawFlatHexes(tilePx, dpr, viewMinX, viewMinY, viewMaxX, viewMaxY);
       return;
     }
@@ -2357,7 +2401,7 @@ export class MapView {
    * carries the whole picture.
    */
   private overlayActive(overlay: FlipbookOverlay | null): boolean {
-    return overlay !== null && this.showSprites && this.showWhirls;
+    return overlay !== null && this.style === 'classic' && this.showWhirls;
   }
 
   private tileTerrain(terrain: Terrain): Terrain {
@@ -2450,6 +2494,12 @@ export class MapView {
   ): void {
     const { ctx } = this;
     const size = tilePx / dpr; // the same box in CSS px
+    const sx = this.offsetX + px * this.scale;
+    const sy = this.offsetY + py * this.scale;
+    if (this.style === 'chart') {
+      this.drawChartCell(ctx, region, sx, sy, size, tilePx);
+      return;
+    }
     // Tiefsee dunkel, Küstengewässer im Teal-Ton — siehe oceanShade.
     const shade = this.oceanShade(region);
     let sprite = sprites?.bitmap(this.tileTerrain(region.terrain), tilePx);
@@ -2457,20 +2507,13 @@ export class MapView {
       sprite = sprites.deepOcean(tilePx) ?? sprite;
     else if (shade === 'coast' && sprites)
       sprite = sprites.coastalOcean(tilePx) ?? sprite;
-    const sx = this.offsetX + px * this.scale;
-    const sy = this.offsetY + py * this.scale;
     if (sprite) {
       ctx.drawImage(sprite, sx, sy, size, size);
       return;
     }
     // No sprite for this terrain: a hexagon in its own box. A square would sit
     // on a 64x48 grid and read as overlapping cubes.
-    ctx.fillStyle =
-      shade === 'deep'
-        ? DEEP_OCEAN
-        : shade === 'coast'
-          ? COASTAL_OCEAN
-          : TERRAIN_COLORS[region.terrain];
+    ctx.fillStyle = this.cellColor(region);
     this.hexPath(sx, sy, size / CELL_W);
     ctx.fill();
   }
@@ -2491,7 +2534,7 @@ export class MapView {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineWidth = 0.6;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.strokeStyle = this.theme.grid;
     for (const row of this.rows) {
       if (row.py > viewMaxY) break;
       if (row.py + CELL_W < viewMinY) continue;
@@ -2499,13 +2542,7 @@ export class MapView {
         const px = row.baseX + region.x * CELL_W;
         if (px + CELL_W < viewMinX) continue;
         if (px > viewMaxX) break;
-        const shade = this.oceanShade(region);
-        ctx.fillStyle =
-          shade === 'deep'
-            ? DEEP_OCEAN
-            : shade === 'coast'
-              ? COASTAL_OCEAN
-              : TERRAIN_COLORS[region.terrain];
+        ctx.fillStyle = this.cellColor(region);
         this.tilePath(
           this.offsetX + px * this.scale,
           this.offsetY + row.py * this.scale,
@@ -2642,6 +2679,7 @@ export class MapView {
     detailed: boolean,
     bucket: number,
   ): Chunk | undefined {
+    const chart = this.style === 'chart' && detailed;
     const tiles = sprites !== null && detailed;
     // The mahlstrom/volcanoActive bake depends on whether an animated overlay
     // is on (calm base tile vs static tile), so the toggle is part of the key.
@@ -2665,6 +2703,12 @@ export class MapView {
     }
     maxPx += CELL_W;
     maxPy += CELL_W;
+    if (chart) {
+      minPx -= CHART_PAD;
+      minPy -= CHART_PAD;
+      maxPx += CHART_PAD;
+      maxPy += CHART_PAD;
+    }
 
     const k = bucket / CELL_W; // world px -> baked canvas px
     const width = Math.max(1, Math.ceil((maxPx - minPx) * k));
@@ -2675,7 +2719,13 @@ export class MapView {
     const bctx = canvas?.getContext('2d');
     if (!canvas || !bctx) return undefined;
 
-    if (tiles && sprites) {
+    if (chart) {
+      for (const region of cells) {
+        const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
+        const py = (-region.y * ROW_STEP_Y - minPy) * k;
+        this.drawChartCell(bctx, region, px, py, bucket, bucket);
+      }
+    } else if (tiles && sprites) {
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
@@ -2691,12 +2741,7 @@ export class MapView {
         }
         // Terrain without a tile (an unmapped name): a coloured hexagon. A
         // fillRect here would sit on the 64x48 grid as an overlapping square.
-        bctx.fillStyle =
-          shade === 'deep'
-            ? DEEP_OCEAN
-            : shade === 'coast'
-              ? COASTAL_OCEAN
-              : TERRAIN_COLORS[region.terrain];
+        bctx.fillStyle = this.cellColor(region);
         bctx.beginPath();
         bctx.moveTo(px, py);
         for (const [dx, dy] of HEX_VERTICES.slice(1))
@@ -2708,17 +2753,11 @@ export class MapView {
       // Flat bake: one path per hex. Chrome builds paths with many subpaths
       // quadratically, so nothing here is batched into a single path.
       bctx.lineWidth = Math.max(0.6, k);
-      bctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      bctx.strokeStyle = this.theme.grid;
       for (const region of cells) {
         const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minPx) * k;
         const py = (-region.y * ROW_STEP_Y - minPy) * k;
-        const shade = this.oceanShade(region);
-        bctx.fillStyle =
-          shade === 'deep'
-            ? DEEP_OCEAN
-            : shade === 'coast'
-              ? COASTAL_OCEAN
-              : TERRAIN_COLORS[region.terrain];
+        bctx.fillStyle = this.cellColor(region);
         bctx.beginPath();
         const [first, ...rest] = HEX_VERTICES;
         bctx.moveTo(px + first![0] * k, py + first![1] * k);
@@ -2755,6 +2794,7 @@ export class MapView {
     ctx.textBaseline = 'middle';
 
     const highlighted = this.showHighlight ? this.highlightId() : undefined;
+    const theme = this.theme.island;
     let drawn = 0;
     for (const label of this.islands.labels) {
       const sx = this.offsetX + label.x * this.scale;
@@ -2766,13 +2806,13 @@ export class MapView {
       const warm = label.landmass === highlighted;
       const size =
         Math.max(10, Math.min(24, Math.min(w, h) / 6)) + (warm ? 2 : 0);
-      ctx.font = `600 ${size}px system-ui, sans-serif`;
+      ctx.font = `${theme.face} ${size * theme.size}px ${theme.font}`;
 
       ctx.lineWidth = Math.max(2, size / 5);
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(12,14,18,0.8)';
+      ctx.strokeStyle = theme.halo;
       ctx.strokeText(label.name, sx, sy);
-      ctx.fillStyle = warm ? '#ffe9b8' : '#f4ead6';
+      ctx.fillStyle = warm ? theme.warm : theme.ink;
       ctx.fillText(label.name, sx, sy);
       if (++drawn >= MAX_ISLAND_LABELS) break;
     }
@@ -2948,7 +2988,7 @@ export class MapView {
     ctx.lineWidth = 2.5 / this.scale;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#ffd98a';
+    ctx.strokeStyle = this.theme.highlight;
     ctx.stroke(edge);
   }
 

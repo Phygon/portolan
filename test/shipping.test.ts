@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { decodeCr } from '../src/cr/decode.ts';
 import { parseCr } from '../src/cr/parse.ts';
 import type { Region, Ship, Terrain } from '../src/model.ts';
-import { NEIGHBOURS } from '../src/render/hex.ts';
+import {
+  CELL_W,
+  cellCenter,
+  NEIGHBOURS,
+  pixelToCell,
+} from '../src/render/hex.ts';
 import {
   driftRadius,
   isCompleteHarbor,
@@ -14,6 +19,7 @@ import {
   representativeShip,
   shipIcon,
   shippingHover,
+  shoreEdges,
   touchesOcean,
 } from '../src/render/shipping.ts';
 
@@ -308,4 +314,40 @@ describe('real Report_1474.cr', () => {
       expect(shipIcon(representativeShip(case37!)!.typ)).toBe('trireme');
     },
   );
+});
+
+describe('shoreEdges', () => {
+  const at = (sea: [number, number][]) => (x: number, y: number) =>
+    sea.some(([sx, sy]) => sx === x && sy === y) ? 'ocean' : 'plains';
+
+  it('puts every edge into the ocean hex it belongs to', () => {
+    const sea = [NEIGHBOURS[0]!, NEIGHBOURS[1]!, NEIGHBOURS[3]!];
+    const edges = shoreEdges({ x: 0, y: 0 }, at([...sea]), 0.13);
+    expect(
+      edges.map(([ax, ay, bx, by]) => {
+        const cell = pixelToCell((ax + bx) / 2, (ay + by) / 2);
+        return [cell.x, cell.y];
+      }),
+    ).toEqual(sea);
+  });
+
+  it('closes around a one-hex island and stays off the land', () => {
+    const edges = shoreEdges({ x: 0, y: 0 }, at([...NEIGHBOURS]), 0.13);
+    const { px, py } = cellCenter(0, 0);
+    const corners = new Map<string, number>();
+    for (const [ax, ay, bx, by] of edges)
+      for (const [x, y] of [
+        [ax, ay],
+        [bx, by],
+      ] as const) {
+        const key = `${x.toFixed(3)},${y.toFixed(3)}`;
+        corners.set(key, (corners.get(key) ?? 0) + 1);
+        expect(Math.hypot(x - px, y - py)).toBeGreaterThan(CELL_W / 2);
+      }
+    expect([...corners.values()]).toEqual([2, 2, 2, 2, 2, 2]);
+  });
+
+  it('has nothing to mark inland', () => {
+    expect(shoreEdges({ x: 0, y: 0 }, at([]), 0.13)).toEqual([]);
+  });
 });

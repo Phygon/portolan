@@ -16,6 +16,7 @@
 import { del, get, set } from 'idb-keyval';
 
 import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
+import { isMapStyle, type MapStyle } from './render/map-style.ts';
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
   clampFreeCells,
@@ -26,8 +27,8 @@ import {
 } from './render/zones.ts';
 
 export interface ViewSettings {
-  /** region graphics instead of flat colours */
-  tiles: boolean;
+  /** the look of the map: flat colours, csmapfx graphics or sea chart */
+  style: MapStyle;
   /** the animated overlays (off shows the static mahlstrom/volcano tiles) */
   whirls: boolean;
   /** island names and coastlines */
@@ -101,7 +102,7 @@ interface StoredRecordV3 {
 }
 
 export const DEFAULT_VIEW: ViewSettings = {
-  tiles: true,
+  style: 'classic',
   whirls: true,
   islands: true,
   highlight: true,
@@ -136,9 +137,16 @@ export function readView(store: FlagStore | undefined): ViewSettings {
   }
   if (!raw) return { ...DEFAULT_VIEW };
   try {
-    const stored = JSON.parse(raw) as Partial<ViewSettings>;
+    const stored = JSON.parse(raw) as Partial<ViewSettings> & {
+      /** until 2026-12-27 a checkbox: region graphics or flat colours */
+      tiles?: unknown;
+    };
     return {
-      tiles: bool(stored.tiles, DEFAULT_VIEW.tiles),
+      style: isMapStyle(stored.style)
+        ? stored.style
+        : stored.tiles === false
+          ? 'plain'
+          : DEFAULT_VIEW.style,
       whirls: bool(stored.whirls, DEFAULT_VIEW.whirls),
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),

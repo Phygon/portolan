@@ -207,16 +207,45 @@
           >
             Karte
           </div>
-          <label
-            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
-            title="Regionsgrafiken statt Flächenfarben"
+          <!-- Kartenstil (DESIGN.md §15): die Radios sind unsichtbar, aber
+               fokussierbar; Rahmen und Farbe trägt das Label. -->
+          <div
+            id="mapstyle"
+            role="radiogroup"
+            aria-label="Kartenstil"
+            class="mx-2 mt-1 mb-1.5 grid grid-cols-3 gap-1"
           >
-            <input id="tiles" class="accent-accent" type="checkbox" checked />
-            <span>Terrain-Bilder</span>
-          </label>
+            <label
+              class="cursor-pointer rounded border border-line bg-control py-1 text-center text-[12px] text-muted hover:text-text has-checked:border-accent has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
+              title="Eine Farbe je Geländeart"
+            >
+              <input class="sr-only" type="radio" name="mapstyle" value="plain" />
+              Schlicht
+            </label>
+            <label
+              class="cursor-pointer rounded border border-line bg-control py-1 text-center text-[12px] text-muted hover:text-text has-checked:border-accent has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
+              title="Die Regionsgrafiken aus CSMapFx"
+            >
+              <input
+                class="sr-only"
+                type="radio"
+                name="mapstyle"
+                value="classic"
+                checked
+              />
+              Klassisch
+            </label>
+            <label
+              class="cursor-pointer rounded border border-line bg-control py-1 text-center text-[12px] text-muted hover:text-text has-checked:border-accent has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
+              title="Gezeichnet wie eine alte Portolankarte, mit Windnetz und Kompassrose"
+            >
+              <input class="sr-only" type="radio" name="mapstyle" value="chart" />
+              Seekarte
+            </label>
+          </div>
           <label
             class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
-            title="Animierte Overlays anzeigen: Mahlstrom-Wirbel und aktiver Vulkan"
+            title="Animierte Overlays im Stil „Klassisch“: Mahlstrom-Wirbel und aktiver Vulkan"
           >
             <input id="whirls" class="accent-accent" type="checkbox" checked />
             <span>Animationen anzeigen</span>
@@ -291,7 +320,7 @@
           </label>
           <label
             class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-control"
-            title="Anlandbarkeit für Schiffe über Boot: küstennahe Hexe mit Ebene/Wald oder fertigem Hafen ringen"
+            title="Wo Schiffe über Boot anlegen können: Küsten von Ebene/Wald oder mit fertigem Hafen, markiert im Wasser davor"
           >
             <input id="landing" class="accent-accent" type="checkbox" checked />
             <span>Anlandbarkeit</span>
@@ -728,10 +757,22 @@
             </select>
           </label>
           <label class="grid gap-1 text-sm">
+            Kartenstil
+            <select
+              id="pngstyle"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text"
+            >
+              <option value="plain">Schlicht</option>
+              <option value="classic">Klassisch</option>
+              <option value="chart">Seekarte</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">
             Hintergrund
             <select
               id="pngbg"
-              class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text"
+              title="Die Seekarte bringt ihr eigenes Papier mit"
+              class="cursor-pointer rounded border border-line bg-control px-2 py-[5px] text-text disabled:cursor-default disabled:opacity-45"
             >
               <option value="dark">dunkel</option>
               <option value="white">weiß</option>
@@ -743,10 +784,6 @@
             >
               Karte
             </div>
-            <label class="inline-flex cursor-pointer items-center gap-2">
-              <input id="pngtiles" class="accent-accent" type="checkbox" checked />
-              <span>Terrain-Bilder</span>
-            </label>
             <label class="inline-flex cursor-pointer items-center gap-2">
               <input id="pngcoast" class="accent-accent" type="checkbox" />
               <span>Küstengewässer hervorheben</span>

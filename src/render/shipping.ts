@@ -5,7 +5,13 @@
  * decides, and the unit tests check the decisions against real fixtures.
  */
 import type { Region, Ship, Terrain } from '../model.ts';
-import { NEIGHBOURS } from './hex.ts';
+import {
+  CELL_W,
+  cellCenter,
+  HEX_VERTICES,
+  NEIGHBOUR_EDGES,
+  NEIGHBOURS,
+} from './hex.ts';
 import { diskCells, type ZoneOutlineEdge, zoneOutline } from './zones.ts';
 
 /**
@@ -225,4 +231,41 @@ export function shippingHover(region: Region): string | null {
   }
 
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * The sea-facing edges of a land hex, moved out into the water: `[x1, y1, x2, y2]`
+ * in world px. `reach` is the distance as a share of the way to the centre of the
+ * ocean hex. Neighbouring edges meet: around a headland the corner moves away from
+ * the land, in a bay towards the middle of the water.
+ */
+export function shoreEdges(
+  region: { x: number; y: number },
+  terrainAt: (x: number, y: number) => Terrain | undefined,
+  reach: number,
+): [number, number, number, number][] {
+  const land = cellCenter(region.x, region.y);
+  const sea = NEIGHBOURS.map(
+    ([dx, dy]) => terrainAt(region.x + dx, region.y + dy) === 'ocean',
+  );
+  const edges: [number, number, number, number][] = [];
+  NEIGHBOURS.forEach(([dx, dy], k) => {
+    if (!sea[k]) return;
+    const water = cellCenter(region.x + dx, region.y + dy);
+    const move = (vertex: number): [number, number] => {
+      const [vx, vy] = HEX_VERTICES[vertex]!;
+      const x = land.px - CELL_W / 2 + vx;
+      const y = land.py - CELL_W / 2 + vy;
+      // the third hex at this corner is the other neighbour that touches it
+      const third = NEIGHBOUR_EDGES.findIndex(
+        (edge, other) => other !== k && edge.includes(vertex),
+      );
+      return sea[third]
+        ? [x + (x - land.px) * reach, y + (y - land.py) * reach]
+        : [x + (water.px - x) * reach, y + (water.py - y) * reach];
+    };
+    const [a, b] = NEIGHBOUR_EDGES[k]!;
+    edges.push([...move(a), ...move(b)]);
+  });
+  return edges;
 }

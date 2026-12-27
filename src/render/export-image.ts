@@ -1,11 +1,14 @@
-import {
-  COASTAL_OCEAN,
-  DEEP_OCEAN,
-  type Region,
-  TERRAIN_COLORS,
-} from '../model.ts';
+import type { Region, Terrain } from '../model.ts';
+import { drawChartCell, drawChartPaper } from './chart.ts';
 import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
+import {
+  flatColor,
+  type MapStyle,
+  type OceanShade,
+  type StyleTheme,
+  styleTheme,
+} from './map-style.ts';
 import { buildRows, createCanvas } from './map-view.ts';
 import {
   drawRegionLabels,
@@ -123,8 +126,7 @@ export interface ExportRequest {
   islands: IslandMap;
   window: ExportWindow;
   sprites: TerrainSprites | null;
-  /** the Terrain-Bilder toggle: without it the export is flat colours */
-  tiles: boolean;
+  style: MapStyle;
   /** the Tiefsee toggle: off paints the whole ocean in one colour */
   deepOcean: boolean;
   /** the Küstengewässer toggle: coastal waters in the teal-ish light tone */
@@ -196,7 +198,7 @@ function paintWindow(
     islands,
     window: box,
     sprites,
-    tiles,
+    style,
     showNames,
     showCoords,
     islandNames,
@@ -206,10 +208,19 @@ function paintWindow(
   // Küstengewässer: die selben Zellen wie auf dem Bildschirm (islands.ts).
   const coastal = request.islands.coastal;
 
-  ctx.fillStyle = request.background ?? '#12161c';
-  ctx.fillRect(0, y0, box.width, y1 - y0);
+  if (style === 'chart') {
+    drawChartPaper(ctx, regions, k, -minX * k, -minY * k - y0, 1);
+  } else {
+    ctx.fillStyle = request.background ?? '#12161c';
+    ctx.fillRect(0, y0, box.width, y1 - y0);
+  }
 
-  const useTiles = tiles && sprites !== null && box.hexPx >= TILE_MIN_PX;
+  const theme = styleTheme(style);
+  const detailed = box.hexPx >= TILE_MIN_PX;
+  const useTiles = style === 'classic' && sprites !== null && detailed;
+  const terrains = new Map<number, Terrain>();
+  if (style === 'chart' && detailed)
+    for (const r of regions) terrains.set(cellId(r.x, r.y), r.terrain);
   const bucket = pickBucket(box.hexPx);
   const hexPx = box.hexPx; // one tile box: 64 world px, square, rows overlapping by 16 px
   const flatStroke = Math.max(0.4, k);
@@ -224,19 +235,31 @@ function paintWindow(
       const px = (region.x * CELL_W + region.y * (CELL_W / 2) - minX) * k;
       if (px > box.width + hexPx || px + hexPx < 0) continue;
 
-      // Tiefsee: Ozean ohne Land-Nachbarn; Küstengewässer bleiben normal.
-      const isCoast =
-        request.coastalHighlight &&
-        region.terrain === 'ocean' &&
-        coastal.has(cellId(region.x, region.y));
-      const isDeep =
-        request.deepOcean &&
-        region.terrain === 'ocean' &&
-        !coastal.has(cellId(region.x, region.y));
+      // Tiefsee: Ozean ohne Land-Nachbarn; Küstengewässer: Ozean mit welchen.
+      const isCoast = coastal.has(cellId(region.x, region.y));
+      let shade: OceanShade = null;
+      if (region.terrain === 'ocean') {
+        if (isCoast && request.coastalHighlight) shade = 'coast';
+        else if (!isCoast && request.deepOcean) shade = 'deep';
+      }
+      if (style === 'chart' && detailed) {
+        drawChartCell(
+          ctx,
+          region,
+          shade,
+          (x, y) => islands.landmassOf.has(cellId(x, y)),
+          (x, y) => terrains.get(cellId(x, y)),
+          px,
+          py,
+          hexPx,
+          hexPx,
+        );
+        continue;
+      }
       if (useTiles && sprites) {
         let sprite = sprites.bitmap(region.terrain, bucket);
-        if (isDeep) sprite = sprites.deepOcean(bucket) ?? sprite;
-        if (isCoast) sprite = sprites.coastalOcean(bucket) ?? sprite;
+        if (shade === 'deep') sprite = sprites.deepOcean(bucket) ?? sprite;
+        if (shade === 'coast') sprite = sprites.coastalOcean(bucket) ?? sprite;
         if (sprite) {
           ctx.drawImage(sprite, px, py, hexPx, hexPx);
           continue;
@@ -245,11 +268,7 @@ function paintWindow(
 
       // Flat: the art hexagon, the same shape the tiles and the coastline
       // use, so the file shows the same hexes in either mode.
-      ctx.fillStyle = isDeep
-        ? DEEP_OCEAN
-        : isCoast
-          ? COASTAL_OCEAN
-          : TERRAIN_COLORS[region.terrain];
+      ctx.fillStyle = flatColor(style, region.terrain, shade);
       ctx.beginPath();
       const [first, ...rest] = HEX_VERTICES;
       ctx.moveTo(px + first![0] * k, py + first![1] * k);
@@ -257,15 +276,24 @@ function paintWindow(
       ctx.closePath();
       ctx.fill();
       ctx.lineWidth = flatStroke;
-      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.strokeStyle = theme.grid;
       ctx.stroke();
     }
   }
 
   const labels = request.explicitZoom === true || box.hexPx >= LABEL_MIN_PX;
   if (labels && (showNames || showCoords))
-    drawRegionNames(ctx, regions, box, showNames, showCoords, y0, y1);
-  if (islandNames) drawIslandNames(ctx, islands, box, y0, y1);
+    drawRegionNames(
+      ctx,
+      regions,
+      box,
+      showNames,
+      showCoords,
+      theme.region,
+      y0,
+      y1,
+    );
+  if (islandNames) drawIslandNames(ctx, islands, box, theme.island, y0, y1);
 }
 
 /**
@@ -298,6 +326,7 @@ function drawRegionNames(
   box: ExportWindow,
   showNames: boolean,
   showCoords: boolean,
+  theme: StyleTheme['region'],
   y0: number,
   y1: number,
 ): void {
@@ -317,7 +346,7 @@ function drawRegionNames(
     labels.push({ x, y, name, coords });
     if (labels.length >= MAX_LABELS) break;
   }
-  drawRegionLabels(ctx, labels, labelSize(box.k), box.hexPx);
+  drawRegionLabels(ctx, labels, labelSize(box.k), theme, box.hexPx);
 }
 
 /** Same rule as on screen: the name sizes with the landmass, not with the file. */
@@ -325,6 +354,7 @@ function drawIslandNames(
   ctx: Ctx,
   islands: IslandMap,
   box: ExportWindow,
+  theme: StyleTheme['island'],
   y0: number,
   y1: number,
 ): void {
@@ -340,12 +370,12 @@ function drawIslandNames(
     const w = label.width * box.k;
     const h = label.height * box.k;
     const size = Math.max(10, Math.min(24, Math.min(w, h) / 6));
-    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    ctx.font = `${theme.face} ${size * theme.size}px ${theme.font}`;
     ctx.lineWidth = Math.max(2, size / 5);
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(12,14,18,0.8)';
+    ctx.strokeStyle = theme.halo;
     ctx.strokeText(label.name, sx, sy);
-    ctx.fillStyle = '#f4ead6';
+    ctx.fillStyle = theme.ink;
     ctx.fillText(label.name, sx, sy);
     if (++drawn >= 400) break;
   }

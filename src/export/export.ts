@@ -20,6 +20,7 @@ import {
   parseIslandKey,
   resolveIslands,
 } from '../render/islands.ts';
+import type { MapStyle } from '../render/map-style.ts';
 import type { MapView } from '../render/map-view.ts';
 import type { TerrainSprites } from '../render/sprites.ts';
 import { PngEncoder, srgbChunk, textChunk } from './png-stream.ts';
@@ -122,7 +123,7 @@ export interface ImageExport {
 export interface ImageOptions {
   scope: ImageScope;
   sprites: TerrainSprites | null;
-  tiles: boolean;
+  style: MapStyle;
   /** Tiefsee Abdunkelung abschaltbar; die Ansicht ist ohnehin Bildschirm-Look */
   deepOcean: boolean;
   /** Küstengewässer-Highlight wie im Live-View */
@@ -189,7 +190,7 @@ export async function buildImageExport(
     islands: view.islandMap,
     window: box,
     sprites: options.sprites,
-    tiles: options.tiles,
+    style: options.style,
     deepOcean: options.deepOcean,
     coastalHighlight: options.coastalHighlight,
     showNames: options.showNames,
@@ -258,6 +259,12 @@ function metaChunks(comment: string): Uint8Array[] {
   ];
 }
 
+const STYLE_COMMENT: Record<MapStyle, string> = {
+  plain: 'Flat colours',
+  classic: 'Terrain images',
+  chart: 'Sea chart',
+};
+
 /**
  * The `Comment` chunk: what the file cannot show itself. Flags appear only
  * when they are on; the CR's own name stays out of the file on purpose.
@@ -286,12 +293,13 @@ function exportComment(
   } else if (zoom.autoHexPx !== undefined) {
     parts.push(`Zoom auto (~${Math.round(zoom.autoHexPx)} px/hex)`);
   }
-  if (options.tiles) parts.push('Terrain images');
+  parts.push(STYLE_COMMENT[options.style]);
   if (scope !== 'view' && !options.deepOcean) parts.push('Uniform ocean');
   if (options.coastalHighlight) parts.push('Coastal highlight');
   if (options.showNames) parts.push('Region names');
   if (options.showCoords) parts.push('Coordinates');
-  if (scope !== 'view')
+  // the chart brings its own paper
+  if (scope !== 'view' && options.style !== 'chart')
     parts.push(options.background ? 'Light background' : 'Dark background');
   return parts.join(' · ');
 }
