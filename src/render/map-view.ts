@@ -310,7 +310,7 @@ export class MapView {
 
   /**
    * Shift+click commits a route from the selection to the clicked region
-   * **without moving the selection** — `main.ts` answers with the route.
+   * **without moving the selection** — the calculator UI answers with the route.
    */
   onShiftCommit: ((from: Region, to: Region) => void) | null = null;
   /**

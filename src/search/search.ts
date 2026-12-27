@@ -1,7 +1,7 @@
 /**
  * Name search for the sidebar: the named regions of a report and the named
- * islands of the plane on screen. Pure data — `main.ts` builds the index once
- * per map and plane switch, then runs the query over it on every keystroke.
+ * islands of the plane on screen. Pure data — `src/ui/calculator.ts` builds the
+ * index once per map and plane switch, then runs the query on every keystroke.
  */
 import type { Region } from '../model.ts';
 import type { IslandLabel } from '../render/islands.ts';
