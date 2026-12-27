@@ -24,7 +24,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Region, Terrain } from '../src/model.ts';
-import { placeRose } from '../src/render/chart.ts';
+import { placeRose, windNetNodes } from '../src/render/chart-layout.ts';
 import {
   cellCenter,
   cellToPixel,
@@ -114,27 +114,16 @@ for (const r of cells) {
   centreMaxY = Math.max(centreMaxY, centre.py);
 }
 
-// Same layout rules as chart.ts: the rose goes into the largest gap, and the
-// wind net has a centre node plus sixteen nodes on a circle around the map.
-const rose = placeRose(centres, {
+// Shared with chart.ts: the rose goes into the largest gap, and the wind net
+// has a centre node plus sixteen nodes on a circle around the map.
+const bounds = {
   minX: centreMinX,
   minY: centreMinY,
   maxX: centreMaxX,
   maxY: centreMaxY,
-});
-const middle: [number, number] = [
-  (centreMinX + centreMaxX) / 2,
-  (centreMinY + centreMaxY) / 2,
-];
-const ring = Math.max(
-  900,
-  Math.max(centreMaxX - centreMinX, centreMaxY - centreMinY) * 0.5,
-);
-const nodes: [number, number][] = [middle];
-for (let i = 0; i < 16; i++) {
-  const a = (i * Math.PI) / 8;
-  nodes.push([middle[0] + Math.sin(a) * ring, middle[1] - Math.cos(a) * ring]);
-}
+};
+const rose = placeRose(centres, bounds);
+const nodes = windNetNodes(bounds);
 
 // Include the backdrop in the viewBox; the paper then covers the whole image.
 let viewMinX = minX - 8;
