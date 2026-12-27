@@ -11,19 +11,17 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-27
 
-- **Inselnamen:** herangezoomt stehen sie als kleines Banner neben der Insel statt quer über den Regionen
-- **Koordinatenrand:** unter „Ansicht“ zuschaltbar und für den PNG-Export wählbar
-- **Kartusche:** der PNG-Export setzt auf Wunsch ein Titelschild mit Runde und Maßstab in eine freie Ecke
-- **Anlandbarkeit:** die gestrichelte Linie liegt jetzt im Wasser vor der Küste statt auf dem Landfeld; in der „Seekarte“ ist es ein Sandstrand
-- **Kartenstil:** unter „Ansicht“ wählbar, auch für den PNG-Export
-  - **Schlicht** zeigt eine Farbe je Geländeart
+- **Kartenstil:** unter „Ansicht“ und im PNG-Export wählbar
+  - **Seekarte** ist neu: gezeichnet wie eine alte Portolankarte, mit Windnetz, Kompassrose und Tuschesymbolen; gleiche Nachbarfelder laufen ineinander
   - **Klassisch** zeigt die bisherigen Regionsgrafiken
-  - **Seekarte** ist neu: gezeichnet wie eine alte Portolankarte, mit Windnetz und Kompassrose
-  - in der **Seekarte** laufen Gebirge, Wälder und andere gleiche Nachbarfelder ineinander; Häfen, Leuchttürme und Schiffe sind mit Tusche gezeichnet
-- **Beschriftung:**
-  - Regionsnamen haben einen hellen Rand, brechen auf zwei Zeilen um und laufen nicht mehr in die Nachbarfelder; zu lange werden mit „…“ gekürzt
-  - Koordinaten sind kleiner und blasser; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld
-  - der PNG-Export zeigt dieselbe Schrift, dort mit allen Ozean-Koordinaten
+  - **Schlicht** zeigt eine Farbe je Geländeart
+- **Lesbarere Beschriftung:**
+  - Regionsnamen haben einen hellen Rand und bleiben in ihrem Feld, bei Bedarf zweizeilig oder mit „…“ gekürzt
+  - Inselnamen stehen herangezoomt als Banner neben der Insel
+  - Koordinaten sind dezenter; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld, im PNG-Export überall
+- **Anlandbarkeit:** im Wasser vor der Küste markiert, in der **Seekarte** als Sandstrand
+- **Koordinatenrand:** am Bildschirm und im PNG-Export zuschaltbar
+- **Kartusche:** auf Wunsch Titelschild mit Runde und Maßstab im PNG-Export
 
 ## 2026-12-23
 
