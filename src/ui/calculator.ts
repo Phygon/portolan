@@ -32,17 +32,21 @@ import {
   type SearchIndex,
   searchPlaces,
 } from '../search/search.ts';
+import {
+  type AnswerEntry,
+  appendAnswer,
+  appendHistory,
+  lastAnswer as newestAnswer,
+  restoreAnswerStack,
+} from './calculator-history.ts';
 import { $ } from './dom.ts';
+
+export type { AnswerEntry } from './calculator-history.ts';
 
 export interface CalculatorState {
   readonly summary: CrSummary | null;
   readonly selected: Region | null;
   routeAnchor: HexPos | null;
-}
-
-export interface AnswerEntry {
-  line: string;
-  value: number;
 }
 
 export interface CalculatorUIOptions {
@@ -427,32 +431,27 @@ export function setupCalculatorUI({
    *  first, capped at ANSWER_STACK_MAX — the newest is `ans`, and the stack shows
    *  the last few. Only Enter writes it, so an uncommitted edit never
    *  re-references a value it just changed. */
-  const ANSWER_STACK_MAX = 3;
-  let answerStack: { line: string; value: number }[] = [];
+  let answerStack: AnswerEntry[] = [];
 
   function pushAnswer(line: string, value: number): void {
-    answerStack.push({ line, value });
-    if (answerStack.length > ANSWER_STACK_MAX) answerStack.shift();
+    appendAnswer(answerStack, line, value);
   }
 
-  function lastAnswer(): { line: string; value: number } | undefined {
-    return answerStack[answerStack.length - 1];
+  function lastAnswer(): AnswerEntry | undefined {
+    return newestAnswer(answerStack);
   }
 
   /** The shell-style line history: every committed formula or route line (raw
    *  text, oldest first), capped and deduplicated. ↑/↓ walk it in the
    *  calculator and route modes — a `/` query keeps its keys for the popover. */
   const history: string[] = [];
-  const HISTORY_MAX = 100;
   /** -1 = not browsing; otherwise the index into `history` on screen. */
   let histCursor = -1;
   /** what the box held when browsing started, restored past the newest line */
   let historyDraft = '';
 
   function pushHistory(line: string): void {
-    if (history[history.length - 1] === line) return; // a re-commit duplicates
-    history.push(line);
-    if (history.length > HISTORY_MAX) history.shift();
+    appendHistory(history, line);
   }
 
   function showHistoryLine(): void {
@@ -2054,7 +2053,7 @@ export function setupCalculatorUI({
     if (route !== undefined) routeInput.value = route;
     applyRouteInput();
     if (ansStack) {
-      answerStack = ansStack.slice(-ANSWER_STACK_MAX);
+      answerStack = restoreAnswerStack(ansStack);
       updateAnsLine();
     }
   }
