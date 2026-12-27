@@ -63,7 +63,14 @@ export default defineConfig({
     }),
   ],
   build: { target: 'es2022' },
-  server: { port: 5001, host: true, allowedHosts: ['.local'] },
+  server: {
+    port: 5001,
+    host: true,
+    allowedHosts: ['.local'],
+    // Den App-Einstieg vortransformieren, damit der erste Browser-Request
+    // nicht den kompletten Cold-Start-Transformations-Wasserfall bezahlt.
+    warmup: { clientFiles: ['./src/main.ts'] },
+  },
   // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest. Vitest 5 ersetzt
   // damit die Default-Excludes, also sind die hier mitgelistet.
   test: {
