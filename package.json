@@ -30,6 +30,9 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/strictest": "^2.0.9",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
@@ -38,7 +41,14 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "idb-keyval": "^6.3.0",
-    "lucide": "^1.88.0"
+    "jotai": "^3.1.1",
+    "lucide": "^1.88.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

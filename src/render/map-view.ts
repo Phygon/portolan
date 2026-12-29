@@ -270,6 +270,8 @@ export class MapView {
 
   private dragging = false;
   private dragged = false;
+  private contextMenuPending = false;
+  private contextMenuReleaseHandled = false;
   private lastX = 0;
   private lastY = 0;
 
@@ -278,26 +280,26 @@ export class MapView {
 
   /**
    * Fired after a user zone was added, moved, recoloured or deleted, with the
-   * full list — `overlay.ts` answers by persisting it (DESIGN.md §11).
+   * full list — ZonePinPanel.tsx answers by persisting it (DESIGN.md §11).
    */
   onZonesChange: ((zones: UserZone[]) => void) | null = null;
 
   /**
    * Fired when the zone selection changes, with the selected zone or null —
-   * `overlay.ts` answers by putting the caption field up for editing, the pin
+   * ZonePinPanel.tsx answers by putting the caption field up for editing, the pin
    * way (DESIGN.md §11, decision 2026-12-14).
    */
   onZoneSelect: ((zone: UserZone | null) => void) | null = null;
 
   /**
    * Fired after a user pin was added, moved, relabelled or deleted, with the
-   * full list — `overlay.ts` answers by persisting it (DESIGN.md §12).
+   * full list — ZonePinPanel.tsx answers by persisting it (DESIGN.md §12).
    */
   onPinsChange: ((pins: UserPin[]) => void) | null = null;
 
   /**
    * Fired when the pin selection changes, with the selected pin or null —
-   * `overlay.ts` answers by putting the caption field up for editing.
+   * ZonePinPanel.tsx answers by putting the caption field up for editing.
    */
   onPinSelect: ((pin: UserPin | null) => void) | null = null;
 
@@ -317,7 +319,7 @@ export class MapView {
   /** fired when the user pans, zooms or fits, so the app can remember the view */
   onView: ((viewport: Viewport) => void) | null = null;
 
-  /** Fired when the region selection changes, with its hex count — `overlay.ts`
+  /** Fired when the region selection changes, with its hex count — SelectionPanel.tsx
    *  answers by refreshing the panel count, the legend and the PNG scope
    *  (DESIGN.md §14). */
   onSelectionChange: ((count: number) => void) | null = null;
@@ -1007,8 +1009,12 @@ export class MapView {
    */
   private drawRoute(): void {
     if (this.route)
-      drawCalculatorRoute(this.ctx, this.scale, this.route, (x, y) =>
-        this.terrainAt(x, y),
+      drawCalculatorRoute(
+        this.ctx,
+        this.scale,
+        this.route,
+        (x, y) => this.terrainAt(x, y),
+        this.style === 'chart' ? 'chart' : 'standard',
       );
   }
 
@@ -2000,7 +2006,16 @@ export class MapView {
     preview: boolean,
     blocked: HexPos | null = null,
   ): void {
-    strokeRoutePath(this.ctx, this.scale, path, mode, preview, blocked);
+    strokeRoutePath(
+      this.ctx,
+      this.scale,
+      path,
+      mode,
+      preview,
+      blocked,
+      (x, y) => this.terrainAt(x, y),
+      this.style === 'chart' ? 'chart' : 'standard',
+    );
   }
 
   private drawPath(): void {
@@ -2846,6 +2861,8 @@ export class MapView {
     this.stopAnim();
     this.dragging = true;
     this.dragged = false;
+    this.contextMenuPending = false;
+    this.contextMenuReleaseHandled = false;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.canvas.setPointerCapture(e.pointerId);
@@ -2873,7 +2890,7 @@ export class MapView {
       const hit = this.zoneAtCell(x, y);
       if (hit) {
         // The cancel keeps the browser's mousedown focus shift from blurring
-        // the caption field the selection focuses (overlay.ts onZoneSelect), the
+        // the caption field the selection focuses (ZonePinPanel.tsx onZoneSelect), the
         // pin branch's trick for the same reason.
         e.preventDefault();
         // selectZone fires onZoneSelect, so the panel's row and the caption
@@ -2899,7 +2916,7 @@ export class MapView {
       // drag right after the click adjusts the spot. Panning stays out of
       // the mode. Esc leaves it.
       // The cancel keeps the browser's mousedown focus shift from blurring
-      // the caption field a fresh pin focuses (overlay.ts onPinSelect).
+      // the caption field a fresh pin focuses (ZonePinPanel.tsx onPinSelect).
       e.preventDefault();
       const { x, y } = this.worldCell(e.clientX, e.clientY);
       const hit = this.pinAtCell(x, y);
@@ -3029,6 +3046,8 @@ export class MapView {
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {
+    const contextMenuPending = this.contextMenuPending;
+    this.contextMenuPending = false;
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
     if (this.activeOverlay !== 'none') {
@@ -3085,6 +3104,16 @@ export class MapView {
       this.canvas.style.cursor = '';
       return;
     }
+    if (contextMenuPending && e.button === 2) {
+      // The contextmenu event can arrive on mousedown, before a drag is
+      // known. Open the deferred menu only for an unmoved right click.
+      const region = this.pick(e.clientX, e.clientY);
+      if (region && this.onContextPick) {
+        this.contextMenuReleaseHandled = true;
+        this.onContextPick(region, e.clientX, e.clientY);
+      }
+      return;
+    }
     // nur der Linksklick selektiert — Rechtsklick gehört dem Kontextmenü
     // (csmapfx: die rechte Maustaste popuppt, selektiert nie)
     if (e.button !== 0) return;
@@ -3118,13 +3147,27 @@ export class MapView {
    * mit Region wird es unterdrückt und `onContextPick` gefeuert.
    */
   private readonly onContextMenu = (e: MouseEvent): void => {
+    // Ein Rechts-Drag ist Pan, kein Kontextmenü. `dragged` bleibt nach
+    // pointerup gesetzt, bis der nächste Pointerdown es zurücksetzt.
+    // Der zweite Zustand verhindert ein doppeltes Menü, falls der Browser
+    // contextmenu erst nach pointerup auslöst.
+    if (this.dragged || (this.contextMenuReleaseHandled && e.button === 2)) {
+      e.preventDefault();
+      return;
+    }
     // Overlay-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
-    // Modus (overlay.ts besitzt den Tool-State und schließt ihn dort)
+    // Modus (die React-Panels besitzen den Tool-State und schließen ihn dort)
     if (this.activeOverlay !== 'none') return;
     if (!this.onContextPick) return;
     const region = this.pick(e.clientX, e.clientY);
     if (!region) return;
     e.preventDefault();
+    if (this.dragging) {
+      // Auf mancher Plattform kommt contextmenu schon bei mousedown. Dann
+      // würde das Menü vor dem Drag sichtbar; erst beim Loslassen entscheiden.
+      this.contextMenuPending = true;
+      return;
+    }
     this.onContextPick(region, e.clientX, e.clientY);
   };
 

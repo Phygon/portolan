@@ -134,17 +134,18 @@ marks it, the status bar then says "unbenannte Insel (21 Hex)").
 
 ### What the browser keeps (`src/settings.ts`, `src/cr/persist.ts`)
 
-Three keys in `localStorage`, all optional: `portolan.view.v1` (the three header
-checkboxes plus whether the terrain legend is folded), `portolan.island-names.v2`
+Three keys in `localStorage`, all optional: `portolan.view.v1` (the header
+checkboxes plus whether the sidebar panels are folded), `portolan.island-names.v2`
 (`{report, names}`: the typed-in island names of the opened report) and
-`portolan.session.v1` (report id + plane + scale + offsetX/offsetY, the Taschenrechner text, the selected region `{x, y, plane}` — restored via `selectRegion` when it still sits on the plane on screen — and the committed answer stack (`ansStack` — `{line, value}` pairs, oldest first, newest last), restored as a whole). The report itself
-lives in **IndexedDB** (`idb-keyval`, key `portolan.report.v2`) — megabytes of bytes go
-in as-is, structured-clone, no codec, no 5 M-character cap. A v1 report (deflated +
-base64 under `portolan.report.v1` in `localStorage`) is unpacked and moved over once on
-the first read; the legacy key is dropped after. On startup `main.ts` reads the stored
-report and runs it through the same worker a drop uses, then re-applies the stored view;
-`MapView.setView` clamps the scale to the same `MIN_SCALE`/`MAX_SCALE` the wheel is under,
-so stale or hand-edited numbers cannot break the paint.
+`portolan.session.v1` (report id + plane + scale + offsetX/offsetY, the Taschenrechner text, the selected region `{x, y, plane}` — restored via `selectRegion` when it still sits on the plane on screen — and the committed answer stack (`ansStack` — `{line, value}` pairs, oldest first, newest last), restored as a whole).
+The report library lives in **IndexedDB** (`idb-keyval`): each entry has a
+`portolan.map.v4.<report id>` record with the original bytes deflated and an
+optional compact binary; `portolan.maps.v1` holds the metadata for the **Karten**
+popover. The older v3, v2 and v1 single-report formats are migrated once. On
+startup the React shell restores the exact report named by the session; missing
+binary data goes through the same worker as a drop, then the stored view is
+re-applied. `MapView.setView` clamps the scale to the same `MIN_SCALE`/`MAX_SCALE`
+the wheel is under, so stale or hand-edited numbers cannot break the paint.
 
 Keeping the bytes rather than the parsed regions means `decodeCr` and `parseCr` see
 exactly what a drop hands them, so encoding detection and every tag behave the same way.
@@ -154,10 +155,14 @@ zoom, and a 2 MB string does not belong in a write at pointer-up speed — the v
 is debounced 400 ms behind `MapView.onView`. The first write of an opened map happens
 inside the paint that fits it, not from a write that runs beside that paint.
 
-`Karte verwerfen` (header) clears the map keys and the typed island names, and empties
-the viewer. The names travel with one map rather than outliving it: the report id is
-stored beside them, `readIslandNames` drops them when it is asked for another report, and
-the same anchor hex is a different island in a different map.
+In der React-Shell schließt **Karte schließen** nur die aktuelle Ansicht und löscht
+die Session; der Bibliothekseintrag bleibt. **Karten** listet gespeicherte Karten zum
+Umschalten und Löschen; das Schließen bleibt im Datei-Menü. Löschen entfernt Bytes
+und Indexeintrag einschließlich
+der Inselnamen; bei der offenen Karte wird zusätzlich die Ansicht geleert. Die Namen
+gehören zu einer Karte: die Bericht-ID ist ihnen zugeordnet, `readIslandNames`
+verwirft sie für einen anderen Bericht, und derselbe Anchor-Hex ist in einer anderen
+Karte eine andere Insel.
 
 ## 2. Hex geometry (`src/render/hex.ts`)
 
@@ -224,7 +229,8 @@ src/render/islands.ts    landmasses + Insel names (csmapfx flood rule): islandAt
 src/search/search.ts     name search: buildSearchIndex over named regions + island labels,
                          umlaut-folded substring match (pure, unit-tested)
 src/changelog.ts         CHANGELOG.md → Abschnitte/Punkte mit **fett**/[Text](Link)-Spans
-                         (pure, unit-tested); das DOM entsteht in main.ts (§13)
+                         (pure, unit-tested); das DOM entsteht in
+                         src/ui/react/ChangelogDialog.tsx (§13)
 src/render/map-view.ts   canvas 2D renderer: cull, hexagon fill+stroke, labels,
                          pan (pointer drag), zoom (wheel, around cursor), hit test
 src/render/map-style.ts  die drei Kartenstile: Flächenfarben, Farben und Schrift der
@@ -241,15 +247,19 @@ src/export/export.ts     the way out: renames → patches → patched .cr, windo
                          plus the download helper and the file name rule
 src/render/export-image.ts  OffscreenCanvas re-paint of a window at export resolution
 src/worker/parse-worker.ts  decode + parse off the main thread
-src/ui/dom.ts            DOM element lookup and panel toggling
-src/ui/overlay.ts        zone, pin and selection panels, including persistence callbacks
-src/ui/island-editor.ts  island name editor, rename persistence and keyboard wiring
-src/ui/calculator.ts     prompt/calculator UI: input, history, answer stack,
+src/ui/dom.ts            DOM element lookup (vom Calculator-Controller genutzt)
+src/ui/calculator.ts     prompt/calculator logic: input, history, answer stack,
                          route/search/help popovers and route previews
-src/ui/png-export.ts     PNG dialog: scope, size plan, options and export flow
-src/main.ts              DOM wiring: file input, drag&drop, legend, plane select,
-                         detail panel, loading indicator, CR export
-index.html, src/styles.css
+src/ui/react/CalculatorPanel.tsx
+                         React-Markup und Controller-Lebenszyklus der Prompt-Box
+src/ui/react/PngExportDialog.tsx
+                         React-PNG-Dialog mit Base UI
+src/main.tsx             React-Einstieg
+src/App.tsx              React-Shell: Topbar, Sidebar, Datei-Menü, Karten- und Ansicht-Menü
+src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
+src/state.ts             Jotai-Atome für Bericht, Auswahl, Ebene, Viewport und Settings
+src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen
+index.html, src/react.css, src/styles.css (legacy Styles)
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
                          Commons file "Mediterranean chart fourteenth century2.jpg",
@@ -279,10 +289,9 @@ kurzlebige Statusmeldungen. Die dauerhafte Kartenmetadatenzeile steht als
 Sie nennt Datei, Regionenzahl und Runde, dazu nur Störungen (fehlende
 Geländebilder, nicht gemerkte Karte) — keine Technik wie Blockzahl, Zeichensatz
 oder Ladezeit (decided 2026-12-23).
-„Schließen" liegt im Karten-Popover; das Popover aktualisiert sich nach dem
+„Schließen" liegt im Datei-Menü; das Karten-Menü aktualisiert sich nach dem
 Merken, und das Mülleimersymbol in einer Zeile löscht den Eintrag aus der
-Bibliothek. Der Schließen-Button ist im Leerzustand ausgeblendet; kleine Dateien
-werden in KB statt als „0,0 MB" angezeigt.
+Bibliothek. Kleine Dateien werden in KB statt als „0,0 MB" angezeigt.
 
 `tsconfig.json` extends `@tsconfig/strictest` (pinned to 2.0.9: a preset bump would
 silently change what `npm run typecheck` accepts) and adds the Vite/Node plumbing on
@@ -291,8 +300,110 @@ top — `lib` with `DOM.Iterable`, `moduleResolution: bundler`, `allowImportingT
 them. `erasableSyntaxOnly` is on: `scripts/*.ts` run straight through Node's type
 stripping, so enums and parameter properties would fail at runtime anyway.
 
+**React-Shell (decided 2026-12-29):** Auf dem Branch `react` verwendet die Shell
+React 19 mit Base UI und Jotai; neue Styles kommen überwiegend als Tailwind-v4-
+Utilities. Der Canvas-Renderer bleibt imperativ und wird über ein Ref an die Shell
+angebunden. `src/cr/`, `src/route/` und `src/render/hex.ts` bleiben pure und ohne
+DOM-Abhängigkeiten. Die ältere DOM-UI wird schrittweise ersetzt.
+Die Menüs von Karten und Ansicht haben keinen eigenen Titel, da der jeweilige
+Topbar-Button direkt darüber steht. Das Ansicht-Menü ist in die Kategorien
+„Karte“, „Beschriftung & Marker“, „Schifffahrt“ und „Eigene Overlays“ gegliedert.
+Beim Ausblenden der Sidebar entfällt auch die zweite Grid-Spalte; die Karte füllt
+das gesamte `main`. Der Portolan-Brand-Card bleibt per Hover und Tastaturfokus
+verfügbar; der zusätzliche Menüleisten-Text „Eressea-Kartenansicht“ entfällt,
+der Document Title bleibt.
+
+Der Menüleisten-Slice (2026-12-29) ordnet die Aktionsbuttons nach dem
+Brand-Card linksbündig an; nur „Sidebar ausblenden“ bleibt mit `ml-auto`
+rechts. Die Werkzeug-Buttons stehen in der Reihenfolge Auswahl, Zonen, Pins. Ein vertikaler Separator trennt „Ansicht“ von den Werkzeug-Buttons.
+Datei, Karten, Ansicht und Versionshistorie nutzen denselben Base-UI-Tooltip
+wie die übrigen Aktionsbuttons; der Brand-Card behält sein eigenes Info-Popover.
+Tooltip-Popups verwenden `bg-text` und `text-bg`, damit der helle Hintergrund
+auf der dunklen Shell abhebt und die Schrift dunkel bleibt. Der Sidebar-Schalter
+verwendet die rechten Panel-Icons, weil die Sidebar rechts steht; der Öffnen-Punkt
+heißt „Karte öffnen…“ und trägt ein Karten-Icon statt des Ordners des Datei-Menüs;
+der Export-Punkt heißt „CR exportieren“ ohne „(.cr)“ (2026-12-29).
+
+Der Karten-/Ansicht-Menü-Slice (2026-12-29) nutzt für beide die gemeinsame
+Base-UI-`Menu`-Primitive. „Karte schließen“ bleibt ausschließlich im Datei-Menü;
+das Karten-Menü bietet Umschalten und Löschen.
+
+Der Base-UI-Menubar-Slice (2026-12-29) fasst Datei, Karten und Ansicht in einer
+gemeinsamen nicht-modalen `Menubar` zusammen. Pfeiltasten navigieren zwischen den
+drei Triggern; Popup-Inhalte und Tooltips bleiben erhalten. Datei,
+Karten und Ansicht verwenden dasselbe Popup-Padding (`p-1`). Das Kartenmenü
+ist auf `21rem` (25 % schmaler als zuvor) begrenzt; seine Einträge verwenden
+wie die anderen Menüs `py-1` und keine Item-Gaps.
+
+Der Ansichtsmenü-Slice (2026-12-29) verwendet für unabhängige Schalter
+Base-UI-`Menu.CheckboxItem`, für den exklusiven Kartenstil
+`Menu.RadioGroup`/`Menu.RadioItem` und für die Kategorien `Menu.Group`.
+Radio-Items zeigen einen Kreis mit gefülltem Punkt, Checkbox-Items ein Häkchen.
+Die Radio-Gruppe bleibt per `aria-label="Kartenstil"` benannt, ohne eine zweite
+sichtbare Überschrift unter „Karte“. Das Menü bleibt beim Umschalten
+geöffnet. Das Popup wird durch Base UIs `--available-height` begrenzt;
+bei kleiner Browserhöhe scrollt der Inhalt innerhalb des Popup-Paddings.
+Alle Menüitem-Primitives verwenden `py-1`, damit Datei- und Ansichtsmenü
+kompakt bleiben. Innerhalb des Ansichtsmenüs gibt es keine zusätzlichen
+Item-Gaps; die Kategorien sind durch `gap-1` (4 px) getrennt. Das
+Kategorie-Label hat `pb-1` (4 px) zum ersten Item.
+
+Der React-Drop-Slice (2026-12-29) bringt die globale Datei-Drag-Behandlung in
+`MapCanvas.tsx`: `dragging` zeigt den Kartenrahmen, während eines Drags erscheint
+`#drop` auch über einer offenen Karte mit `on-map` und „Schliesst die aktuelle Karte“.
+`dragleave` und `drop` beenden den Zustand.
+
+Der erste Export-Slice (2026-12-29) legt CR- und PNG-Export in das Datei-Menü.
+`src/ui/react/PngExportDialog.tsx` collects die Bildoptionen mit Base UI; die reine
+Erzeugung bleibt in `src/export/export.ts`. Bereich, Zoomstufe, Kartenstil und
+Hintergrund nutzen die gemeinsame Base-UI-`Select`-Primitive in
+`src/ui/react/primitives.tsx`; deaktivierte Insel-/Auswahl-Optionen und die
+Hintergrund-Sperre bei Seekarte bleiben erhalten. `src/persistence.ts` merkt den aktuell
+geladenen Bericht sowie seine Viewport-Session und stellt sie beim nächsten Start
+wieder her. Der Insel-Editor-Slice (2026-12-29) ergänzt `src/ui/react/IslandEditor.tsx`:
+Die Sidebar bearbeitet die Landmasse des ausgewählten Hexes über dessen `islandKey`.
+Speichern schreibt den Namen pro Bericht mit `saveIslandName` in den Browser-Speicher;
+das MapView und die CR-/PNG-Exporte verwenden dieselben Umbenennungen. Ein leerer Name
+entfernt nur die Browser-Umbenennung, der eigene `Insel`-Tag des Berichts bleibt Fallback.
+Die Input-Group stammt aus shadcn/ui (`src/ui/react/input-group.tsx`) und verwendet
+`cn` sowie `class-variance-authority`; ihre Farbtöne sind an Portolan angepasst.
+Der Inselname-Editor ist ebenfalls ein `SidebarFold` (`islandbox`) mit
+persistiertem `islandOpen`; der bisherige obere Separator am Formular entfällt.
+Die Kartenbibliothek ist umgesetzt. Der Ansicht-Menü-Slice (2026-12-29)
+ergänzt die sechs fehlenden Referenz-Schalter für Animationen, Koordinatenrand,
+Häfen/Leuchttürme, Schiffe, Anlandbarkeit und Leuchtturm-Radius; ihre Werte bleiben
+in den View-Settings persistiert. Der Sidebar-Slice (2026-12-29) ergänzt
+`src/ui/react/SidebarPanels.tsx` mit einklappbaren Regionsdetails und
+Terrain-Legende. Die Details zeigen die modellierten Regionsfelder und Schiffe;
+numerische Roh-Tags werden in diesem Panel noch nicht angezeigt. Die Legende
+verwendet dieselbe Kontextregel wie `src/ui/react/SidebarPanels.tsx`:
+Regionsauswahl, dann Insel der gewählten Region, sonst der Gesamtbericht.
+`reportOpen`, `terrainOpen` und `regionOpen` bleiben in den View-Settings
+persistiert; der Bericht ist ebenfalls ein Fold und seine Ebenenauswahl verwendet
+das Base-UI-`Select` in `SidebarPanels.tsx`. Die Berichtsdetails stehen im selben
+zweispaltigen `<dl>`-Grid wie die Regionsdetails (`#report-detail`): Name,
+Regionen, Ebenen, optional Spiel/Runde und Zoom; Speicherhinweis und Ebenenselektor
+bleiben darunter. Die Swatches folgen `flatColor` und
+den geladenen Classic-Sprites. Die Minimap steht in der Sidebar oberhalb des
+Berichts (`#minimapbox` vor `#reportbox`) und verwendet `src/render/minimap.ts`;
+`mapViewAtom` stellt das MapView für die
+React-Shell bereit. Report-, Ebenen-, Viewport- und Stiländerungen refreshen den
+Overview-Bake, und `minimapOpen` bleibt persistiert. Der Popout-Slice (2026-12-29)
+öffnet die Minimap per Document Picture-in-Picture in einem frischen Canvas mit
+`{ fill: true }`. Sidebar und Popout teilen dieselbe `MapView`; Refresh-Hooks
+aktualisieren beide, Resize und `pagehide` werden behandelt. Ohne API ist der
+Button ausgeblendet. Die Minimap-Aktion liegt außerhalb des `<summary>`, damit
+kein interaktives Element im nativen Fold-Header steht; sie ist vertikal am
+Fold-Header zentriert und bleibt auch bei geschlossenem Fold sichtbar. Der
+Versionshistorie-Dialog ist als
+`src/ui/react/ChangelogDialog.tsx` mit Base UI in der React-Shell umgesetzt;
+`src/changelog.ts` bleibt der Pure-Parser für den `?raw`-Import. Der
+Kopiermenü-Slice (2026-12-29) verdrahtet `MapView.onContextPick` in
+`src/MapCanvas.tsx` mit dem React-Menü `#ctxmenu`; es verwendet `copyEntries`,
+resolve-t den Inselnamen und kopiert über die Browser-Clipboard-API.
+
 Rendering is imperative canvas drawing on purpose: the map is one big bitmap-ish
-scene, and a UI framework would only own the sidebar. No framework is used.
+scene. React owns the shell and sidebar, not the canvas paint loop.
 
 Drawing strategy: nothing is repainted per frame at whole-map scale. There are
 three paint paths, picked by the on-screen hex size `tilePx`:
@@ -503,8 +614,8 @@ scope csmapfx does not have — the canvas as it is (`Ansicht`, `captureView`, d
 pixels included, everything else disabled), the whole plane (`ganze Karte`), the
 selected island, or the marked regions (§14: windowed to their bounds at native
 tile size, no rings) — and answers every choice with the size it really produces, including
-when the pixel budget shrinks a chosen zoom. Dialog and export flow live in
-`src/ui/png-export.ts`; `main.ts` supplies the current report/view values through callbacks.
+when the pixel budget shrinks a chosen zoom. Der React-Dialog und Export-Flow liegen in `src/ui/react/PngExportDialog.tsx`;
+`src/App.tsx` übergibt die aktuellen Bericht- und View-Werte.
 Options:
 
 - **Zoomstufe**: `automatisch` (the budget fit; an island's automatic size is
@@ -562,11 +673,11 @@ csmapfx's "Taschenrechner" (`calc.cpp`): one input box that either evaluates an 
 
 **Equations** (`src/route/expr.ts`): csmapfx embeds TinyJS; portolan uses a small recursive-descent arithmetic parser instead — numbers, `+ - * / % ^` (right-associative), parentheses, unary minus; the functions `sqrt min max avg sum median abs sign log log2 ln round floor ceil` (`log` base 10, `log2` base 2, `ln` natural; `min`/`max`/`avg`/`sum`/`median` take comma-separated arguments), the constants `pi` and `e`, and the variables `ans` (the committed answer, available with or without a selection) plus `x`, `y`, `plane` — the selected region's coordinates and plane; using one of those without a selection says „… ist nicht gesetzt“. Names are case-insensitive. Whitespace is free between tokens but ends every number and word (decided 2026-12-23): `1 2`, `10 000` and `ans 5` say „Unerwartete Zahl“, `5 ans` says „Unerwartetes Wort“, each pilling the token after the gap. A line of bare directions (`o o`) says „ROUTE oder NACH fehlt“ and pills nothing; the decimal separator is the point, as in programming languages — no decimal comma, no thousands separator. No `eval`/`new Function`, so a strict CSP stays fine. **Enter commits**: a successful formula's value becomes `ans` and the line clears — the answer thread carries it from there, the chip empties with the line; debounce ticks only read, so an uncommitted edit never re-references a value it just changed (`ans*2`, edited to `ans*3`, both compute against the same `ans`). A route line's Enter commits the same way, but its answer is the route's length: `route o o` sets `ans` = 2 and clears line and drawn arrows together, the thread keeps showing `route o o = 2` — Enter on a broken formula flashes the pill twice in route red (`.flash-error`) and leaves the line as it is; a route whose tokens run out at an unknown one is refused the same way — only a route that parses to its end commits, so a failed Enter never eats the line. Enter on the **empty** line clears the saved answer — the stack disappears with `ans`, and an empty line is no mistake, so nothing flashes. Search lines keep their Enter (the popover's: append the hit's leg). **Line history** (shell-style, memory only): every committed formula or route line is kept raw (oldest first, consecutive duplicates skipped, capped at 100) and ↑/↓ walk it while the box is not a `/` query — the popover keeps those keys for its hits. Browsing saves the current input as a draft; ↓ past the newest line or Esc restores it, typing ends the browsing, and Enter on a browsed line commits it like any other. Errors come back as values and show in the result chip; syntax errors pill their word (§7) — a line that merely runs out of input is unfinished, not wrong, and pills nothing while Enter still refuses and flashes. The **answer stack** above the pill (`#ansline`) carries the last few commits — `1+2 = 3`, the formula and not just its value, which is why the chip empties after a commit — newest closest to the pill, capped at three (a fourth commit drops the oldest); a click on any line puts that formula back into the box for reworking, `ans` is the newest value so chaining follows the latest commit, and the `ansStack` rides the session across a reload. **The `$` cheat sheet** makes the vocabulary discoverable: a `$` **anywhere in a non-route line** — the last `$` is the token being typed, so `1+$sq` filters like `$sq` and Enter replaces just that token (`1+sqrt(`, the insertion lands mid-formula; a route line keeps its `$` as the unknown token) — or a click on the calculator glyph in the mode slot (browse mode) — opens a popover above the pill (`.hits` rows like the search's) listing the variables `ans`/`x`/`y`/`plane` — each with a short gloss and its **current value** (`letzte Antwort = 3`, „X der Auswahl — ohne Auswahl“) — the `REGION.<Attribut>` row (the region attributes below, inserted as `REGION.` for the attribute to follow) — and the whole catalog from `EXPR_HELP` (`expr.ts` — the parser's function list derives from the same table, so popover and grammar cannot drift; a unit test pins it): functions as signature + hint, the constants `pi`/`e`. A lone `$` shows the full sheet; the query filters over the signature (variables over their name, hints from three characters on), ↑/↓ selects, **Enter replaces the `$` token with the pick** — a function as `name(` with the caret inside the parens, the rest of the line stays — Esc drops the token and keeps the line; in browse mode Enter inserts at the cursor and any typing closes the sheet again. `$` collides with nothing (no grammar character) and Enter on a `$` line neither commits nor flashes.
 
-**Region attributes** (`REGION.<Attribut>`, decided 2026-12-14): the subset of Vorlage's expression language (gulrak/pbemtools' Metabefehle, `EBase/Expression.cpp` — MIT) the calculator carries: `REGION.<Attribut>` reads a numeric CR tag of the **selected** region, `REGION[x,y].<Attribut>` one of any region **on the plane on screen** (the indices are expressions, as in Vorlage: `REGION[11+1,34]`), `REGION[x,y,z].<Attribut>` one on the plane `z` names exactly (Vorlage's third index). The prefix is mandatory as in Vorlage — a bare `Bauern` is an unknown word. `parse.ts` keeps every numeric REGION tag on the region as `Region.tags` (`Bauern`, `Silber`, `Unterh`, `Baeume`, …; string tags stay modelled fields), and `binary.ts` **v3** stores them in their own tag-key table plus a per-region payload (flag bit 4) — v2 binaries are dropped and re-parsed from the text (the `main.ts` fallback). Lookups fold names the way Vorlage's `IsEqual`/`Flatten` does: case-insensitive, spaces gone, umlauts reduced (ä→a ö→o ü→u ß→s) — `REGION.BAEUME` and `region.baeume` are one name; the fold reduces umlauts, it does not expand `ae`, so `Baeume` and `Bäume` stay different names, exactly as in Vorlage. Errors say what is missing: no selection → „REGION ist nicht gesetzt“, unknown attribute → „Unbekanntes Attribut „X“ der Auswahl“ / „… in Region x,y“ (a region without tags is found, its tags are simply none), missing coordinates → „Region x,y nicht gefunden“. `.` `[` `]` joined the pill's BREAK characters, so a path pills per component — an unknown attribute pills the attribute, not the whole path. **Autocomplete** makes the vocabulary discoverable while typing: a `REGION.` word reuses the `$` popover over the selection's tags — name and value per row, filtered substring-wise under the same fold; Enter or click replaces the word (the prefix stays), Esc dismisses the list for the line as it stands. It opens only while the word is not yet an attribute and at least one tag matches — a finished `REGION.Bauern` is a formula whose Enter commits, and `REGION.Käse` (no match) leaves the line to its error chip. The bracket form does not trigger: completing against another region's tags would mean resolving half-typed coordinates. Deliberately **not** carried over: Vorlage's metabefehle, variables, strings and the other objects (unit, schiff, …), its computed values (`Gewinn`, `Pool.X` — Vorlage derives them from unit data portolan does not parse; a later milestone), and its int32 quirks (`1+0.5 == 1`, string concatenation through `-`): portolan computes in `double` throughout. Tests: `test/expr.test.ts` (the REGION and autocomplete blocks), `test/cr.test.ts`, `test/binary.test.ts`, e2e.
+**Region attributes** (`REGION.<Attribut>`, decided 2026-12-14): the subset of Vorlage's expression language (gulrak/pbemtools' Metabefehle, `EBase/Expression.cpp` — MIT) the calculator carries: `REGION.<Attribut>` reads a numeric CR tag of the **selected** region, `REGION[x,y].<Attribut>` one of any region **on the plane on screen** (the indices are expressions, as in Vorlage: `REGION[11+1,34]`), `REGION[x,y,z].<Attribut>` one on the plane `z` names exactly (Vorlage's third index). The prefix is mandatory as in Vorlage — a bare `Bauern` is an unknown word. `parse.ts` keeps every numeric REGION tag on the region as `Region.tags` (`Bauern`, `Silber`, `Unterh`, `Baeume`, …; string tags stay modelled fields), and `binary.ts` **v3** stores them in their own tag-key table plus a per-region payload (flag bit 4) — v2 binaries are dropped and re-parsed from the text (the React parse-worker fallback). Lookups fold names the way Vorlage's `IsEqual`/`Flatten` does: case-insensitive, spaces gone, umlauts reduced (ä→a ö→o ü→u ß→s) — `REGION.BAEUME` and `region.baeume` are one name; the fold reduces umlauts, it does not expand `ae`, so `Baeume` and `Bäume` stay different names, exactly as in Vorlage. Errors say what is missing: no selection → „REGION ist nicht gesetzt“, unknown attribute → „Unbekanntes Attribut „X“ der Auswahl“ / „… in Region x,y“ (a region without tags is found, its tags are simply none), missing coordinates → „Region x,y nicht gefunden“. `.` `[` `]` joined the pill's BREAK characters, so a path pills per component — an unknown attribute pills the attribute, not the whole path. **Autocomplete** makes the vocabulary discoverable while typing: a `REGION.` word reuses the `$` popover over the selection's tags — name and value per row, filtered substring-wise under the same fold; Enter or click replaces the word (the prefix stays), Esc dismisses the list for the line as it stands. It opens only while the word is not yet an attribute and at least one tag matches — a finished `REGION.Bauern` is a formula whose Enter commits, and `REGION.Käse` (no match) leaves the line to its error chip. The bracket form does not trigger: completing against another region's tags would mean resolving half-typed coordinates. Deliberately **not** carried over: Vorlage's metabefehle, variables, strings and the other objects (unit, schiff, …), its computed values (`Gewinn`, `Pool.X` — Vorlage derives them from unit data portolan does not parse; a later milestone), and its int32 quirks (`1+0.5 == 1`, string concatenation through `-`): portolan computes in `double` throughout. Tests: `test/expr.test.ts` (the REGION and autocomplete blocks), `test/cr.test.ts`, `test/binary.test.ts`, e2e.
 
-**Drawing** (`MapView.setRoute` + `drawRoute`): one arrow per step — a round-capped line plus a filled triangle pointing at the next hex — each inset from both hex centres by a tiny margin (`ROUTE_PAD`, ~5 screen px, capped so arrows survive zoom-out) so consecutive arrows do not touch — and a map-pin teardrop at the route's end (red, dark outline and hole, tip on the hex centre, constant on-screen size). Each `PAUSE` additionally records the hex it ended a turn on, and `drawRoute` marks those with a numbered white badge (1, 2, …) — a pause landing on the destination hex drops its badge below the pin tip so both stay readable the moment the pause is set, and two pauses on one hex mark it once. Sizes are world units divided by the scale, so strokes stay constant on screen at any zoom; an arrow is blue when it touches open water at **either** end — the landing piece of a sea route (ocean → land) stays blue like the rest of the route, and a coastal departure (land → ocean) too; land-to-land stays the route red `#ff6257` (cyan would vanish on the ocean blue) — and the end pin follows the last arrow; arrows after a `PAUSE` keep their colour too — the pause shows up as the numbered turn badge, not as grey. Every route stroke — land red **and** sea blue, auto-navigation path, preview and calculator arrows — carries a **dark casing** (`PATH_CASING #10141c`, ~2 px wider on each side, arrowheads outlined): without it the blue vanishes on the coastal water tone and the red on bright terrain. Drawn last in `draw()`, on top of labels. Vector strokes instead of csmapfx's arrow GIFs: crisp at any zoom, no new assets.
+**Drawing** (`MapView.setRoute` + `drawRoute`): one arrow per step — a round-capped line plus a filled triangle pointing at the next hex — each inset from both hex centres by a tiny margin (`ROUTE_PAD`, ~5 screen px, capped so arrows survive zoom-out) so consecutive arrows do not touch — and a map-pin teardrop at the route's end (red, dark outline and hole, tip on the hex centre, constant on-screen size). Each `PAUSE` additionally records the hex it ended a turn on, and `drawRoute` marks those with a numbered white badge (1, 2, …) — a pause landing on the destination hex drops its badge below the pin tip so both stay readable the moment the pause is set, and two pauses on one hex mark it once. Sizes are world units divided by the scale, so strokes stay constant on screen at any zoom; an arrow is blue when it touches open water at **either** end — the landing piece of a sea route (ocean → land) stays blue like the rest of the route, and a coastal departure (land → ocean) too; land-to-land stays the route red `#ff6257` (cyan would vanish on the ocean blue) — and the end pin follows the last arrow; arrows after a `PAUSE` keep their colour too — the pause shows up as the numbered turn badge, not as grey. Every route stroke — land red **and** sea blue, auto-navigation path, preview and calculator arrows — carries a casing: modern styles use dark `PATH_CASING #10141c`; the Seekarte uses a parchment halo plus dark-brown ink under muted rust/sea colours. The chart endpoint is a parchment compass mark rather than the modern map pin. Drawn last in `draw()`, on top of labels. Vector strokes instead of csmapfx's arrow GIFs: crisp at any zoom, no new assets.
 
-**Wiring** (`src/ui/calculator.ts`, session in `main.ts`): the box is hidden until a map is loaded. Input is debounced 150 ms — the map repaints shortly after typing pauses (routes parse and repaint cheaply, so the old 400 ms only made the chip feel laggy), Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A new click **re-anchors** a drawn route to the new selection — the arrows move with the selection, the typed text staying put. The **typed text is kept** while the map stays the same: a plane switch or a reload of the same report leaves the input alone (the arrows re-anchor once a region on the new plane is picked), and the text travels with the session save (`MapSession.route`) — a page reload restores the same map with the calculator line still in the box. Only a **different report** or `Karte verwerfen` clears it. The input is set in a monospace stack (`ui-monospace` first, on the `.inputwrap` so input and highlight layer inherit the same metrics) — a calculator wants a fixed grid. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
+**Wiring** (`src/ui/calculator.ts`, React markup in `src/ui/react/CalculatorPanel.tsx`, session in `src/App.tsx`/`src/persistence.ts`): the box is hidden until a map is loaded. Input is debounced 150 ms — the map repaints shortly after typing pauses (routes parse and repaint cheaply, so the old 400 ms only made the chip feel laggy), Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A new click **re-anchors** a drawn route to the new selection — the arrows move with the selection, the typed text staying put. The **typed text is kept** while the map stays the same: a plane switch or a reload of the same report leaves the input alone (the arrows re-anchor once a region on the new plane is picked), and the text travels with the session save (`MapSession.route`) — a page reload restores the same map with the calculator line still in the box. Only a **different report** or `Karte verwerfen` clears it. The input is set in a monospace stack (`ui-monospace` first, on the `.inputwrap` so input and highlight layer inherit the same metrics) — a calculator wants a fixed grid. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
 
 Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes _ganze Karte_ and _gewählte Insel_ do not paint the route (the _Ansicht_ scope goes through the live canvas and includes it).
 
@@ -576,7 +687,7 @@ There is no search block in the sidebar. Search lives only in the prompt box (§
 
 **Index & matching** (`src/search/search.ts`, pure): `buildSearchIndex` collects the named regions of **all** planes (a hit on another plane switches to it before the jump) and the `IslandLabel`s of the current plane (named landmasses, with their world-pixel bounding box); unnamed regions and islands are not searchable — they have no name to type. Each entry is stored lower-cased twice: once with umlauts expanded (ü→ue, ß→ss) and once with them reduced to the base letter (ü→u), so „muhl", „muhlheim" and „Mühlheim" all find Mühlheim. `searchPlaces` is a substring match against both forms; prefix hits rank before substring hits, then shorter names, then islands before regions, then alphabetical. **Typo tolerance**: when the substring pass returns fewer than 3 hits, a bounded Damerau (OSA — a transposition counts as one edit) distance runs over every entry against both folded forms and takes the better; the budget follows the name length (≤5 chars: 1 typo, ≤10: 2, beyond: 3) with a length prefilter and a row-minimum abort. Fuzzy hits rank after all exact ones, ordered by distance, and the row marks them with „≈". Capped at 30 rows with a „… und N weitere" overflow line; a few thousand entries scan in well under a millisecond, so the query needs no debounce. Each row leads with an icon: regions carry a **hexagonal terrain swatch** — the map's own cell shape (pointy top, `clip-path`, dark rim via a full hexagon behind the 1px-smaller tile hexagon) filled with the terrain colour and, while the sprites are loaded and the tile toggle is on, the csmapfx tile (`applyTerrainSwatch`/`terrainSwatch` are shared with the legend, whose swatches are the same hexagon, 12 px), islands a mountain glyph tinted land green — island rows set name and kind label in bold so they pop out among the regions of one query. The **literal query span inside a name** is marked (`.hl`, accent colour and weight — `appendHighlightName`; umlaut-folded and fuzzy hits have no literal span and stay plain), the keyboard-selected row carries an **accent tint with a left bar**, and the popover ends with a **key-hint footer** (↑↓ wählen · ⏎ als Weg einfügen · ⇧⏎ springen · Esc schließen) pinned below the scrolling list (`#promptsearchwrap` is the panel: the `ul` scrolls inside it, the hint never scrolls away). The kind label (`<island> · (x,y)` — the named island the region sits on, after the `Insel` flood and sidebar renames, and only for regions on the plane on screen, since the island map is per-plane; no `Region`/`Insel` type prefix, the terrain swatch and the bold island rows carry the type — versus `N Hex` for an island's area) keeps the colorblind-safe colour coding: land green for islands, accent cyan for regions. The active row's route distance is set apart in route red. Tests: `test/search.test.ts`.
 
-**Jump** (`src/ui/calculator.ts`, `main.ts` + `MapView`): a row activates by click (append the leg), **Shift+click jumps to the region** — the mouse counterpart of Shift+Enter, working with or without a selection — or ↑/↓ + Enter, Esc clears. The rows and index serve only the prompt box's `/` search (§6) — there is no second surface; its popover opens over the calculator pill and picks append the hit's route leg to the line (`insertHitLeg`; a jump remains the no-selection fallback). Strg+/ (Cmd+/ on macOS, matched by physical key so German layouts work too) focuses the field — Ctrl+F belongs to the calculator box (§6) — and only while a map is loaded; with none the index is empty. A small `kbd` badge inside the field (⌘/ on Apple, Strg+/ elsewhere) advertises the shortcut and fades out as soon as you type. A region hit runs through `view.selectRegion()` — the same path a pointer click takes (`selectedRegion`, outline, `onSelect`, so detail panel and route re-anchor follow) — and `view.flyToCell()` eases the viewport over ~320 ms (smoothstep, geometric zoom interpolation, zooming in to at least 1 but never out). A hit on another plane sets `pendingJump` and switches the plane select; the plane handler selects and flies once `setData` has drawn the new plane. An island hit deselects (an island is no region) and frames the landmass with `view.flyToBounds()`. Any wheel, pan, `setData` or newer flight cancels a running one. The index is rebuilt when a map opens and on plane switches (the island half belongs to the plane) and cleared by _Karte verwerfen_. Nothing is persisted.
+**Jump** (`src/ui/calculator.ts`, React `CalculatorPanel`/`App.tsx` + `MapView`): a row activates by click (append the leg), **Shift+click jumps to the region** — the mouse counterpart of Shift+Enter, working with or without a selection — or ↑/↓ + Enter, Esc clears. The rows and index serve only the prompt box's `/` search (§6) — there is no second surface; its popover opens over the calculator pill and picks append the hit's route leg to the line (`insertHitLeg`; a jump remains the no-selection fallback). Strg+/ (Cmd+/ on macOS, matched by physical key so German layouts work too) focuses the field — Ctrl+F belongs to the calculator box (§6) — and only while a map is loaded; with none the index is empty. A small `kbd` badge inside the field (⌘/ on Apple, Strg+/ elsewhere) advertises the shortcut and fades out as soon as you type. A region hit runs through `view.selectRegion()` — the same path a pointer click takes (`selectedRegion`, outline, `onSelect`, so detail panel and route re-anchor follow) — and `view.flyToCell()` eases the viewport over ~320 ms (smoothstep, geometric zoom interpolation, zooming in to at least 1 but never out). A hit on another plane sets `pendingJump` and switches the plane select; the plane handler selects and flies once `setData` has drawn the new plane. An island hit deselects (an island is no region) and frames the landmass with `view.flyToBounds()`. Any wheel, pan, `setData` or newer flight cancels a running one. The index is rebuilt when a map opens and on plane switches (the island half belongs to the plane) and cleared by _Karte verwerfen_. Nothing is persisted.
 
 **Auto navigation** (`src/route/astar.ts`): A\* powers the hover/popover **preview** and the leg a search hit **appends to the calculator line** (§6) — the overlay-path commit (Shift+Enter → `commitRoute`) is gone; the line is the answer. The walk mirrors `parseRoute` (PAUSE does not move, an embedded NACH/ROUTE restarts at the selection) and starts at the line's current end. csmapfx has no goal-directed routing to port (its `scout.cpp` is a genetic algorithm — a population of 12-leg sea-scout walks rated by visited ocean hexes, mutation and crossover — for exploring coastlines, not an A→B route; its only wiring is commented out), so this is portolan's own: **A\*** over the infinite hex grid with the axial neighbours of `hex.ts`, a binary heap, f-ties broken towards the goal, and an expansion budget (500 000) because a walled-off goal on an unbounded grid would wander forever. **Land and sea, with the sea as the fallback**: `routeCost(mode, terrain)` turns a terrain into passability — **land** crosses everything that is not open water or an unbreakable wall (the island flood's land definition plus `wall`; ice, passages, halls and fog count as land, the viewer does not know better), **sea** crosses open water only (`ocean` and the empty cells the viewer paints as ocean; land, ice, mahlstrom, firewalls and walls block ships — pack ice stops ships in Eressea too). Costs stay uniform at 1, which is regeltreu: on land the terrain does not change movement (wiki.eressea.de „Reisen“ — every region costs one turn; streets are the later refinement, §9). The mode therefore **follows the start cell**: a start on open water (ocean or an empty cell — a ship's position) tries the **sea route first**, a start on land the **land route first**; the other mode is always the fallback, so island hits route over water automatically and a land route to open water falls back to the sea instead of cutting across a continent. The status line names what a Shift+click appended („Landweg: N Hex“ / „Seeweg: N Hex“); **Alt forces the sea route** in the preview and the appended leg. **Hover preview**: while Shift is held and a region **on the current plane** is selected, every hovered region (ocean cells included — a sea route into open water is the point) draws its route from the selection as a **dashed, thinner sketch without the pin and without arrowheads** (the heads belong to the committed path), recomputed only when the hovered cell changes and on a reduced expansion budget (77777 — it is interactive; the committed route keeps the full 500 000). Alt held while Shift forces the sea preview. **The chip carries the preview's distance**: while a preview is active (hover sketch or popover hit) the result chip appends „**+N Regionen**“ — the hex distance from the chain's current start to the preview's goal — in the accent colour, right where the line is typed. A route line reads „3 +2 Regionen“ (3 typed steps, +2 to the goal), a search line or a bare `ROUTE` shows the delta alone („+2 Regionen“), an equation keeps its value (the delta belongs to the route/search world); the noun agrees with the number before it („+1 Region“). The delta is the same `previewHexes` both preview sources set, so hover and popover read alike. **The active search row shows its route distance** too: only the keyboard-selected row (↑/↓; a fresh render selects the first) appends „N Hex“ in route red — the A\* distance from the chain's start to that hit's goal, on the same anchor the preview uses, with a 77777-expansion row budget. Computing every row's distance ran thirty A\* searches per render and blocked the GUI thread, so the single computation follows the cursor selection. **A partial path is not silent**: when there is no way through (or the budget is spent), the row shows the true distance's lower bound as „≥N Hex“ — the `≥` marking that the goal lies at N or beyond (the search reached N-1). It is a true lower bound, not an artificial cap. Only a missing anchor or a goal on another plane shows no distance. **Shift+click chains the route into the calculator box — there is no overlay path for clicks any more**: the segment is computed like the preview was (from the chain's current start), written into the box as csmapfx tokens (`pathToTokens`: one direction token per step) and reparsed at once, so the route shows as calculator arrows (sea-hexes blue, land red) plus the status line's hex count; the hover preview is what you see before the click. **The selection stays where it is** (detail panel and route anchor do not move). **Shift+click on the selected region itself closes the loop**: the chain's current start routes back onto the selection and the segment is appended like any other. **Shift+click on the line's own end — its target — marks a pause instead**: csmapfx's pause token (`P`, any prefix of `PAUSE`) is appended to the line, once; a second click reports that the pause already stands there, and with no route line in the box the status reports that there is no line end to pause on. A Shift+click never lifts the selection. An empty box gets `ROUTE O NO …`, a box that already holds a route gets the tokens appended; an equation or plain text **blocks** the append — a Shift+click against such a box does nothing at all (no box write, no marker) and the status line warns „Box blockiert durch „…“ — Route nicht angehängt“; a `/` line commits as usual (Shift+Enter leaves the query untouched) but also blocks a Shift+click, since appending tokens to a query would overtype it; the line survives a reload with the session. **A `/name` token mid-line is a named waypoint**: `ROUTE O /Festland` opens the popover list for the token being typed; **Enter appends the picked hit's A\* leg** (`insertHitLeg`): the token is replaced by the leg's direction tokens — computed from the line's current end, the walk mirrored from `parseRoute` (PAUSE does not move, an embedded NACH/ROUTE restarts at the selection) — the rest of the line stays, and any **other** name token in the line takes the best search hit, so one Enter resolves the whole line. The line stays the source of truth and the arrows follow. With no selection the box flashes instead (as a leading `/` Enter does). Unresolved — no hit, no way (the partial path pins as a ghost), another plane — the status line says why; the token keeps its pill meanwhile. Only inside a route line; a leading `/` is the popover's own query. **The line is the chain**: `routeAnchor` follows the calculator line — whenever the box parses as a route, the next start is the line's end (`applyRouteInput` re-derives it), so a reload with a selection and a `ROUTE` line continues at the line's **goal**, not at the selection; a plain click re-anchors the line to the new selection and the chain continues from wherever the line now ends; an empty line ends the chain (the next route starts at the selection). A plane switch or _Karte verwerfen_ ends it. The `/` popover gets the same live preview: while the box is open and a region on the current plane is selected, the **active hit** (moved with ↑/↓, set on every keystroke) draws its path from the line's current end like the hover sketch does, Alt re-draws it in sea mode. While the popover is open the search owns the preview slot — the map hover stands down — and closing the box (Esc, jump, blur) clears it. The hover preview dies with Shift, with the window losing focus, with a plane switch or _Karte verwerfen_. A selection never anchors across planes either (the hover preview, Shift+Enter and the Taschenrechner route all guard `selected.plane === currentPlane` — a stale selection from before a plane switch would otherwise read as coordinates on the new plane's grid). The `enter` hook carries the mode into A\* (costs ≥ 1 keep the heuristic admissible; `Infinity` walls a cell off); the start is seeded without a check (a sea route leaves from a coastal region — an inland start simply finds no way out) and only a sea route's goal cell is exempt (it ends by landing; a land route must reach its goal over land). **Kein Weg** (an island to an inland goal, a walled-off target): A\* then reports the **best partial path** instead of nothing — `findPathDetailed()` walks the cameFrom chain of the closed node closest to the goal — and the preview draws it in its mode's colour ending in a **red ✕**; the **cursor turns into a red ✕** over the blocked hover (`setBlockedCursor`, the platform's not-allowed as fallback); the status suffix reads „· kein Weg — Teilpfad N Hex“ in the route red (`#status.warn`), and a failed commit paints its status line the same red. Commit, failure and pause messages pin the status line (`showStatus`) until the pointer moves to another cell or a fresh live preview supersedes them, so releasing Shift does not replace them with the hover line. A failed **append** (Shift+click or a `/name` Enter) additionally pins the partial path on the map — the same dashed sketch with the red ✕, but as a **ghost** (`MapView.setGhost`) that survives hover, key state and mouse leave: it is superseded by the next preview, the next commit, a new selection, a route line or an empty line in the box, a plane switch or _Karte verwerfen_. When both modes fail, the partial path that ended **closest to the goal** wins the display. `test/astar.test.ts` covers contiguity, optimality, walls, detours, the budget and both modes. An island hit aims at the landmass cell nearest the label's bounding-box centre; a hit on another plane is refused with a status line (no cross-plane travel, as in Eressea). **Drawing**: the committed route draws as calculator arrows (sea-hexes blue, land red); the A\* traces are the dashed preview (`strokePath`) and the ghost of a failed append. The solid overlay path (`MapView.setPath`/`drawPath`, one connected line through the hex centres with a pin and arrowheads at direction changes) remains in the renderer, but nothing commits it any more — the line is the answer.
 
@@ -584,11 +695,11 @@ There is no search block in the sidebar. Search lives only in the prompt box (§
 
 Der Rechtsklick auf eine Region öffnet ein Kopiermenü — portolan's Version von csmapfx' `FXCSMap::onPopup` (`map.cpp`): nur die Zwischenablage-Hälfte, ohne die Bearbeitungs-Einträge (Umbenennen, Insel benennen, Terraformen/Löschen — der Viewer editiert nicht).
 
-**Trigger** (`MapView`): nur der **Linksklick** selektiert (`onPointerUp` filtert `e.button !== 0`); Rechts-Drag pannet wie gehabt, ein Rechtsklick ändert die Selektion nie (wie in csmapfx, wo die rechte Maustaste popuppt und sonst nichts tut). Der `contextmenu`-Handler pickt die Region unter dem Cursor auf dem **aktuellen Plane**; ohne Region bleibt das **native Browser-Menü** stehen (wie in csmapfx: sein Popup returnt 0 ohne Region). Mit Region wird das native Menü unterdrückt und `onContextPick(region, clientX, clientY)` gefeuert.
+**Trigger** (`MapView`): nur der **Linksklick** selektiert (`onPointerUp` filtert `e.button !== 0`); Rechts-Drag pannet wie gehabt und erzeugt kein Kopiermenü, ein Rechtsklick ändert die Selektion nie (wie in csmapfx, wo die rechte Maustaste popuppt und sonst nichts tut). `dragged` unterdrückt auch ein `contextmenu`, das der Browser erst nach `pointerup` auslöst. Der `contextmenu`-Handler pickt die Region unter dem Cursor auf dem **aktuellen Plane**; ohne Region bleibt das **native Browser-Menü** stehen (wie in csmapfx: sein Popup returnt 0 ohne Region). Mit Region wird das native Menü unterdrückt; ein früh auslösendes `contextmenu` bei `mousedown` wird auf `pointerup` verschoben und dort nur bei unverändertem Klick mit `onContextPick(region, clientX, clientY)` geöffnet.
 
-**Menü** (`main.ts`, `#ctxmenu`): ein fixes Panel am Cursor, geklemmt in den Viewport, Einträge als Label + Wert — **Koordinaten, Name, Terrain, Insel**; Einträge ohne Wert (kein Name, keine Insel) fehlen, wie csmapfxs Popup nur vorhandene Felder listet. Die Einträge liefert `copyEntries()` (`src/copy.ts`, pure, `test/copy.test.ts`): Koordinaten copyen als **`x,y`** — csmapfxs Clipboard-Format, nicht das Detail-Panel's `(x, y) · Ebene n`; Terrain wie im Detail-Panel (`terrainRaw` vor `TERRAIN_LABELS`); der Inselname resolve-t über die `Insel`-Flood und die Sidebar-Renames (`view.islandNameAt`). Klick auf einen Eintrag → `navigator.clipboard.writeText` + Statuszeile („Terrain kopiert“, pinned via `showStatus`; Fehler rot). Mehrfach-Selektion existiert nicht (bewusst, vorerst) — csmapfxs Multi-Region-Popup („N Regionen“, Insel benennen für alle, Terraformen) hat kein portolan-Pendant.
+**Menü** (`src/MapCanvas.tsx` React, `#ctxmenu`): ein fixes Panel am Cursor, geklemmt in den Viewport, Einträge als Label + Wert — **Koordinaten, Name, Terrain, Insel**; Einträge ohne Wert (kein Name, keine Insel) fehlen, wie csmapfxs Popup nur vorhandene Felder listet. Die Einträge liefert `copyEntries()` (`src/copy.ts`, pure, `test/copy.test.ts`): Koordinaten copyen als **`x,y`** — csmapfxs Clipboard-Format, nicht das Detail-Panel's `(x, y) · Ebene n`; Terrain wie im Detail-Panel (`terrainRaw` vor `TERRAIN_LABELS`); der Inselname resolve-t über die `Insel`-Flood und die Sidebar-Renames (`view.islandNameAt`). Klick auf einen Eintrag → `navigator.clipboard.writeText` + Statuszeile („Terrain kopiert“, pinned via `showStatus`; Fehler rot). Mehrfach-Selektion existiert nicht (bewusst, vorerst) — csmapfxs Multi-Region-Popup („N Regionen“, Insel benennen für alle, Terraformen) hat kein portolan-Pendant.
 
-**Schließen**: Klick außerhalb, Esc, ein zweiter Rechtsklick (Capture-Phase, damit der Klick auf eine Region das frisch geöffnete Menü nicht sofort wieder schließt), Pan/Zoom/Fit (`onView`) und _Karte verwerfen_. Tests: `test/copy.test.ts`, e2e „Rechtsklick auf eine Region öffnet das Kopiermenü“ (Such-Jump auf Testheim, Rechtsklick im Canvas-Zentrum, Clipboard-Inhalt `0,0`).
+**Schließen**: Klick außerhalb, Esc, ein zweiter Rechtsklick (Capture-Phase, damit der Klick auf eine Region das frisch geöffnete Menü nicht sofort wieder schließt), Pan/Zoom/Fit (`onView`) und _Karte verwerfen_. Tests: `test/copy.test.ts`, e2e „Rechtsklick auf eine Region öffnet das Kopiermenü“ (Such-Jump auf Testheim, Rechtsklick im Canvas-Zentrum, Clipboard-Inhalt `0,0`) und „React-Rechts-Drag pannet ohne Kopiermenü“ (kein Menü während des Drags, Viewport um den Drag versetzt).
 
 ## 9. Known gaps / next decisions
 
@@ -713,7 +824,7 @@ Attribution + `Region`-Felder (`harbor`, `lighthouses[]`, `ships[]`,
 Hafen Größe 25 vs. 10, Leuchtturm-Größen, Illusion). Das Binärformat ist
 **v2** (`binary.ts`: shipFlags-Byte + Per-Region-Payload, Schiffstypen
 interned wie Namen/IDs) — alte v1-Binaries werden verworfen und aus dem Text
-neu geparst (`main.ts`-Fallback existiert).
+neu geparst (React-Parse-Worker-Fallback existiert).
 2. ✅ **Icon-Kit** (erledigt 2026-12-09, Schiffe umgestellt 2026-12-10):
 `src/render/icons.ts` konvertiert Lucide-`IconNode`s in `Path2D` (lazy —
 `Path2D` ist browser-only); `drawIcon` stroked das Pin-Rezept (dunkle Casing
@@ -731,7 +842,7 @@ Hafen Navy `#2563eb` (im Bau Alpha 0.45), Leuchtturm `#ffd166`, Schiff
 `#eef4f8` mit `×N`-Badge; Schwelle `SHIPPING_MIN_HEX_PX = 44`. Pure Regeln in
 `src/render/shipping.ts` (`isLandingSpot`, `representativeShip`,
 `shippingHover`, …) mit Unit-Tests; der Hover-Text hängt sich in
-`src/ui/calculator.ts` an die Statuszeile; vier Checkboxen im Ansicht-Popover
+`src/ui/calculator.ts` an die Statuszeile; vier Checkboxen im Ansicht-Menü
 (Default an,
 persistiert in `settings.ts`). Synthetische Fixture
 `test/fixtures/shipping.cr` + e2e-Hover-Test.
@@ -781,6 +892,11 @@ Die Union hält die Editierbarkeit: bei `disk` ist Verschieben ein neues Zentrum
 eingefroren. `MAX_ZONE_RADIUS = 10` (Entscheidung 2026-12-10),
 `clampZoneRadius` clampst beim Zeichnen und beim Laden.
 
+**Werkzeug-Panels** (Entscheidung 2026-12-29): Zonen-, Pin- und
+Auswahl-Panels erscheinen wie in der vorherigen UI oben rechts über
+`#canvaswrap` (12 px von oben/rechts, 240 px breit, `z-30`), nicht in der
+Sidebar.
+
 **Interaktion.** Expliziter Tool-Modus (`CircleDashed`-Button im Header,
 aktiver Zustand über `aria-pressed` + Akzent-Klassen; Esc **oder Rechtsklick**
 verlässt den Modus — im Modus öffnet der Rechtsklick kein natives Menü und
@@ -817,7 +933,7 @@ kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
 - Keine Kollision mit Shift+click (Route): der Modus ist sichtbar gewechselt,
   die Route steht währenddessen still.
 - Global ausblendbar (Entscheidung 2026-12-14): der Schalter _Zonen_ im
-  Ansicht-Popover (Abschnitt _Eigene Overlays_, `ViewSettings.userZones`) —
+  Ansicht-Menü (Abschnitt _Eigene Overlays_, `ViewSettings.userZones`) —
   ausgeblendet ist die Zone weg gezeichnet und nicht wählbar (wie der Augen-
   Schalter pro Zone: kein Hover-Name, kein Greif-Cursor); die Liste behält
   sie bei, Ausblenden löscht nichts.
@@ -882,10 +998,11 @@ O(Pins + beschriftete Zonen) pro Frame. Keine Chunk-Cache-Invalidierung nötig.
 `selectZone`, `setZoneHidden`, `setZoneLabel`, `deleteZone`, `onZoneSelect`,
 `drawUserZones` (nur aktuelle Ebene), `drawOverlayLabels` (Pin- und
 Zonen-Beschriften, ein Declutter-Pool), Geometrie-Cache, Live-Draw-/Move-
-Vorschau. 4. ✅ `src/ui/overlay.ts`: Tool-Button, Farbstreifen (aktiver Ring),
+Vorschau. 4. ✅ `src/ui/react/ZonePinPanel.tsx`: Tool-Button, Farbstreifen (aktiver Ring),
 Beschriftungsfeld `#zonelabel`, Zonenliste (Augen-Schalter, Löschen, Klick
 zentriert), Statuszeilen-Hover, Esc/Delete. 5. ✅ e2e: Zone zeichnen →
-beschriften → Reload → Zone+Beschriftung noch da.
+beschriften → Reload → Zone+Beschriftung noch da. Die React-Shell bindet dieselbe
+API über `src/ui/react/ZonePinPanel.tsx` und `MapCanvas.tsx`.
 **Offen:** Freie Form als Pinsel-/Polygon-Flüllung (Shape-Union-Mitglied, kein
 Renderer-Umbau). Der PNG-Export rendert weder Schifffahrts-Overlays noch
 Benutzer-Zonen (dieselbe offene Frage wie §10).
@@ -919,7 +1036,7 @@ nach `drawShipping`), nur auf der aktuellen Ebene; der gewählte Pin trägt
 einen weißen Ring um den Kopf. Beschriften zeichnen zuletzt
 (`drawOverlayLabels` nach `drawIslandNames`; der geteilte Pass mit den
 Zonen-Beschriften stammt aus der Zonen-Beschriftung, Entscheidung
-2026-12-14). Ein globaler Schalter (_Pins_, Ansicht-Popover _Eigene Overlays_,
+2026-12-14). Ein globaler Schalter (_Pins_, Ansicht-Menü _Eigene Overlays_,
 `ViewSettings.userPins`, Entscheidung 2026-12-14) blendet alle Pins aller
 Ebenen aus — wie bei den Zonen (§11): weg gezeichnet und nicht wählbar, die
 Liste behält sie.
@@ -943,10 +1060,11 @@ O(Pins) pro Frame, das Label-Cap begrenzt den Text-Pass.
 Drop, Clamp, pro Report). 3. ✅ `MapView`: `overlayTool`-Union (statt
 `zoneTool`), `setPins`, `setPinColor`, `pinAtCell`, `selectPin`,
 `setPinHidden`, `setPinLabel`, `deletePin`, `drawPins`, `drawOverlayLabels`,
-`onPinsChange`/`onPinSelect`. 4. ✅ `src/ui/overlay.ts` + `index.html`: Tool-Button,
+`onPinsChange`/`onPinSelect`. 4. ✅ `src/ui/react/ZonePinPanel.tsx`: Tool-Button,
 Farbstreifen, Beschriftungsfeld, Pin-Liste (Augen-Schalter, Löschen, Klick
 zentriert), Hover-Status, Esc/Delete. 5. ✅ e2e: Pin setzen → beschriften →
-Reload → Pin+Beschriftung noch da.
+Reload → Pin+Beschriftung noch da. Die React-Shell verwendet dasselbe
+`ZonePinPanel.tsx`-Panel und die Report-Persistenz über `MapCanvas.tsx`.
 **Offen:** Der PNG-Export rendert keine Pins (bewusst out of scope,
 Entscheidung 2026-12-11; dieselbe offene Frage wie §10/§11). Import aus einer
 Koordinatenliste (`x,y,Beschriftung` zeilenweise) ist out of scope
@@ -960,6 +1078,10 @@ Einträge tragen **Datum statt Versionsnummer** (Entscheidung 2026-12-14):
 es gibt keinen Release-Takt, Builds laufen über SHA + Datum (`__BUILD__`).
 Der Dialog-Fuß nennt den laufenden Build.
 
+**Redaktion (Entscheidung 2026-12-29):** Einträge bündeln nur nutzer sichtbare
+Änderungen. React-Migration, Implementierungsdetails und einzelne Bugfixes werden
+nicht einzeln aufgelistet, sondern höchstens als ein summarischer Punkt.
+
 **Format (Teilmenge):** `## JJJJ-MM-TT` beginnt einen Abschnitt, `- ` einen
 Punkt, eingerücktes `- ` einen Unterpunkt — der vorangehende Top-Level-Punkt
 wird dann die Gruppen-Beschriftung (z. B. „Export:“ mit den Unterpunkten CR
@@ -972,9 +1094,11 @@ eingebettet wird über einen Vite-`?raw`-Import, damit das Changelog mit der
 App-Shell in den PWA-Cache wandert und offline mitläuft.
 
 **UI:** Icon-Button in der Topbar (`scroll-text`, „Versionshistorie“) öffnet
-`<dialog id="changelogdlg">` — gleiches Muster wie `pngdlg`: scrollbarer
-Körper, neueste zuerst, Copyright und Build-Stempel im Fuß. Gerendert wird über die DOM-API
-(kein `innerHTML`), changelog-Text läuft nie als Markup.
+einen scrollbaren Dialog mit neuensten Einträgen zuerst, Copyright und
+Build-Stempel im Fuß. Die Legacy-UI nutzt `<dialog id="changelogdlg">`; die
+React-Shell verwendet `src/ui/react/ChangelogDialog.tsx` mit Base UI und denselben
+IDs. Gerendert wird über die DOM-API beziehungsweise React-Elemente (kein
+`innerHTML`), changelog-Text läuft nie als Markup.
 
 **Zurückgestellt (Entscheidung 2026-12-14):** kein „Was ist neu?“-Dialog, kein
 `lastSeenBuild` in localStorage — ein Update-Badge gibt es vorerst nicht. Das
@@ -1004,7 +1128,12 @@ Auswahl (`setData`).
 
 **Pure Logik** in `src/render/selection.ts` (Set von `x,y,plane`-Keys,
 `test/selection.test.ts`); `MapView` hält nur den Zustand und feuert
-`onSelectionChange`.
+`onSelectionChange`. In der React-Shell bindet
+`src/ui/react/SelectionPanel.tsx` dieselben Operationen als Overlay oben rechts über der Karte;
+`overlayToolAtom` und `markedRegionsAtom` verbinden Werkzeug, Zähler, Legende
+und PNG-Dialog. „In Zone umwandeln“ erzeugt eine freie Zone und wechselt zum
+Zonen-Werkzeug; Zonen und Pins haben eigene React-Panels in
+`src/ui/react/ZonePinPanel.tsx`.
 
 **Abnehmer:** PNG-Bereich „markierte Regionen“ (§5: Fenster aus der
 Bounds der Auswahl, native Kachelgröße, keine Ringe) und die Legende zählt
@@ -1021,7 +1150,7 @@ aktuelle Zonenfarbe.
 
 ## 15. Kartenstile (decided 2026-12-27)
 
-Das Ansicht-Panel wählt unter „Karte“ einen von drei Stilen. Er ersetzt die Checkbox
+Das Ansicht-Menü wählt unter „Karte“ einen von drei Stilen. Er ersetzt die Checkbox
 „Terrain-Bilder“; gespeicherte Einstellungen wandern mit (`tiles: false` wird
 `plain`, sonst gilt der Standard `classic`).
 
@@ -1069,6 +1198,9 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
 - **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
   (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
   Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.
+- **Routen** (decided 2026-12-29): Land- und See-Wege nutzen Pergamenthalo,
+  dunkle Tuschekontur und gedecktes Rostrot/Meergrün; das Ziel ist eine kleine
+  Kompassmarke statt des modernen Kartenpins.
 - Der Start-Platzhalter (`src/assets/ghost-map.svg`) nutzt denselben Stil als
   vereinfachtes SVG: dunkles Papier, Windnetz, Kompassrose und
   `flatColor('chart', …)`. Die feinen Canvas-Geländezeichen bleiben wegen des Fade weg.

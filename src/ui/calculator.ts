@@ -57,6 +57,8 @@ export interface CalculatorUIOptions {
   gotoPlace: (place: Place) => void;
   terrainSwatch: () => { root: HTMLElement; fill: HTMLElement };
   applyTerrainSwatch: (el: HTMLElement, terrain: Terrain) => void;
+  /** zusätzlich den React-Hover-Atom aktualisieren */
+  onHover?: (region: Region | null) => void;
 }
 
 export interface CalculatorUI {
@@ -83,6 +85,7 @@ export function setupCalculatorUI({
   gotoPlace,
   terrainSwatch,
   applyTerrainSwatch,
+  onHover,
 }: CalculatorUIOptions): CalculatorUI {
   const statusEl = $<HTMLSpanElement>('status');
   const loading = $<HTMLDivElement>('loading');
@@ -278,6 +281,7 @@ export function setupCalculatorUI({
   }
 
   view.onHover = (region, cell) => {
+    onHover?.(region);
     if (!loading.hidden) return; // the loading line owns the status bar meanwhile
     // null cell = the pointer left the canvas — drop the hover, no fake (0,0)
     lastHover = cell ? { region, cell } : null;

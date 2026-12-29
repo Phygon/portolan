@@ -103,7 +103,7 @@ main {
 }
 
 /* Sidebar eingeklappt: die 260px-Spalte entfaellt, die Karte fuellt alles.
-   Das <aside> selbst bleibt per `hidden`-Attribut weg (main.ts). */
+   Die React-Shell blendet die Sidebar beim Ausblenden conditional aus. */
 main.side-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -202,7 +202,7 @@ main.side-collapsed {
   align-items: center;
   gap: 8px;
   width: min(640px, calc(100% - 32px));
-  padding: 7px 8px 7px 16px;
+  padding: 7px 16px;
   /* transparent until hovered or focused: at rest only a faint dashed outline
      and the muted route icon mark the slot, so the pill never covers the map.
      (#drop keeps its always-visible frame — only this box fades.) */
@@ -428,8 +428,8 @@ main.side-collapsed {
 
 /* Über offener Karte schaltet der Hinweis um: die Ghost-Karte gehört zur
    leeren Ansicht, und die kleine Zeile nennt, was ein Drop mit der Karte auf
-   dem Schirm macht. Der Satz spiegelt die Drop-Semantik — bei Merge statt
-   Ersetzen anpassen (index.html, .drop-note).
+   dem Schirm macht. Der Satz spiegelt die Drop-Semantik — bei anderem
+   Verhalten Text anpassen (src/MapCanvas.tsx, .drop-note).
    Während eines Drags ist der Outline des Wraps der Rahmen: die Border des
    Hinweises würde sonst einen zweiten, 6 px daneben liegenden Rahmen zeigen. */
 #canvaswrap.dragging #drop {
@@ -456,12 +456,12 @@ main.side-collapsed {
   color: var(--color-text);
 }
 
-/* Die einklappbaren Sidebar-Panels (Export, Region, Terrain) teilen sich einen
+/* Die einklappbaren Sidebar-Panels (Bericht, Export, Region, Terrain) teilen sich einen
    Summary-Kopf: kleine Großbuchstaben-Label mit Dreieck, das beim Aufklappen
    kippt. Die Summary ist kein <h2>, weil das <details> semantisch führt. */
 /* Der erste Fold der Seitenleiste braucht keinen eigenen 12px-Top-Margin:
    die p-3-Polsterung des <aside> ist schon der Abstand nach oben. */
-#side > .fold:first-of-type > summary {
+#side > div > .fold:first-of-type > summary {
   margin-top: 0;
 }
 
@@ -505,10 +505,23 @@ main.side-collapsed {
 }
 
 /* The prompt box hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to
-   it. The badge sits at the right edge and fades out as soon as the user
-   types, so it never competes with the query. It is styled as Tailwind
-   utilities in the markup: group-hover/group-focus-within give it the prompt
-   box's chip-like border. */
+   it. The badge is absolutely positioned so it never takes flex space from
+   the input or result chip, and it fades out on focus, while text is entered,
+   or while the result chip carries an answer. */
+#promptbox kbd {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+#promptbox:focus-within kbd,
+#promptbox:has(#routeinput:not(:placeholder-shown)) kbd,
+#promptbox:has(#routelab:not(:empty)) kbd {
+  opacity: 0;
+}
 
 /* Result rows of the prompt box's name-search popover (#promptsearch). */
 .hits {

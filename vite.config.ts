@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 // vitest/config re-exportiert vite's defineConfig und bringt die Typen für das `test`-Feld mit.
 import { defineConfig } from 'vitest/config';
@@ -30,6 +31,7 @@ function buildInfo(): { sha: string; date: string } {
 export default defineConfig({
   base: './',
   plugins: [
+    react(),
     tailwindcss(),
     // Offline-App: der Build precacht die komplette App-Shell (JS/CSS/HTML,
     // Terrain-PNGs, Karte), danach läuft alles ohne Netzwerk. Das Register-Script
@@ -69,7 +71,7 @@ export default defineConfig({
     allowedHosts: ['.local'],
     // Den App-Einstieg vortransformieren, damit der erste Browser-Request
     // nicht den kompletten Cold-Start-Transformations-Wasserfall bezahlt.
-    warmup: { clientFiles: ['./src/main.ts'] },
+    warmup: { clientFiles: ['./src/main.tsx'] },
   },
   // e2e/ gehört zu Playwright (npm run test:e2e), nicht Vitest. Vitest 5 ersetzt
   // damit die Default-Excludes, also sind die hier mitgelistet.

@@ -8,7 +8,7 @@
 // GitHub-Leser erklären, was das Format ist.
 //
 // Pure functions, kein DOM: die Übersetzung in Elemente passiert in
-// main.ts (renderChangelog), hier entsteht nur die Struktur.
+// React: src/ui/react/ChangelogDialog.tsx, hier entsteht nur die Struktur.
 
 export type ChangelogSpan = {
   text: string;

@@ -19,6 +19,11 @@ Wikimedia Commons
   Mediterranean and Black Sea, probably Genoa, 1320-1350. Public domain,
   credit Library of Congress.
 
+shadcn/ui
+  src/ui/react/input-group.tsx follows the shadcn/ui Input Group (MIT,
+  https://ui.shadcn.com/docs/components/input-group), adapted to Portolan's
+  palette and Button primitive.
+
 Eressea
   The CR file format and the terrain names are Eressea's. Eressea is not the
   sponsor of this project, and portolan neither stores nor redistributes game

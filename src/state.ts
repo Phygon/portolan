@@ -1,0 +1,65 @@
+import { atom } from 'jotai';
+
+import type { CrSummary } from './cr/parse.ts';
+import type { Region } from './model.ts';
+import type { IslandRenames } from './render/islands.ts';
+import type { MapView, OverlayTool } from './render/map-view.ts';
+import type { UserPin } from './render/pins.ts';
+import type { TerrainSprites } from './render/sprites.ts';
+import type { UserZone, ZoneColorId } from './render/zones.ts';
+import { DEFAULT_VIEW, readView, type ViewSettings } from './settings.ts';
+
+export const INITIAL_STATUS =
+  'CR-Bericht hier ablegen oder über „Datei“ öffnen.';
+
+export interface LoadedReport {
+  name: string;
+  /** Originalbytes bleiben für späteres CR-/PNG-Export und Persistenz erhalten. */
+  bytes: ArrayBuffer;
+  summary: CrSummary;
+}
+
+export interface ViewportState {
+  plane: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/** Der aktuell geöffnete Bericht; die Bytes bleiben bewusst im Browser. */
+export const reportAtom = atom<LoadedReport | null>(null);
+/** Das imperativ erzeugte MapView für Canvas-Panels wie die Minimap. */
+export const mapViewAtom = atom<MapView | null>(null);
+export const overlayToolAtom = atom<OverlayTool>('none');
+export const userZonesAtom = atom<UserZone[]>([]);
+export const userPinsAtom = atom<UserPin[]>([]);
+export const selectedZoneAtom = atom<UserZone | null>(null);
+export const selectedPinAtom = atom<UserPin | null>(null);
+export const zoneColorAtom = atom<ZoneColorId>('red');
+export const pinColorAtom = atom<ZoneColorId>('red');
+export const selectedRegionAtom = atom<Region | null>(null);
+export const hoveredRegionAtom = atom<Region | null>(null);
+export const markedRegionsAtom = atom<Region[]>([]);
+export const terrainSpritesAtom = atom<TerrainSprites | null>(null);
+export const islandRenamesAtom = atom<IslandRenames>(new Map());
+export const planeAtom = atom(0);
+export const viewportAtom = atom<ViewportState | null>(null);
+export const loadingAtom = atom(false);
+export const exportingAtom = atom(false);
+export const exportProgressAtom = atom<number | null>(null);
+export const pngDialogOpenAtom = atom(false);
+export const restoredViewportAtom = atom<ViewportState | null>(null);
+export const storageNoteAtom = atom('');
+export const statusAtom = atom(INITIAL_STATUS);
+
+function initialViewSettings(): ViewSettings {
+  if (typeof window === 'undefined') return { ...DEFAULT_VIEW };
+  try {
+    return readView(window.localStorage);
+  } catch {
+    return { ...DEFAULT_VIEW };
+  }
+}
+
+/** Sicht- und Sidebar-Einstellungen; die vorhandene localStorage-Form bleibt nutzbar. */
+export const viewSettingsAtom = atom<ViewSettings>(initialViewSettings());

@@ -34,7 +34,8 @@ Open the page, then pick a `.cr` file with **Öffnen** or drag one onto the map.
   sea chart), shows a coordinate ruler and switches animations, water shading, names,
   coordinates, the island highlight, the shipping overlays (harbours,
   lighthouses, ships, landing, lighthouse radius) and your zones and pins.
-- The sidebar has a minimap (which can be popped out into its own window), the
+- The sidebar has a minimap (which can be popped out into its own window where
+  Document Picture-in-Picture is supported), the
   island name, export, region details and a terrain count.
 - The **Insel** field renames a whole landmass. The name is kept for this map
   and written into the `.cr` export; your file is never changed.

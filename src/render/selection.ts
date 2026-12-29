@@ -2,7 +2,8 @@
  * Pure region selection (DESIGN.md §14): a set of `x,y,plane` keys over the
  * plane that is on screen, manipulated by the selection tool's operations.
  * No canvas, no DOM — `map-view.ts` paints what this module decides and
- * `main.ts` wires the panel; `test/selection.test.ts` checks the rules.
+ * `src/ui/react/SelectionPanel.tsx` wires the panel;
+ * `test/selection.test.ts` checks the rules.
  *
  * A selection is ephemeral by design: it lives only in memory, is never
  * persisted, and is cleared on a plane change. The loaded report is never

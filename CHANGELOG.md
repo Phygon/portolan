@@ -9,19 +9,18 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-29
+
+- **Oberfläche:** Neue Karten-, Menü- und Sidebar-Oberfläche mit Export, Suche/Routing, Zonen/Pins, Minimap, Insel-Editor und Kartenbibliothek; Menüs und Panels sind kompakter und besser bedienbar
+
 ## 2026-12-27
 
 - **Kartenstil:** unter „Ansicht“ und im PNG-Export wählbar
-  - **Seekarte** ist neu: gezeichnet wie eine alte Portolankarte, mit Windnetz, Kompassrose und Tuschesymbolen; gleiche Nachbarfelder laufen ineinander
-  - **Klassisch** zeigt die bisherigen Regionsgrafiken
-  - **Schlicht** zeigt eine Farbe je Geländeart
-- **Lesbarere Beschriftung:**
-  - Regionsnamen haben einen hellen Rand und bleiben in ihrem Feld, bei Bedarf zweizeilig oder mit „…“ gekürzt
-  - Inselnamen stehen herangezoomt als Banner neben der Insel
-  - Koordinaten sind dezenter; auf dem Ozean erscheinen sie nur unter dem Mauszeiger und am gewählten Feld, im PNG-Export überall
-- **Anlandbarkeit:** im Wasser vor der Küste markiert, in der **Seekarte** als Sandstrand
-- **Koordinatenrand:** am Bildschirm und im PNG-Export zuschaltbar
-- **Kartusche:** auf Wunsch Titelschild mit Runde und Maßstab im PNG-Export
+  - **Seekarte:** Portolan-Optik mit Windnetz, Kompassrose und Tusche; gleiche Gelände verbinden sich
+  - **Klassisch:** die bisherigen Regionsgrafiken
+  - **Schlicht:** eine Farbe je Geländeart
+- **Lesbarere Karte:** Regions- und Inselnamen sowie Koordinaten sind klarer; Anlandbarkeit liegt vor der Küste, in der Seekarte als Sandstrand
+- **Ansicht und Export:** Koordinatenrand zuschaltbar; der PNG-Export bietet optional ein Titelschild mit Runde und Maßstab
 
 ## 2026-12-23
 

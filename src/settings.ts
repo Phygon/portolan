@@ -43,8 +43,12 @@ export interface ViewSettings {
   minimapOpen: boolean;
   /** the Export panel in the sidebar, unfolded or folded */
   exportOpen: boolean;
+  /** the report panel in the sidebar, unfolded or folded */
+  reportOpen: boolean;
   /** the Region panel in the sidebar, unfolded or folded */
   regionOpen: boolean;
+  /** the island name editor in the sidebar, unfolded or folded */
+  islandOpen: boolean;
   /** the whole sidebar visible or collapsed to a floating toggle button */
   sidebarOpen: boolean;
   /** deep sea (ocean without land neighbours) darkened */
@@ -115,7 +119,9 @@ export const DEFAULT_VIEW: ViewSettings = {
   terrainOpen: true,
   minimapOpen: true,
   exportOpen: true,
+  reportOpen: true,
   regionOpen: true,
+  islandOpen: true,
   sidebarOpen: true,
   deepOcean: false,
   regionNames: true,
@@ -161,7 +167,9 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
       minimapOpen: bool(stored.minimapOpen, DEFAULT_VIEW.minimapOpen),
       exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
+      reportOpen: bool(stored.reportOpen, DEFAULT_VIEW.reportOpen),
       regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
+      islandOpen: bool(stored.islandOpen, DEFAULT_VIEW.islandOpen),
       sidebarOpen: bool(stored.sidebarOpen, DEFAULT_VIEW.sidebarOpen),
       deepOcean: bool(stored.deepOcean, DEFAULT_VIEW.deepOcean),
       regionNames: bool(stored.regionNames, DEFAULT_VIEW.regionNames),
