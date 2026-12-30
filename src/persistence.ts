@@ -50,7 +50,7 @@ export function snapshotId(snapshot: ReportSnapshot): string {
 }
 
 export function readSnapshotRenames(snapshot: ReportSnapshot): IslandRenames {
-  return readIslandNames(snapshotId(snapshot), browserStore());
+  return readIslandNames(snapshot.summary.game ?? '', browserStore());
 }
 
 /** Store the original bytes and, where possible, the fast binary representation. */

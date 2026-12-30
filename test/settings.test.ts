@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { packReport } from '../src/cr/persist.ts';
 import { MAX_FREE_CELLS } from '../src/render/zones.ts';
 import {
-  clearIslandNames,
   clearReport,
   clearSession,
   DEFAULT_VIEW,
@@ -18,7 +17,7 @@ import {
   readStoredReport,
   readUserZones,
   readView,
-  saveIslandName,
+  saveIslandNames,
   savePins,
   saveUserZones,
   touchReport,
@@ -544,64 +543,60 @@ describe('the map that was on screen', () => {
 });
 
 describe('typed-in island names', () => {
-  it('comes back for the same report', () => {
+  const names = (entries: [string, string][]) => new Map(entries);
+
+  it('keeps one page per game', () => {
     const store = memoryStore();
-    saveIslandName('Weltkarte.cr#1430', '0|-46,-9', 'Hulrid', store);
-    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(
-      new Map([['0|-46,-9', 'Hulrid']]),
+    saveIslandNames('Eressea', names([['0,0,0', 'Aldoran']]), store);
+    saveIslandNames('E3', names([['1,0,0', 'Hulrid']]), store);
+    expect(readIslandNames('Eressea', store)).toEqual(
+      names([['0,0,0', 'Aldoran']]),
     );
+    expect(readIslandNames('E3', store)).toEqual(names([['1,0,0', 'Hulrid']]));
   });
 
-  it('names of another report sit beside them', () => {
+  it('drops blank names, and an empty page with them', () => {
     const store = memoryStore();
-    saveIslandName('Weltkarte.cr#1430', '0|-46,-9', 'Hulrid', store);
-    saveIslandName('Andune.cr#1237', '0,0,0', 'Aldoran', store);
-    expect(readIslandNames('Andune.cr#1237', store)).toEqual(
-      new Map([['0,0,0', 'Aldoran']]),
-    );
-    // switching away and back keeps both: the book holds every map's page
-    expect(readIslandNames('Weltkarte.cr#1430', store)).toEqual(
-      new Map([['0|-46,-9', 'Hulrid']]),
-    );
+    saveIslandNames('Eressea', names([['0,0,0', '   ']]), store);
+    expect(readIslandNames('Eressea', store)).toEqual(new Map());
+    expect(store.has('portolan.island-names.v4')).toBe(false);
   });
 
-  it('an empty name hands the island back to its report', () => {
+  it('moves the old per-report pages over once, later turns winning', () => {
     const store = memoryStore();
-    saveIslandName('r#1', '0,0,0', 'Neu', store);
-    saveIslandName('r#1', '0,0,0', '   ', store);
-    expect(readIslandNames('r#1', store)).toEqual(new Map());
+    store.setItem(
+      'portolan.island-names.v3',
+      JSON.stringify({
+        'b.cr#12': { '0,0,0': 'Neu' },
+        'a.cr#9': { '0,0,0': 'Alt', '5,0,0': 'Bleibt' },
+      }),
+    );
+    const moved = names([
+      ['0,0,0', 'Neu'],
+      ['5,0,0', 'Bleibt'],
+    ]);
+    expect(readIslandNames('Eressea', store)).toEqual(moved);
     expect(store.has('portolan.island-names.v3')).toBe(false);
+    expect(readIslandNames('Eressea', store)).toEqual(moved);
   });
 
-  it('clearIslandNames forgets one map only', () => {
-    const store = memoryStore();
-    saveIslandName('r#1', '0,0,0', 'Neu', store);
-    saveIslandName('r#2', '0,0,0', 'Alte', store);
-    clearIslandNames('r#1', store);
-    expect(readIslandNames('r#1', store)).toEqual(new Map());
-    expect(readIslandNames('r#2', store)).toEqual(new Map([['0,0,0', 'Alte']]));
-    expect(() => clearIslandNames('r#1', undefined)).not.toThrow();
-  });
-
-  it('moves a v2 name set into the book once', () => {
+  it('moves a v2 name set over too', () => {
     const store = memoryStore();
     store.setItem(
       'portolan.island-names.v2',
       JSON.stringify({ report: 'r#1', names: { '0,0,0': 'Neu' } }),
     );
-    expect(readIslandNames('r#1', store)).toEqual(new Map([['0,0,0', 'Neu']]));
+    expect(readIslandNames('', store)).toEqual(names([['0,0,0', 'Neu']]));
     expect(store.has('portolan.island-names.v2')).toBe(false);
-    // the migrated page answers again
-    expect(readIslandNames('r#1', store)).toEqual(new Map([['0,0,0', 'Neu']]));
   });
 
   it('reads as empty when nothing or nothing usable is stored', () => {
-    expect(readIslandNames('r#1', memoryStore())).toEqual(new Map());
-    expect(readIslandNames('r#1', undefined)).toEqual(new Map());
+    expect(readIslandNames('E', memoryStore())).toEqual(new Map());
+    expect(readIslandNames('E', undefined)).toEqual(new Map());
 
     const broken = memoryStore();
-    broken.setItem('portolan.island-names.v3', 'not json');
-    expect(readIslandNames('r#1', broken)).toEqual(new Map());
+    broken.setItem('portolan.island-names.v4', 'not json');
+    expect(readIslandNames('E', broken)).toEqual(new Map());
 
     const hostile: FlagStore = {
       getItem: () => {
@@ -611,9 +606,10 @@ describe('typed-in island names', () => {
         throw new Error('quota');
       },
     };
-    expect(readIslandNames('r#1', hostile)).toEqual(new Map());
-    expect(() => saveIslandName('r#1', '0,0,0', 'Neu', hostile)).not.toThrow();
-    expect(() => clearIslandNames('r#1', hostile)).not.toThrow();
+    expect(readIslandNames('E', hostile)).toEqual(new Map());
+    expect(() =>
+      saveIslandNames('E', names([['0,0,0', 'Neu']]), hostile),
+    ).not.toThrow();
   });
 });
 

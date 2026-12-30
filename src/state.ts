@@ -52,6 +52,7 @@ export const loadingAtom = atom(false);
 export const exportingAtom = atom(false);
 export const exportProgressAtom = atom<number | null>(null);
 export const pngDialogOpenAtom = atom(false);
+export const notesDialogAtom = atom<'export' | 'import' | null>(null);
 export const restoredViewportAtom = atom<ViewportState | null>(null);
 export const storageNoteAtom = atom('');
 export const statusAtom = atom(INITIAL_STATUS);

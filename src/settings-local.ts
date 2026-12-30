@@ -20,59 +20,21 @@ export interface LocalStore {
 }
 
 /**
- * Island names the user typed into the sidebar, one page per stored map.
- * v3 keeps every report's names in one book; v2 is migrated once.
+ * Island names the user typed into the sidebar, one page per game, so that
+ * they carry over to next week's report. Until v3 the pages were per report.
  */
-const NAME_KEY = 'portolan.island-names.v3';
-const LEGACY_NAME_KEY = 'portolan.island-names.v2';
+const NAME_KEY = 'portolan.island-names.v4';
+const V3_NAME_KEY = 'portolan.island-names.v3';
+const V2_NAME_KEY = 'portolan.island-names.v2';
 
 type NameBook = Record<string, Record<string, string>>;
 
-function readNameBook(store: LocalStore | undefined): NameBook {
-  let raw: string | null = null;
+function readJson(store: LocalStore | undefined, key: string): unknown {
   try {
-    raw = store ? store.getItem(NAME_KEY) : null;
+    return JSON.parse(store?.getItem(key) ?? 'null') as unknown;
   } catch {
-    return {};
+    return null;
   }
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (parsed && typeof parsed === 'object') return parsed as NameBook;
-    } catch {
-      // broken book: fall through, the legacy key may still answer
-    }
-  }
-  // v2 migration: one report's names, moved into the book once.
-  let legacy: string | null = null;
-  try {
-    legacy = store ? store.getItem(LEGACY_NAME_KEY) : null;
-  } catch {
-    return {};
-  }
-  if (!legacy) return {};
-  try {
-    const parsed = JSON.parse(legacy) as { report?: unknown; names?: unknown };
-    if (
-      typeof parsed.report === 'string' &&
-      parsed.names &&
-      typeof parsed.names === 'object'
-    ) {
-      const book: NameBook = {
-        [parsed.report]: parsed.names as Record<string, string>,
-      };
-      try {
-        store?.setItem(NAME_KEY, JSON.stringify(book));
-        store?.removeItem?.(LEGACY_NAME_KEY);
-      } catch {
-        // refused: the v2 copy stays and migrates on a later visit
-      }
-      return book;
-    }
-  } catch {
-    // not usable
-  }
-  return {};
 }
 
 function writeNameBook(book: NameBook, store: LocalStore | undefined): void {
@@ -84,12 +46,46 @@ function writeNameBook(book: NameBook, store: LocalStore | undefined): void {
   }
 }
 
-/** The names typed for this report. */
+/**
+ * The book; the old per-report pages move once into the game opened first,
+ * a later turn overwriting an earlier one.
+ */
+function readNameBook(game: string, store: LocalStore | undefined): NameBook {
+  const stored = readJson(store, NAME_KEY);
+  const book =
+    stored && typeof stored === 'object'
+      ? (stored as NameBook)
+      : ({} as NameBook);
+  const v3 = readJson(store, V3_NAME_KEY) as NameBook | null;
+  const v2 = readJson(store, V2_NAME_KEY) as {
+    report?: unknown;
+    names?: Record<string, string>;
+  } | null;
+  const old: NameBook = { ...(v3 && typeof v3 === 'object' ? v3 : {}) };
+  if (typeof v2?.report === 'string' && v2.names) old[v2.report] ??= v2.names;
+  const pages = Object.keys(old);
+  if (pages.length === 0) return book;
+  const turn = (report: string): number => Number(report.split('#').pop()) || 0;
+  const names: Record<string, string> = {};
+  for (const report of pages.sort((a, b) => turn(a) - turn(b)))
+    Object.assign(names, old[report]);
+  book[game] = { ...names, ...book[game] };
+  try {
+    store?.setItem(NAME_KEY, JSON.stringify(book));
+    store?.removeItem?.(V3_NAME_KEY);
+    store?.removeItem?.(V2_NAME_KEY);
+  } catch {
+    // refused: the old pages stay and move on a later visit
+  }
+  return book;
+}
+
+/** The names typed for this game. */
 export function readIslandNames(
-  report: string,
+  game: string,
   store: LocalStore | undefined,
 ): Map<string, string> {
-  const names = readNameBook(store)[report];
+  const names = readNameBook(game, store)[game];
   if (!names) return new Map();
   return new Map(
     Object.entries(names).filter(
@@ -98,30 +94,19 @@ export function readIslandNames(
   );
 }
 
-/** Store one island name for one map; an empty name drops that entry. */
-export function saveIslandName(
-  report: string,
-  key: string,
-  name: string,
+/** Replace all names of a game; blank ones drop out. */
+export function saveIslandNames(
+  game: string,
+  names: ReadonlyMap<string, string>,
   store: LocalStore | undefined,
 ): void {
-  const book = readNameBook(store);
-  const names = { ...(book[report] ?? {}) };
-  if (name.trim()) names[key] = name.trim();
-  else delete names[key];
-  if (Object.keys(names).length === 0) delete book[report];
-  else book[report] = names;
-  writeNameBook(book, store);
-}
-
-/** Forget the typed island names of one map. */
-export function clearIslandNames(
-  report: string,
-  store: LocalStore | undefined,
-): void {
-  const book = readNameBook(store);
-  if (!(report in book)) return;
-  delete book[report];
+  const book = readNameBook(game, store);
+  const kept = [...names].filter(([, name]) => name.trim() !== '');
+  if (kept.length === 0) delete book[game];
+  else
+    book[game] = Object.fromEntries(
+      kept.map(([key, name]) => [key, name.trim()]),
+    );
   writeNameBook(book, store);
 }
 

@@ -19,12 +19,11 @@ import { deflateBytes, inflateBytes, unpackReport } from './cr/persist.ts';
 import { isMapStyle, type MapStyle } from './render/map-style.ts';
 
 export {
-  clearIslandNames,
   readIslandNames,
   readPins,
   readTerritories,
   readUserZones,
-  saveIslandName,
+  saveIslandNames,
   savePins,
   saveTerritories,
   saveUserZones,

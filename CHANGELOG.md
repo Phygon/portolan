@@ -14,6 +14,8 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Kartenstil:** „Seekarte“ ist jetzt die Voreinstellung
 - **Gebiete:** neues Werkzeug (Fahne): Inseln benannten, farbigen Gebieten zuordnen; das Meer ringsum wird mitgefärbt, gleiche Gebiete verschmelzen. Darstellung als Saum oder Fläche, mit Legende auf der Karte und im PNG (dort abwählbar)
 - **Seekarte:** Die Kompassrose zeigt die sechs Hex-Richtungen, und das Windnetz reicht auch bei großen Karten über alle Regionen
+- **Notizen:** Inselnamen und Gebiete lassen sich über „Datei“ als Datei sichern und einlesen, auch bei Verbündeten mit anderem Koordinatenursprung
+- **Inselnamen:** gelten jetzt für das ganze Spiel und bleiben beim Report der nächsten Runde erhalten
 - **Zoom:** Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen und erreicht so wieder genau 100 %
 - **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
 

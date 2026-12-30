@@ -265,6 +265,10 @@ export interface MenuGroupProps {
   children: ReactNode;
 }
 
+export function MenuSeparator() {
+  return <BaseMenu.Separator className="mx-1 my-1 h-px bg-line" />;
+}
+
 /** Base-UI-Menügruppe mit der bisherigen Kategorie-Beschriftung. */
 export function MenuGroup({ title, children }: MenuGroupProps) {
   return (

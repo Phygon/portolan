@@ -3,9 +3,9 @@ import { Save } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 
 import { browserStore } from '../../persistence.ts';
-import { islandKey } from '../../render/islands.ts';
+import { islandKey, parseIslandKey } from '../../render/islands.ts';
 import type { MapView } from '../../render/map-view.ts';
-import { reportId, saveIslandName } from '../../settings.ts';
+import { saveIslandNames } from '../../settings.ts';
 import {
   islandRenamesAtom,
   reportAtom,
@@ -54,15 +54,20 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     if (name === currentName) return;
 
     const next = new Map(renames);
+    // an island that grew may carry an older anchor: one name per island
+    for (const old of renames.keys()) {
+      const at = parseIslandKey(old);
+      if (
+        at &&
+        landmass.cells.some(
+          (r) => r.x === at.x && r.y === at.y && r.plane === at.plane,
+        )
+      )
+        next.delete(old);
+    }
     if (name) next.set(key, name);
-    else next.delete(key);
     try {
-      saveIslandName(
-        reportId(report.name, report.summary.turn),
-        key,
-        name,
-        browserStore(),
-      );
+      saveIslandNames(report.summary.game ?? '', next, browserStore());
     } catch {
       // The session rename still works when storage is blocked.
     }

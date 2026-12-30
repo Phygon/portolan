@@ -122,9 +122,8 @@ column, lowest row) plus its plane, as `<x>,<y>,<plane>` — so it survives a pl
 and finds the same landmass however the report orders its regions; `resolveIslands()` claims those names
 before the tags, so a rename outranks the report for that island and every hex of it
 reports the new name. Emptying the field drops the override and the report's own name
-comes back. Renames live in `localStorage` under `portolan.island-names.v2`, tagged with
-the report id (`<file name>#<turn>`) because the same anchor hex is a different island in
-a different map. Nothing is written back to the `.cr`: the parsed report keeps its tags and
+comes back. Renames live in `localStorage` under `portolan.island-names.v4`, one page per
+game (§17). Nothing is written back to the `.cr`: the parsed report keeps its tags and
 the rename stays in the browser.
 
 Example: `<redacted>.cr` names the 21-hex landmass around (0,0)
@@ -135,8 +134,8 @@ marks it, the status bar then says "unbenannte Insel (21 Hex)").
 ### What the browser keeps (`src/settings.ts`, `src/cr/persist.ts`)
 
 Three keys in `localStorage`, all optional: `portolan.view.v1` (the header
-checkboxes plus whether the sidebar panels are folded), `portolan.island-names.v2`
-(`{report, names}`: the typed-in island names of the opened report) and
+checkboxes plus whether the sidebar panels are folded), `portolan.island-names.v4`
+(game → the typed-in island names) and
 `portolan.session.v1` (report id + plane + scale + offsetX/offsetY, the Taschenrechner text, the selected region `{x, y, plane}` — restored via `selectRegion` when it still sits on the plane on screen — and the committed answer stack (`ansStack` — `{line, value}` pairs, oldest first, newest last), restored as a whole).
 The report library lives in **IndexedDB** (`idb-keyval`): each entry has a
 `portolan.map.v4.<report id>` record with the original bytes deflated and an
@@ -1263,3 +1262,23 @@ man selbst **ganze Inseln** benannten Gebieten zu (Teile einer Insel: später).
 
 **Kartenstil-Vorgabe** (decided 2026-12-30): „Seekarte“ (§15). Gespeicherte
 Einstellungen bleiben.
+
+## 17. Notizen-Datei (decided 2026-12-30)
+
+„Datei“ → _Notizen exportieren/importieren_: eine JSON-Datei mit Inselnamen
+und/oder Gebieten (`src/export/notes.ts`, pure).
+
+- **Koordinaten** zählt jede Partei von ihrem eigenen Ursprung. Die Datei führt
+  deshalb Region-IDs samt Koordinaten mit, aber **nur vom Land der exportierten
+  Inseln und Gebiete** (decided 2026-12-30, höchstens 20 000): Die Datei soll
+  nicht verraten, was man sonst erkundet hat. Eine gemeinsame Region ergibt je
+  Ebene die Verschiebung. Ohne gemeinsame Region oder bei anderem Spiel wird
+  nichts importiert.
+- **Zusammenführen:** Der importierte Inselname gewinnt (_Eigene Inselnamen
+  überschreiben_, vorbelegt); abgewählt werden nur unbenannte Inseln gefüllt. Gebiete gleichen Namens werden eins, bei
+  widersprüchlicher Zuordnung gilt die Datei; die Darstellung bleibt die eigene.
+
+**Inselnamen** werden seit 2026-12-30 je Spiel gespeichert
+(`portolan.island-names.v4`), nicht mehr je Report. Die alten Seiten wandern
+einmalig in das zuerst geöffnete Spiel, spätere Runden überschreiben frühere.
+„Karte verwerfen“ lässt die Namen stehen.

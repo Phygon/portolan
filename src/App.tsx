@@ -9,6 +9,8 @@ import {
   Image as ImageIcon,
   Map as MapIcon,
   MapPin,
+  NotebookPen,
+  NotebookText,
   PanelRightClose,
   PanelRightOpen,
   SlidersHorizontal,
@@ -39,7 +41,6 @@ import { isMapStyle } from './render/map-style.ts';
 import type { MapView } from './render/map-view.ts';
 import type { Place } from './search/search.ts';
 import {
-  clearIslandNames,
   deleteReport,
   listReports,
   type MapSession,
@@ -56,6 +57,7 @@ import {
   INITIAL_STATUS,
   islandRenamesAtom,
   loadingAtom,
+  notesDialogAtom,
   overlayToolAtom,
   planeAtom,
   pngDialogOpenAtom,
@@ -84,10 +86,12 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
   Tooltip,
   TooltipProvider,
 } from './ui/react/index.ts';
 import { MapLibrary } from './ui/react/MapLibrary.tsx';
+import { NotesDialog } from './ui/react/NotesDialog.tsx';
 import { PngExportDialog } from './ui/react/PngExportDialog.tsx';
 import { SelectionPanel } from './ui/react/SelectionPanel.tsx';
 import {
@@ -131,6 +135,7 @@ export default function App() {
   const [restoredViewport, setRestoredViewport] = useAtom(restoredViewportAtom);
   const setStorageNote = useSetAtom(storageNoteAtom);
   const setPngOpen = useSetAtom(pngDialogOpenAtom);
+  const setNotesDialog = useSetAtom(notesDialogAtom);
   const setExportProgress = useSetAtom(exportProgressAtom);
   const [libraryEntries, setLibraryEntries] = useState<StoredMapMeta[]>([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -482,7 +487,6 @@ export default function App() {
         const pending = pendingSavesRef.current.get(id);
         if (pending) await pending.catch(() => undefined);
         await deleteReport(id);
-        clearIslandNames(id, browserStore());
         if (report && snapshotId(report) === id) clearReport();
         await refreshLibrary();
         setStatus('Karte aus der Bibliothek gelöscht.');
@@ -647,6 +651,29 @@ export default function App() {
                   Karte öffnen…
                 </MenuItem>
                 <MenuItem
+                  disabled={exporting || (!report && !loading)}
+                  onClick={closeCurrentReport}
+                >
+                  <X size={15} aria-hidden="true" />
+                  Karte schließen
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  disabled={!report || exporting}
+                  onClick={() => setNotesDialog('import')}
+                >
+                  <NotebookText size={15} aria-hidden="true" />
+                  Notizen importieren…
+                </MenuItem>
+                <MenuItem
+                  disabled={!report || exporting}
+                  onClick={() => setNotesDialog('export')}
+                >
+                  <NotebookPen size={15} aria-hidden="true" />
+                  Notizen exportieren…
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
                   disabled={!report || exporting}
                   onClick={() => void exportCr()}
                 >
@@ -659,13 +686,6 @@ export default function App() {
                 >
                   <ImageIcon size={15} aria-hidden="true" />
                   PNG exportieren…
-                </MenuItem>
-                <MenuItem
-                  disabled={exporting || (!report && !loading)}
-                  onClick={closeCurrentReport}
-                >
-                  <X size={15} aria-hidden="true" />
-                  Karte schließen
                 </MenuItem>
               </Menu>
 
@@ -1011,6 +1031,7 @@ export default function App() {
           }}
         />
         <PngExportDialog viewRef={mapViewRef} />
+        <NotesDialog />
       </div>
     </TooltipProvider>
   );

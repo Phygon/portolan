@@ -650,6 +650,7 @@ export class MapView {
     this.route = null; // a route belongs to the plane and selection it was typed on
     this.selectedZoneId = null; // a zone selection belongs to the plane too
     this.selectedPinId = null; // and a pin selection with it
+    this.selectedRegion = null; // else the next click there would only lift it
     this.selection.clear(); // a region selection belongs to the plane too (§14)
     this.selectionDrag = null;
     this.fit();
