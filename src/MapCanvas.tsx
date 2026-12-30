@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
   type ReactNode,
   type RefObject,
@@ -13,8 +13,10 @@ import { MapView } from './render/map-view.ts';
 import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import {
   readPins,
+  readTerritories,
   readUserZones,
   savePins,
+  saveTerritories,
   saveUserZones,
 } from './settings.ts';
 import {
@@ -35,6 +37,8 @@ import {
   selectedZoneAtom,
   statusAtom,
   terrainSpritesAtom,
+  territoriesAtom,
+  territoryGroupAtom,
   userPinsAtom,
   userZonesAtom,
   viewportAtom,
@@ -90,6 +94,9 @@ export function MapCanvas({
   const setOverlayTool = useSetAtom(overlayToolAtom);
   const setMarkedRegions = useSetAtom(markedRegionsAtom);
   const setUserZones = useSetAtom(userZonesAtom);
+  const [territories, setTerritories] = useAtom(territoriesAtom);
+  const [territoryGroup, setTerritoryGroup] = useAtom(territoryGroupAtom);
+  const gameRef = useRef('');
   const setUserPins = useSetAtom(userPinsAtom);
   const setSelectedZone = useSetAtom(selectedZoneAtom);
   const setSelectedPin = useSetAtom(selectedPinAtom);
@@ -236,6 +243,11 @@ export function MapCanvas({
       setSelectedZone(zone ? { ...zone } : null);
       if (zone) setZoneColor(zone.color);
     };
+    view.onTerritoriesChange = (state, group) => {
+      setTerritories(state);
+      setTerritoryGroup(group);
+      saveTerritories(state, gameRef.current, browserStore());
+    };
     view.onPinsChange = (pins) => {
       setUserPins(pins.map((pin) => ({ ...pin })));
       setSelectedPin((current) => {
@@ -304,6 +316,7 @@ export function MapCanvas({
       view.onZonesChange = null;
       view.onZoneSelect = null;
       view.onPinsChange = null;
+      view.onTerritoriesChange = null;
       view.onPinSelect = null;
       view.onContextPick = null;
       reportIdRef.current = null;
@@ -325,6 +338,8 @@ export function MapCanvas({
     setTerrainSprites,
     setUserPins,
     setUserZones,
+    setTerritories,
+    setTerritoryGroup,
     setSelectedPin,
     setSelectedZone,
     setZoneColor,
@@ -380,6 +395,17 @@ export function MapCanvas({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setOverlayTool, setStatus, view, onStatus]);
+
+  const game = report?.summary.game ?? '';
+  useEffect(() => {
+    gameRef.current = game;
+    setTerritories(readTerritories(game, browserStore()));
+    setTerritoryGroup(null);
+  }, [game, setTerritories, setTerritoryGroup]);
+
+  useEffect(() => {
+    view?.setTerritories(territories, territoryGroup);
+  }, [territories, territoryGroup, view]);
 
   useEffect(() => {
     if (!view) return;
@@ -467,6 +493,7 @@ export function MapCanvas({
     view.showLighthouseRadius = settings.lighthouseRadius;
     view.showUserZones = settings.userZones;
     view.showUserPins = settings.userPins;
+    view.showTerritories = settings.territories;
     view.draw();
   }, [settings, view]);
 

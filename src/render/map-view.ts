@@ -70,6 +70,20 @@ import {
   type TerrainSprites,
 } from './sprites.ts';
 import {
+  addGroup,
+  emptyTerritories,
+  paintSea,
+  type TerritoryState,
+  territoryCells,
+  toggleIsland,
+} from './territory.ts';
+import {
+  drawLegend,
+  drawTerritories,
+  type TerritoryLayer,
+  territoryArea,
+} from './territory-draw.ts';
+import {
   clampZoneLabel,
   clampZoneRadius,
   diskCells,
@@ -81,11 +95,12 @@ import {
   zoneCenter,
   zoneColor,
   zoneOutline,
+  zoneRgba,
 } from './zones.ts';
 import { wheelScale } from './zoom.ts';
 
 /** The overlay tool the map is in: none, the zone tool (§11), the pin tool (§12), or the selection tool (§14). */
-export type OverlayTool = 'none' | 'zone' | 'pin' | 'select';
+export type OverlayTool = 'none' | 'zone' | 'pin' | 'select' | 'area';
 
 /** Selection wash and outline (DESIGN.md §14): the app accent, like the
  *  active tool buttons wear it. */
@@ -148,14 +163,6 @@ function hexOutline(path: Path2D, px: number, py: number): Path2D {
   path.moveTo(px + first![0], py + first![1]);
   for (const [dx, dy] of rest) path.lineTo(px + dx, py + dy);
   return path;
-}
-
-/** `#rrggbb` plus an alpha, for the user-zone wash and outline. */
-function zoneRgba(hex: string, alpha: number): string {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /** Regions grouped into hex rows, screen top first, each row ordered by x. */
@@ -380,6 +387,115 @@ export class MapView {
    *  them and takes them out of the hit-testing, like the eye toggle */
   showUserPins = true;
 
+  /** the territories and their legend on the map (DESIGN.md §16) */
+  showTerritories = true;
+  onTerritoriesChange:
+    | ((state: TerritoryState, group: string | null) => void)
+    | null = null;
+  private territories: TerritoryState = emptyTerritories();
+  private territoryGroup: string | null = null;
+  /** built on first draw, dropped when the state or the plane changes */
+  private territoryCache: TerritoryLayer | null = null;
+  /** the running brush on the sea: the group it sets and the last hex */
+  private territoryDrag: { group: string; last: string } | null = null;
+
+  setTerritories(state: TerritoryState, group: string | null): void {
+    this.territories = state;
+    this.territoryGroup = group;
+    this.territoryCache = null;
+    this.draw();
+  }
+
+  /** What to paint, `undefined` when hidden or empty; the PNG export asks too. */
+  territoryLayer(): TerritoryLayer | undefined {
+    if (!this.showTerritories) return undefined;
+    if (!this.territoryCache) {
+      const cells = territoryCells(
+        this.territories,
+        this.regions,
+        this.islands,
+        this.plane,
+      );
+      this.territoryCache = {
+        mode: this.territories.mode,
+        areas: this.territories.groups.flatMap((group) => {
+          const own = cells.get(group.id);
+          return own ? [territoryArea(group, own)] : [];
+        }),
+      };
+    }
+    return this.territoryCache.areas.length ? this.territoryCache : undefined;
+  }
+
+  private drawTerritoryLegend(dpr: number): void {
+    const layer = this.territoryLayer();
+    if (!layer) return;
+    this.ctx.save();
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // below the coordinate ruler, if there is one
+    const inset = this.showRuler ? 34 : 12;
+    drawLegend(
+      this.ctx,
+      layer.areas.map((a) => a.group),
+      inset,
+      inset,
+    );
+    this.ctx.restore();
+  }
+
+  private changeTerritories(state: TerritoryState): void {
+    this.territories = state;
+    this.territoryCache = null;
+    this.draw();
+    this.onTerritoriesChange?.(state, this.territoryGroup);
+  }
+
+  /**
+   * A press with the territory tool: land assigns the whole island, sea starts
+   * a brush that adds or, on a hex the group already has, takes away.
+   */
+  private pressTerritory(x: number, y: number): void {
+    if (!this.byCell.has(this.keyOf(x, y))) return;
+    let state = this.territories;
+    let group = this.territoryGroup;
+    if (!state.groups.some((g) => g.id === group)) {
+      group = state.groups[0]?.id ?? null;
+      if (!group) {
+        group = `g${Date.now().toString(36)}`;
+        state = addGroup(state, group);
+      }
+      this.territoryGroup = group;
+    }
+    this.showTerritories = true;
+    if (this.islands.landmassOf.has(cellId(x, y))) {
+      this.changeTerritories(
+        toggleIsland(state, this.islands, this.plane, x, y, group!),
+      );
+      return;
+    }
+    const own = territoryCells(state, this.regions, this.islands, this.plane)
+      .get(group!)
+      ?.some(([cx, cy]) => cx === x && cy === y);
+    this.territoryDrag = { group: own ? '' : group!, last: `${x},${y}` };
+    this.changeTerritories(
+      paintSea(state, this.plane, x, y, this.territoryDrag.group),
+    );
+  }
+
+  private dragTerritory(x: number, y: number): void {
+    const drag = this.territoryDrag;
+    if (!drag || drag.last === `${x},${y}`) return;
+    drag.last = `${x},${y}`;
+    if (
+      !this.byCell.has(this.keyOf(x, y)) ||
+      this.islands.landmassOf.has(cellId(x, y))
+    )
+      return;
+    this.changeTerritories(
+      paintSea(this.territories, this.plane, x, y, drag.group),
+    );
+  }
+
   private deepOn = true;
 
   /**
@@ -509,6 +625,8 @@ export class MapView {
     this.rows = buildRows(this.regions);
     this.rowIndex = new Map(this.rows.map((row) => [row.y, row.cells]));
     this.islands = resolveIslands(this.regions, this.renames);
+    this.territoryCache = null;
+    this.territoryDrag = null;
     // Baked paint belongs to a plane: drop it when the plane changes.
     this.chunks.clear();
     this.base = null;
@@ -943,6 +1061,9 @@ export class MapView {
       dpr * this.offsetY,
     );
 
+    const territory = this.territoryLayer();
+    if (territory) drawTerritories(ctx, territory, this.scale);
+
     // Island marking is only the coastline, and only where it can be seen.
     if (this.showHighlight) this.drawHighlight();
 
@@ -964,6 +1085,7 @@ export class MapView {
 
     this.drawIslandNames(dpr);
     this.drawOverlayLabels(dpr);
+    this.drawTerritoryLegend(dpr);
     this.drawRoute(); // on top of everything: the arrows are the active thing
     this.drawPath();
     this.drawPreview();
@@ -1196,6 +1318,7 @@ export class MapView {
     this.pinMove = null;
     this.pinAnchor = null;
     this.selectionDrag = null; // the selection itself survives the tool switch
+    this.territoryDrag = null;
     if (tool !== 'zone') this.selectedZoneId = null;
     if (tool !== 'pin') this.selectedPinId = null;
     // the overlay cursors (grab/grabbing) do not survive the mode change;
@@ -2962,6 +3085,10 @@ export class MapView {
       this.pinAnchor = { x, y };
       this.updateOverlayCursor(e.clientX, e.clientY);
       this.draw();
+    } else if (e.button === 0 && this.activeOverlay === 'area') {
+      e.preventDefault();
+      const { x, y } = this.worldCell(e.clientX, e.clientY);
+      this.pressTerritory(x, y);
     } else if (e.button === 0 && this.activeOverlay === 'select') {
       // selection tool (§14): the press toggles the hex; the drag then
       // paints in the direction the first hex decided (selected → erase,
@@ -3014,6 +3141,10 @@ export class MapView {
         this.pinMove.dx = x - this.pinAnchor.x;
         this.pinMove.dy = y - this.pinAnchor.y;
         this.draw();
+        return;
+      }
+      if (this.territoryDrag) {
+        this.dragTerritory(x, y);
         return;
       }
       if (this.selectionDrag) {
@@ -3080,6 +3211,7 @@ export class MapView {
     this.contextMenuPending = false;
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
+    this.territoryDrag = null;
     if (this.activeOverlay !== 'none') {
       // the overlay tools own the whole gesture: the zone tool commits its
       // resize, draw or move drag, the pin tool its move drag, a right-drag

@@ -1,5 +1,10 @@
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
+  emptyTerritories,
+  parseTerritories,
+  type TerritoryState,
+} from './render/territory.ts';
+import {
   clampFreeCells,
   clampZoneLabel,
   clampZoneRadius,
@@ -321,4 +326,44 @@ export function savePins(
     book[report] = pins.map((p) => ({ ...p }));
   }
   writeBook(PIN_KEY, book, store);
+}
+
+/**
+ * Territories (DESIGN.md §16), one page per game and not per report: they have
+ * to carry over to next week's report.
+ */
+const TERRITORY_KEY = 'portolan.territories.v1';
+
+function readTerritoryBook(
+  store: LocalStore | undefined,
+): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(store?.getItem(TERRITORY_KEY) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function readTerritories(
+  game: string,
+  store: LocalStore | undefined,
+): TerritoryState {
+  const page = readTerritoryBook(store)[game];
+  return page ? parseTerritories(page) : emptyTerritories();
+}
+
+export function saveTerritories(
+  state: TerritoryState,
+  game: string,
+  store: LocalStore | undefined,
+): void {
+  const book = { ...readTerritoryBook(store), [game]: state };
+  try {
+    store?.setItem(TERRITORY_KEY, JSON.stringify(book));
+  } catch {
+    // storage full or refused: the areas still hold for this session
+  }
 }

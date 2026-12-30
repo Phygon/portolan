@@ -22,9 +22,11 @@ export {
   clearIslandNames,
   readIslandNames,
   readPins,
+  readTerritories,
   readUserZones,
   saveIslandName,
   savePins,
+  saveTerritories,
   saveUserZones,
 } from './settings-local.ts';
 
@@ -77,6 +79,8 @@ export interface ViewSettings {
   userZones: boolean;
   /** the user-set pins on the map (§12), on every plane */
   userPins: boolean;
+  /** the territories and their legend (§16) */
+  territories: boolean;
 }
 
 export interface FlagStore {
@@ -112,7 +116,7 @@ interface StoredRecordV3 {
 }
 
 export const DEFAULT_VIEW: ViewSettings = {
-  style: 'classic',
+  style: 'chart',
   whirls: true,
   islands: true,
   highlight: true,
@@ -135,6 +139,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   lighthouseRadius: true,
   userZones: true,
   userPins: true,
+  territories: true,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -160,7 +165,9 @@ export function readView(store: FlagStore | undefined): ViewSettings {
         ? stored.style
         : stored.tiles === false
           ? 'plain'
-          : DEFAULT_VIEW.style,
+          : stored.tiles === true
+            ? 'classic'
+            : DEFAULT_VIEW.style,
       whirls: bool(stored.whirls, DEFAULT_VIEW.whirls),
       islands: bool(stored.islands, DEFAULT_VIEW.islands),
       highlight: bool(stored.highlight, DEFAULT_VIEW.highlight),
@@ -189,6 +196,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       ),
       userZones: bool(stored.userZones, DEFAULT_VIEW.userZones),
       userPins: bool(stored.userPins, DEFAULT_VIEW.userPins),
+      territories: bool(stored.territories, DEFAULT_VIEW.territories),
     };
   } catch {
     return { ...DEFAULT_VIEW };

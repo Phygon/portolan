@@ -3,6 +3,7 @@ import {
   BoxDashed,
   CircleDashed,
   FileDown,
+  Flag,
   FolderOpen,
   Fullscreen,
   Image as ImageIcon,
@@ -95,6 +96,7 @@ import {
   ReportPanel,
   TerrainLegend,
 } from './ui/react/SidebarPanels.tsx';
+import { TerritoryPanel } from './ui/react/TerritoryPanel.tsx';
 import { PinPanel, ZonePanel } from './ui/react/ZonePinPanel.tsx';
 
 type ParseResponse =
@@ -814,6 +816,15 @@ export default function App() {
                     >
                       Pins
                     </MenuCheckboxItem>
+                    <MenuCheckboxItem
+                      id="territories"
+                      checked={settings.territories}
+                      onChange={(checked) =>
+                        updateSetting('territories', checked)
+                      }
+                    >
+                      Gebiete
+                    </MenuCheckboxItem>
                   </MenuGroup>
                 </div>
               </Menu>
@@ -870,6 +881,24 @@ export default function App() {
                 }
               >
                 <MapPin size={16} aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Gebiete-Werkzeug">
+              <Button
+                id="areatool"
+                aria-label="Gebiete-Werkzeug"
+                aria-pressed={overlayTool === 'area'}
+                className={`size-8 p-0! ${
+                  overlayTool === 'area' ? 'border-accent! text-accent!' : ''
+                }`}
+                disabled={!report || exporting}
+                onClick={() => {
+                  if (overlayTool !== 'area')
+                    updateSetting('territories', true);
+                  setOverlayTool(overlayTool === 'area' ? 'none' : 'area');
+                }}
+              >
+                <Flag size={16} aria-hidden="true" />
               </Button>
             </Tooltip>
             <Tooltip label="Ganze Ebene einpassen">
@@ -942,6 +971,7 @@ export default function App() {
             <ZonePanel />
             <PinPanel />
             <SelectionPanel />
+            <TerritoryPanel />
           </MapCanvas>
           {settings.sidebarOpen && (
             <aside

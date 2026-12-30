@@ -126,6 +126,11 @@ test('React-PNG-Export exportiert die ganze Karte mit fester Zoomstufe', async (
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
+  // Seekarte is the default; this test is about the region graphics
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('portolan.view.v1'))
+      localStorage.setItem('portolan.view.v1', '{"style":"classic"}');
+  });
   await page.goto('/');
   await page
     .locator('input[type="file"]')
@@ -253,7 +258,29 @@ test('React-Shell stellt den letzten Bericht nach einem Reload wieder her', asyn
   await expect(page.locator('aside')).toContainText('Regionen', {
     timeout: 15_000,
   });
-  await page.waitForTimeout(600);
+  // both halves of a restore: the view in localStorage, the map in IndexedDB
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((done) => {
+            if (!localStorage.getItem('portolan.session.v1'))
+              return done(false);
+            const open = indexedDB.open('keyval-store');
+            // never create the database: the app's store would be missing
+            open.onupgradeneeded = () => open.transaction?.abort();
+            open.onerror = () => done(false);
+            open.onsuccess = () => {
+              const get = open.result
+                .transaction('keyval')
+                .objectStore('keyval')
+                .get('portolan.maps.v1');
+              get.onsuccess = () => done(Boolean(get.result));
+            };
+          }),
+      ),
+    )
+    .toBe(true);
   await page.reload();
   await expect(page.locator('aside')).toContainText('tiny.cr', {
     timeout: 15_000,

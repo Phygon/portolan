@@ -1,0 +1,211 @@
+/**
+ * Territories (DESIGN.md §16): the user assigns whole islands to named groups,
+ * and each group colours its islands and the sea around them. Pure.
+ */
+import type { Region } from '../model.ts';
+import { NEIGHBOURS } from './hex.ts';
+import { cellId, type IslandMap } from './islands.ts';
+import { isZoneColorId, ZONE_COLORS, type ZoneColorId } from './zones.ts';
+
+export const MAX_RING = 3;
+export const DEFAULT_RING = 2;
+export type TerritoryMode = 'rim' | 'fill';
+
+export interface TerritoryGroup {
+  id: string;
+  name: string;
+  color: ZoneColorId;
+}
+
+/** A hex of one plane and the group it belongs to. */
+export interface TerritoryMark {
+  plane: number;
+  x: number;
+  y: number;
+  group: string;
+}
+
+export interface TerritoryState {
+  groups: TerritoryGroup[];
+  /** one anchor hex per assigned island, so newly explored land stays in */
+  islands: TerritoryMark[];
+  /** sea hexes set by hand; an empty group takes the hex out */
+  painted: TerritoryMark[];
+  /** how many hexes of sea around an island belong to it */
+  ring: number;
+  mode: TerritoryMode;
+}
+
+export const emptyTerritories = (): TerritoryState => ({
+  groups: [],
+  islands: [],
+  painted: [],
+  ring: DEFAULT_RING,
+  mode: 'rim',
+});
+
+/** A new group in the first colour no other group has. */
+export function addGroup(state: TerritoryState, id: string): TerritoryState {
+  const used = new Set(state.groups.map((g) => g.color));
+  // blue first: it reads well on land and sea, and red is the second voice
+  const order: ZoneColorId[] = ['navy', 'red', 'green', 'violet', 'amber'];
+  const color =
+    order.find((c) => !used.has(c)) ??
+    ZONE_COLORS[state.groups.length % ZONE_COLORS.length]!.id;
+  const name = `Gebiet ${state.groups.length + 1}`;
+  return { ...state, groups: [...state.groups, { id, name, color }] };
+}
+
+export function removeGroup(state: TerritoryState, id: string): TerritoryState {
+  return {
+    ...state,
+    groups: state.groups.filter((g) => g.id !== id),
+    islands: state.islands.filter((m) => m.group !== id),
+    painted: state.painted.filter((m) => m.group !== id),
+  };
+}
+
+/** Which group each landmass of the plane is assigned to. */
+function landmassGroups(
+  state: TerritoryState,
+  islands: IslandMap,
+  plane: number,
+): Map<number, string> {
+  const assigned = new Map<number, string>();
+  for (const mark of state.islands) {
+    if (mark.plane !== plane) continue;
+    const id = islands.landmassOf.get(cellId(mark.x, mark.y));
+    if (id !== undefined) assigned.set(id, mark.group);
+  }
+  return assigned;
+}
+
+/** Assign the island under a hex to `group`; its own group takes it off again. */
+export function toggleIsland(
+  state: TerritoryState,
+  islands: IslandMap,
+  plane: number,
+  x: number,
+  y: number,
+  group: string,
+): TerritoryState {
+  const landmass = islands.landmassOf.get(cellId(x, y));
+  if (landmass === undefined) return state;
+  const had = landmassGroups(state, islands, plane).get(landmass);
+  const others = state.islands.filter(
+    (m) =>
+      m.plane !== plane ||
+      islands.landmassOf.get(cellId(m.x, m.y)) !== landmass,
+  );
+  return {
+    ...state,
+    islands: had === group ? others : [...others, { plane, x, y, group }],
+  };
+}
+
+/** Set one sea hex by hand (`''` takes it out of every group). */
+export function paintSea(
+  state: TerritoryState,
+  plane: number,
+  x: number,
+  y: number,
+  group: string,
+): TerritoryState {
+  const others = state.painted.filter(
+    (m) => m.plane !== plane || m.x !== x || m.y !== y,
+  );
+  return { ...state, painted: [...others, { plane, x, y, group }] };
+}
+
+/**
+ * The hexes of every group on a plane, keyed by group id. Sea goes to the
+ * nearest island within `ring` steps, also an unassigned one, which keeps it
+ * free; hexes set by hand win.
+ */
+export function territoryCells(
+  state: TerritoryState,
+  regions: readonly Region[],
+  islands: IslandMap,
+  plane: number,
+): Map<string, [number, number][]> {
+  const byCell = new Map<number, Region>();
+  for (const r of regions) byCell.set(cellId(r.x, r.y), r);
+  const assigned = landmassGroups(state, islands, plane);
+  const owner = new Map<number, string>();
+
+  let front: [Region, string][] = [];
+  for (const landmass of islands.landmasses) {
+    const group = assigned.get(landmass.id) ?? '';
+    for (const r of landmass.cells) {
+      owner.set(cellId(r.x, r.y), group);
+      front.push([r, group]);
+    }
+  }
+  // assigned islands first: they win a hex that is as near to them
+  front.sort((a, b) => Number(!a[1]) - Number(!b[1]));
+  for (let step = 0; step < state.ring; step++) {
+    const next: [Region, string][] = [];
+    for (const [r, group] of front)
+      for (const [dx, dy] of NEIGHBOURS) {
+        const id = cellId(r.x + dx, r.y + dy);
+        const to = byCell.get(id);
+        if (!to || to.terrain === 'firewall' || owner.has(id)) continue;
+        owner.set(id, group);
+        next.push([to, group]);
+      }
+    front = next;
+  }
+  for (const mark of state.painted) {
+    const id = cellId(mark.x, mark.y);
+    if (mark.plane !== plane || islands.landmassOf.has(id)) continue;
+    if (byCell.has(id)) owner.set(id, mark.group);
+  }
+
+  const cells = new Map<string, [number, number][]>(
+    state.groups.map((g) => [g.id, []]),
+  );
+  for (const [id, group] of owner) {
+    const r = byCell.get(id)!;
+    cells.get(group)?.push([r.x, r.y]);
+  }
+  for (const [group, list] of cells) if (!list.length) cells.delete(group);
+  return cells;
+}
+
+/** Read a stored state, dropping whatever does not fit. */
+export function parseTerritories(value: unknown): TerritoryState {
+  const state = emptyTerritories();
+  if (!value || typeof value !== 'object') return state;
+  const raw = value as Record<string, unknown>;
+  const list = (v: unknown): Record<string, unknown>[] =>
+    Array.isArray(v)
+      ? v.filter(
+          (e): e is Record<string, unknown> => !!e && typeof e === 'object',
+        )
+      : [];
+  for (const { id, name, color } of list(raw['groups']))
+    if (
+      typeof id === 'string' &&
+      typeof name === 'string' &&
+      isZoneColorId(color)
+    )
+      state.groups.push({ id, name: name.slice(0, 60), color });
+  const known = new Set(state.groups.map((g) => g.id));
+  const marks = (v: unknown, empty: boolean): TerritoryMark[] =>
+    list(v).flatMap(({ plane, x, y, group }) =>
+      Number.isInteger(plane) &&
+      Number.isInteger(x) &&
+      Number.isInteger(y) &&
+      typeof group === 'string' &&
+      (known.has(group) || (empty && group === ''))
+        ? [{ plane, x, y, group } as TerritoryMark]
+        : [],
+    );
+  state.islands = marks(raw['islands'], false);
+  state.painted = marks(raw['painted'], true);
+  const ring = raw['ring'];
+  if (typeof ring === 'number' && Number.isInteger(ring))
+    state.ring = Math.min(MAX_RING, Math.max(0, ring));
+  if (raw['mode'] === 'fill') state.mode = 'fill';
+  return state;
+}

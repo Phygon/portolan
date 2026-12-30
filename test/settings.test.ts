@@ -81,6 +81,7 @@ describe('saved view toggles', () => {
         lighthouseRadius: true,
         userZones: false,
         userPins: false,
+        territories: false,
       },
       store,
     );
@@ -108,6 +109,7 @@ describe('saved view toggles', () => {
       cartouche: true,
       userZones: false,
       userPins: false,
+      territories: false,
     });
   });
 

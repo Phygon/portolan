@@ -25,6 +25,11 @@ test('React-Kartenstil: Seekarte sofort, in der Legende und nach dem Reload', as
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
+  // Seekarte is the default; this test is about the region graphics
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('portolan.view.v1'))
+      localStorage.setItem('portolan.view.v1', '{"style":"classic"}');
+  });
   await page.goto('/');
   await page
     .locator('input[type="file"]')

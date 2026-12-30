@@ -203,6 +203,7 @@ export async function buildImageExport(
     background: options.background,
     ruler: options.ruler,
     cartouche: options.cartouche,
+    territories: view.territoryLayer(),
   };
   const size = exportSize(box, options.ruler);
 

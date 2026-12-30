@@ -196,3 +196,11 @@ export function zoneCenter(zone: UserZone): { x: number; y: number } {
   }
   return { x: Math.round(sx / cells.length), y: Math.round(sy / cells.length) };
 }
+
+/** `#rrggbb` plus an alpha, for the user-zone wash and outline. */
+export function zoneRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}

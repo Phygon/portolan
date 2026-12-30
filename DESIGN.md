@@ -1236,3 +1236,25 @@ Regionsnamen sichtbar sind, steht der Inselname als Band im Wasser neben der Ins
 statt über ihr. Es rutscht von oben, unten, rechts oder links so weit zur Mitte, wie
 das Wasser reicht; eine sichtbare Stelle gewinnt. Weiter draußen bleibt der große
 Schriftzug. Der PNG-Export ist davon nicht berührt.
+
+## 16. Gebiete (decided 2026-12-30)
+
+Politische Einfärbung: Der Report kennt Bündnisse nicht verlässlich, also ordnet
+man selbst **ganze Inseln** benannten Gebieten zu (Teile einer Insel: später).
+
+- **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
+  ein zweiter Klick nimmt sie heraus. Klick oder Drag auf bekanntem Meer malt
+  Felder dazu oder weg. Rechtsklick oder Esc beendet, wie bei Zonen und Pins.
+- **Fläche** (`src/render/territory.ts`, pure): die Inseln plus 0–3 Felder Meer
+  (Vorgabe 2). Jedes Meerfeld gehört der nächsten Insel, auch einer nicht
+  zugeordneten (dann bleibt es frei). Gleiche Gebiete verschmelzen.
+- **Darstellung** (umschaltbar): „Saum“ (Grenzkolorit, Vorgabe) oder „Fläche“,
+  mit Legende auf der Karte und im PNG (`territory-draw.ts`). Ansicht →
+  _Gebiete_ blendet beides aus.
+- **Speicherung** in localStorage je Spiel (`Spiel`-Tag), nicht je Report, damit
+  die Gebiete in die nächste Runde mitgehen. Inseln werden über ein Ankerfeld
+  wiedergefunden. Koordinaten gelten je Partei: Der Report einer anderen Partei
+  desselben Spiels zeigt die Gebiete verschoben.
+
+**Kartenstil-Vorgabe** (decided 2026-12-30): „Seekarte“ (§15). Gespeicherte
+Einstellungen bleiben.

@@ -31,6 +31,12 @@ import {
   type RegionLabel,
 } from './region-labels.ts';
 import { pickBucket, type TerrainSprites } from './sprites.ts';
+import {
+  drawLegend,
+  drawTerritories,
+  legendSize,
+  type TerritoryLayer,
+} from './territory-draw.ts';
 
 /**
  * Still images of the map: one paint of a chosen window at a chosen size, into a
@@ -134,6 +140,8 @@ export function exportWindow(
 }
 
 export interface ExportRequest {
+  /** the territories as shown on screen, with their legend (§16) */
+  territories?: TerritoryLayer | undefined;
   /** regions of the plane being exported */
   regions: Region[];
   islands: IslandMap;
@@ -231,6 +239,24 @@ export function renderSlice(
   ctx.translate(0, -y0);
   const theme = styleTheme(request.style).frame;
   const place = cartouchePlace(request);
+  if (request.territories) {
+    const groups = request.territories.areas.map((a) => a.group);
+    const size = Math.max(1, box.width / 1400);
+    const plate = legendSize(ctx, groups);
+    const inset = margin + 12 * size;
+    // top left, or bottom left when the cartouche sits up there
+    const taken =
+      place &&
+      place.x < plate.width * size + 12 * size &&
+      place.y < box.height / 2;
+    drawLegend(
+      ctx,
+      groups,
+      inset,
+      taken ? margin + box.height - (plate.height + 12) * size : inset,
+      size,
+    );
+  }
   if (cartouche && place)
     drawCartouche(
       ctx,
@@ -382,6 +408,14 @@ function paintWindow(
       hexPx,
       hexPx,
     );
+
+  if (request.territories) {
+    ctx.save();
+    ctx.translate(-minX * k, -minY * k);
+    ctx.scale(k, k);
+    drawTerritories(ctx, request.territories, k);
+    ctx.restore();
+  }
 
   const labels = request.explicitZoom === true || box.hexPx >= LABEL_MIN_PX;
   if (labels && (showNames || showCoords))

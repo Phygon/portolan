@@ -6,6 +6,7 @@ import type { IslandRenames } from './render/islands.ts';
 import type { MapView, OverlayTool } from './render/map-view.ts';
 import type { UserPin } from './render/pins.ts';
 import type { TerrainSprites } from './render/sprites.ts';
+import { emptyTerritories, type TerritoryState } from './render/territory.ts';
 import type { UserZone, ZoneColorId } from './render/zones.ts';
 import { DEFAULT_VIEW, readView, type ViewSettings } from './settings.ts';
 
@@ -33,6 +34,9 @@ export const mapViewAtom = atom<MapView | null>(null);
 export const overlayToolAtom = atom<OverlayTool>('none');
 export const userZonesAtom = atom<UserZone[]>([]);
 export const userPinsAtom = atom<UserPin[]>([]);
+export const territoriesAtom = atom<TerritoryState>(emptyTerritories());
+/** the group a click on the map assigns to */
+export const territoryGroupAtom = atom<string | null>(null);
 export const selectedZoneAtom = atom<UserZone | null>(null);
 export const selectedPinAtom = atom<UserPin | null>(null);
 export const zoneColorAtom = atom<ZoneColorId>('red');

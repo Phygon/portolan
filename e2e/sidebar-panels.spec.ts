@@ -127,6 +127,11 @@ test('React-Terrain-Legende zeigt Raw-Namen und folgt dem Kartenstil', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
+  // Seekarte is the default; this test is about the region graphics
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('portolan.view.v1'))
+      localStorage.setItem('portolan.view.v1', '{"style":"classic"}');
+  });
   await page.goto('/');
   await upload(page, 'tiny.cr');
   await expect(
