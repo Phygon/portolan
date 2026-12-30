@@ -9,6 +9,10 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-30
+
+- **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
+
 ## 2026-12-29
 
 - **Oberfläche:** Neue Karten-, Menü- und Sidebar-Oberfläche mit Export, Suche/Routing, Zonen/Pins, Minimap, Insel-Editor und Kartenbibliothek; Menüs und Panels sind kompakter und besser bedienbar

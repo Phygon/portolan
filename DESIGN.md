@@ -1182,8 +1182,15 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
 - **Anlandbarkeit** ist ein gepunkteter Sandstreifen vor der Küste (`drawBeach`), das
   alte Kartenzeichen für flachen Strand. Wo große Schiffe nicht anlegen können,
   bleibt die blanke Tuschelinie.
-- **Feuerwand**: Reihen von Flammenzungen, die das ganze Feld füllen (`paintFire`).
-  Das Muster wiederholt sich im Hexraster, die Wand läuft also ohne Naht durch.
+- **Feuerwand** (decided 2026-12-30): eine durchgehende Lohe auf ausgebranntem Aschegrund (mit Tuschelinie gerahmt wie
+  eine Insel, aber gegen jeden Nachbarn ohne Feuer),
+  von der Feldmitte zu jeder benachbarten Feuerwand (`drawFireWalls`). Sie wird nach
+  allen Feldern gemalt, weil die Flammen ins Feld darüber reichen, und schichtweise
+  über alle Felder (Glut, Tintenrand, drei Farben), damit die Stücke verschmelzen.
+  Stehen drei Felder im Dreieck, entfällt die Verbindung nach Nordwesten
+  (`fireLinks`). Abseits der Wand brennen je Feld bis
+  zu zwei kleine Brandherde. Koordinaten zeigt sie auf dem Schirm wie das Meer nur unter dem
+  Zeiger und in der Auswahl, in beiden Kartenstilen; das PNG behält sie.
 - **Gelände**: Aquarellfarbe plus Tuschezeichen (`GROWTH`), je Geländeart mehrere
   Anordnungen in zusammen 12 Fassungen, fest nach Koordinate gewählt. Die Hexmitte
   bleibt für den Namen frei.

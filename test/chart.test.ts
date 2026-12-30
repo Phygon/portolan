@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeRose } from '../src/render/chart.ts';
+import { fireLinks, placeRose } from '../src/render/chart.ts';
 import { flatColor } from '../src/render/map-style.ts';
 
 describe('placeRose', () => {
@@ -36,4 +36,12 @@ describe('flatColor', () => {
     expect(flatColor('chart', 'ocean')).toBe('#99b0ab');
     expect(flatColor('chart', 'ocean', 'deep')).toBe('#74908f');
   });
+});
+
+it('fireLinks drops the north-west link of a triangle', () => {
+  expect(fireLinks(0b000100)).toBe(0b000100);
+  expect(fireLinks(0b000110)).toBe(0b000010);
+  expect(fireLinks(0b001100)).toBe(0b001000);
+  expect(fireLinks(0b110000)).toBe(0b010000);
+  expect(fireLinks(0b100001)).toBe(0b000001);
 });

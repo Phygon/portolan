@@ -1,5 +1,5 @@
 import type { Region, Terrain } from '../model.ts';
-import { drawChartCell, drawChartPaper } from './chart.ts';
+import { drawChartCell, drawChartPaper, drawFireWalls } from './chart.ts';
 import {
   type Cartouche,
   drawCartouche,
@@ -7,7 +7,13 @@ import {
   EXPORT_MARGIN,
   placeCartouche,
 } from './frame.ts';
-import { type Bounds, CELL_W, cellCenter, HEX_VERTICES } from './hex.ts';
+import {
+  type Bounds,
+  CELL_W,
+  cellCenter,
+  cellToPixel,
+  HEX_VERTICES,
+} from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import {
   flatColor,
@@ -356,6 +362,26 @@ function paintWindow(
       ctx.stroke();
     }
   }
+
+  if (style === 'chart' && detailed)
+    drawFireWalls(
+      ctx,
+      regions,
+      (x, y) => terrains.get(cellId(x, y)),
+      (region) => {
+        const { px, py } = cellToPixel(region.x, region.y);
+        const x = (px - minX) * k;
+        const y = (py - minY) * k;
+        return x > box.width + hexPx ||
+          x + 2 * hexPx < 0 ||
+          y > y1 + hexPx ||
+          y + 2 * hexPx < y0
+          ? null
+          : [x, y];
+      },
+      hexPx,
+      hexPx,
+    );
 
   const labels = request.explicitZoom === true || box.hexPx >= LABEL_MIN_PX;
   if (labels && (showNames || showCoords))

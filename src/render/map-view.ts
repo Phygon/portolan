@@ -7,6 +7,7 @@ import {
   drawBeach,
   drawChartCell,
   drawChartPaper,
+  drawFireWalls,
 } from './chart.ts';
 import { drawSign } from './chart-signs.ts';
 import { drawRuler, SCREEN_MARGIN } from './frame.ts';
@@ -157,6 +158,10 @@ function zoneRgba(hex: string, alpha: number): string {
 }
 
 /** Regions grouped into hex rows, screen top first, each row ordered by x. */
+/** Terrain that shows its coordinates on screen only when pointed at. */
+const hidesCoords = (region: Region): boolean =>
+  region.terrain === 'ocean' || region.terrain === 'firewall';
+
 export function buildRows(
   regions: Region[],
 ): { y: number; baseX: number; py: number; cells: Region[] }[] {
@@ -881,6 +886,27 @@ export class MapView {
         viewMaxY,
       );
 
+    if (this.style === 'chart' && detailed) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // flames reach above their hex, so keep a margin around the screen
+      drawFireWalls(
+        ctx,
+        this.regions,
+        (x, y) => this.terrainAt(x, y),
+        (region) => {
+          const { px, py } = cellToPixel(region.x, region.y);
+          return px + 2 * CELL_W < viewMinX ||
+            px - CELL_W > viewMaxX ||
+            py + 2 * CELL_W < viewMinY ||
+            py - CELL_W > viewMaxY
+            ? null
+            : [this.offsetX + px * this.scale, this.offsetY + py * this.scale];
+        },
+        tilePx / dpr,
+        tilePx,
+      );
+    }
+
     // The flipbooks run their own frame loop while one is on screen. Both
     // layers must draw — no `a || b` short-circuit here.
     const drewWhirl = this.drawFlipbook(
@@ -963,8 +989,9 @@ export class MapView {
   }
 
   /**
-   * Names and coordinates of the visible regions. The sea keeps quiet: its
-   * coordinates only show under the pointer and on the selected region.
+   * Names and coordinates of the visible regions. Sea and walls of fire keep
+   * quiet: their coordinates only show under the pointer and on the selected
+   * region.
    */
   private drawRegionNames(
     viewMinX: number,
@@ -985,7 +1012,7 @@ export class MapView {
       const name = this.showRegionNames ? region.name : undefined;
       const coords =
         this.showCoords &&
-        (region.terrain !== 'ocean' ||
+        (!hidesCoords(region) ||
           region === this.hoverSea ||
           region === this.selectedRegion)
           ? `${region.x}:${region.y}`
@@ -3031,7 +3058,7 @@ export class MapView {
     this.hoverId = id;
     const region = this.byCell.get(this.keyOf(x, y)) ?? null;
     if (this.onHover) this.onHover(region, { x, y });
-    const sea = region?.terrain === 'ocean' ? region : null;
+    const sea = region && hidesCoords(region) ? region : null;
     const seaLabelChanged =
       sea !== this.hoverSea && this.showCoords && this.scale >= LABEL_SCALE;
     this.hoverSea = sea;

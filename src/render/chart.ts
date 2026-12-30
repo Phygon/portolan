@@ -262,7 +262,10 @@ function drawRim(
     const x = ox + (px - RIM_PAD) * s;
     const y = oy + (py - RIM_PAD) * s;
     if (x > width || y > height || x + size < 0 || y + size < 0) continue;
-    const color = flatColor('chart', region.terrain);
+    const color =
+      region.terrain === 'firewall'
+        ? FIRE_GROUND
+        : flatColor('chart', region.terrain);
     const soft = tile(`rim:${color}`, bucket, RIM_PAD, (c) => {
       c.filter = `blur(${(1.8 * bucket) / CELL_W}px)`;
       c.fillStyle = color;
@@ -412,40 +415,299 @@ const tuft = (c: Off, x: number, y: number, r: number) => {
   for (const d of [-0.7, 0, 0.7]) line(c, [x, y, x + d * r, y - r], 0.9);
 };
 
+// ------------------------------------------------------------ the wall of fire
+
+/** Burnt-out earth under the flames. */
+const FIRE_GROUND = '#5b514b';
+/** World px the flames may rise past the box of their hex. */
+const FIRE_PAD = 20;
+/** Glow, ink rim, then the three colours of the flames from outside to core. */
+const FIRE_LAYERS = 5;
+const FLAMES = [
+  { fill: '#b43d20', width: 1, height: 1 },
+  { fill: '#e07a32', width: 0.72, height: 0.68 },
+  { fill: '#f6cc6a', width: 0.42, height: 0.38 },
+];
+
 /**
- * The wall of fire: rows of ink-drawn tongues that fill the whole hex, each row
- * standing in front of the one above. The pattern repeats every 32 px across and
- * 48 px down, so it runs on without a seam into the hexes next to it.
+ * The neighbours the wall of a hex runs to. Where three hexes form a triangle,
+ * the north-west link is dropped, so that the wall does not knot into a clump.
  */
-function paintFire(c: Off): void {
+export function fireLinks(mask: number): number {
+  let links = mask;
+  if (mask & 0b001010) links &= ~0b000100;
+  if (mask & 0b010001) links &= ~0b100000;
+  return links;
+}
+
+/** Ash on the burnt ground: charred blotches, pale flakes and a few embers. */
+function paintAsh(c: Off, seed: number): void {
   c.save();
   c.beginPath();
   hex(c);
   c.clip();
-  c.fillStyle = '#8a2f1c';
-  c.fill();
-  c.strokeStyle = '#5a1c0e';
-  c.lineWidth = 0.6;
-  for (let row = 0; row <= 5; row++) {
-    const foot = row * 16 + 4;
-    for (let col = -1; col <= 4; col++) {
-      const x = col * 16 + (row % 3) * 5;
-      const h = col % 2 ? 19 : 26;
-      const lean = col % 2 ? -2 : 3;
-      const fire = c.createLinearGradient(0, foot - h, 0, foot);
-      fire.addColorStop(0, '#c4502c');
-      fire.addColorStop(0.5, '#dd8a48');
-      fire.addColorStop(1, '#f0c77c');
-      c.fillStyle = fire;
-      c.beginPath();
-      c.moveTo(x, foot);
-      c.bezierCurveTo(x - 11, foot - 3, x - 4, foot - 13, x + lean, foot - h);
-      c.bezierCurveTo(x + lean, foot - h + 9, x + 11, foot - 6, x, foot);
-      c.fill();
-      c.stroke();
-    }
-  }
+  const dot = (i: number, color: string, min: number, max: number): void => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.ellipse(
+      rand(i, seed, 81) * CELL_W,
+      rand(i, seed, 82) * CELL_W,
+      min + rand(i, seed, 83) * (max - min),
+      (min + rand(i, seed, 84) * (max - min)) * 0.6,
+      rand(i, seed, 85) * Math.PI,
+      0,
+      Math.PI * 2,
+    );
+    c.fill();
+  };
+  for (let i = 0; i < 14; i++) dot(i, 'rgba(30,22,18,.3)', 3, 9);
+  for (let i = 14; i < 60; i++) dot(i, 'rgba(190,178,166,.45)', 0.4, 1.4);
+  for (let i = 60; i < 66; i++) dot(i, '#d8702c', 0.5, 1.1);
   c.restore();
+}
+
+/** Places in a hex where a stray fire may burn. */
+const EMBER_SPOTS: readonly (readonly [number, number])[] = [
+  [14, 24],
+  [50, 24],
+  [13, 46],
+  [51, 46],
+  [23, 53],
+  [41, 53],
+  [32, 57],
+  [23, 13],
+  [41, 13],
+  [32, 10],
+];
+
+/** Up to two small fires beside the wall, never on it. */
+function paintStrays(c: Off, links: number, seed: number): void {
+  const ends = wallEnds(links);
+  const off = ([x, y]: readonly [number, number]): boolean =>
+    ends.every(([ex, ey]) => {
+      const [px, py] = [x - 32, y - 32];
+      const t = Math.max(
+        0,
+        Math.min(1, (px * ex + py * ey) / (ex * ex + ey * ey)),
+      );
+      // the flames of the wall rise higher than they reach down
+      const room = py < t * ey ? 18 : 12;
+      return Math.hypot(px - t * ex, py - t * ey) > room;
+    });
+  let spots = EMBER_SPOTS.filter(off);
+  const count = Math.min(spots.length, Math.floor(rand(seed, links, 91) * 3));
+  for (let i = 0; i < count; i++) {
+    const at = Math.floor(rand(seed + i, links, 92) * spots.length);
+    const [sx, sy] = spots[at]!;
+    // the next one somewhere else
+    spots = spots.filter(([ox, oy]) => Math.hypot(ox - sx, oy - sy) > 14);
+    // every fire its own: place, size, number of tongues and the way they blow
+    const r = (k: number): number => rand(seed * 8 + i, links, k);
+    const [x, y] = [sx + (r(93) - 0.5) * 5, sy + (r(94) - 0.5) * 4];
+    const size = 0.65 + r(95) * 0.65;
+    const tongues = 1 + Math.floor(r(96) * 3);
+    const wind = (r(97) - 0.5) * 7;
+    const flames = Array.from({ length: tongues }, (_, t) => ({
+      dx: (t - (tongues - 1) / 2) * 3.6 * size + (r(100 + t) - 0.5) * 1.5,
+      w: (2.3 + r(110 + t) * 1.8) * size,
+      h: (6 + r(120 + t) * 8) * size,
+      lean: wind + (r(130 + t) - 0.5) * 3,
+    }));
+    FLAMES.forEach((flame, layer) => {
+      c.beginPath();
+      for (const { dx, w, h, lean } of flames)
+        tongue(
+          c,
+          x + dx,
+          y + 3 - (1 - flame.width) * 2,
+          w * flame.width,
+          h * flame.height,
+          lean * flame.height,
+        );
+      if (layer === 0) {
+        c.strokeStyle = '#4a1c0c';
+        c.lineWidth = 1.4;
+        c.stroke();
+      }
+      c.fillStyle = flame.fill;
+      c.fill();
+    });
+  }
+}
+
+/** A tongue of flame standing on (x, y). */
+function tongue(
+  c: Off,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  lean: number,
+): void {
+  c.moveTo(x, y);
+  c.bezierCurveTo(
+    x - w,
+    y,
+    x - w * 0.9,
+    y - h * 0.35,
+    x - w * 0.25,
+    y - h * 0.55,
+  );
+  c.bezierCurveTo(
+    x + w * 0.1,
+    y - h * 0.7,
+    x + lean * 0.3,
+    y - h * 0.8,
+    x + lean,
+    y - h,
+  );
+  c.bezierCurveTo(
+    x + lean * 0.2,
+    y - h * 0.65,
+    x + w * 0.5,
+    y - h * 0.55,
+    x + w * 0.6,
+    y - h * 0.45,
+  );
+  c.quadraticCurveTo(x + w * 0.75, y - h * 0.6, x + w * 0.85, y - h * 0.7);
+  c.bezierCurveTo(x + w * 1.05, y - h * 0.3, x + w, y, x, y);
+  c.closePath();
+}
+
+/**
+ * Where the wall of a hex runs to, seen from its middle: halfway to each linked
+ * neighbour; a lone hex gets a short piece of its own.
+ */
+function wallEnds(links: number): [number, number][] {
+  const ends = NEIGHBOURS.filter((_, k) => links & (1 << k)).map(
+    ([dx, dy]): [number, number] => [
+      (dx * CELL_W + (dy * CELL_W) / 2) / 2,
+      (-dy * ROW_STEP_Y) / 2,
+    ],
+  );
+  if (!ends.length) ends.push([-14, 0], [14, 0]);
+  return ends;
+}
+
+/** One layer of the piece of wall in one hex: from the middle to its links. */
+function paintFire(c: Off, links: number, seed: number, layer: number): void {
+  const ends = wallEnds(links);
+
+  if (layer === 0) {
+    c.filter = `blur(${5 * c.getTransform().a}px)`;
+    c.strokeStyle = 'rgba(226,96,28,.55)';
+    c.lineWidth = 34;
+    c.lineCap = 'butt';
+    c.beginPath();
+    for (const [ex, ey] of ends) {
+      c.moveTo(32, 32);
+      c.lineTo(32 + ex, 32 + ey);
+    }
+    c.stroke();
+    return;
+  }
+
+  const points: [number, number, number][] = [[32, 32, 0]];
+  ends.forEach(([ex, ey], e) => {
+    const n = Math.ceil(Math.hypot(ex, ey) / 9);
+    for (let i = 1; i <= n; i++) {
+      const s = e * 16 + i;
+      // the point on the border stays put, the neighbour has the same one
+      const j = i < n ? 5 : 0;
+      points.push([
+        32 + (ex * i) / n + (rand(s, seed, 61) - 0.5) * j,
+        32 + (ey * i) / n + (rand(s, seed, 62) - 0.5) * j,
+        s,
+      ]);
+    }
+  });
+  points.sort((a, b) => a[1] - b[1]);
+
+  const flame = FLAMES[Math.max(0, layer - 2)]!;
+  c.beginPath();
+  for (const [x, y, s] of points) {
+    const w = 6 + rand(s, seed, 63) * 3;
+    const h = 18 + rand(s, seed, 64) * 14;
+    const lean = (rand(s, seed, 65) - 0.4) * 7;
+    tongue(
+      c,
+      x,
+      y + 9 - (1 - flame.width) * 4,
+      w * flame.width,
+      h * flame.height,
+      lean * flame.height,
+    );
+  }
+  if (layer === 1) {
+    c.strokeStyle = '#4a1c0c';
+    c.lineWidth = 2.2;
+    c.stroke();
+  } else {
+    c.fillStyle = flame.fill;
+    c.fill();
+  }
+}
+
+/**
+ * The walls of fire, on top of all the cells: flames rise into the hex above.
+ * Layer by layer over all of them, so that the pieces merge into one wall.
+ * `place` is the top-left corner of a cell box, null for a hex out of sight.
+ */
+export function drawFireWalls(
+  ctx: Ctx,
+  regions: readonly Region[],
+  terrainAt: (x: number, y: number) => Terrain | undefined,
+  place: (region: Region) => readonly [x: number, y: number] | null,
+  size: number,
+  tilePx: number,
+): void {
+  const walls: [
+    x: number,
+    y: number,
+    mask: number,
+    links: number,
+    seed: number,
+  ][] = [];
+  for (const region of regions) {
+    if (region.terrain !== 'firewall') continue;
+    const at = place(region);
+    if (!at) continue;
+    const mask = NEIGHBOURS.reduce(
+      (bits, [dx, dy], k) =>
+        terrainAt(region.x + dx, region.y + dy) === 'firewall'
+          ? bits | (1 << k)
+          : bits,
+      0,
+    );
+    const seed = pick(region.x, region.y, 5) % 4;
+    walls.push([...at, mask, fireLinks(mask), seed]);
+  }
+  if (!walls.length) return;
+  // from the back to the front
+  walls.sort((a, b) => a[1] - b[1]);
+  const bucket = pickBucket(tilePx);
+  const pad = (FIRE_PAD * size) / CELL_W;
+  const draw = (
+    x: number,
+    y: number,
+    key: string,
+    paint: (c: Off) => void,
+  ): void => {
+    const t = tile(key, bucket, FIRE_PAD, paint);
+    ctx.drawImage(t, x - pad, y - pad, size + 2 * pad, size + 2 * pad);
+  };
+  // Framed like an island, but towards everything that is not on fire. Only
+  // now: a neighbour painted later would cover the line.
+  for (const [x, y, mask] of walls)
+    draw(x, y, `fire:frame:${mask}`, (c) => {
+      c.lineWidth = COAST_WIDTH;
+      c.stroke(maskedEdges(ALL_EDGES & ~mask));
+    });
+  for (let layer = 0; layer < FIRE_LAYERS; layer++)
+    for (const [x, y, , links, seed] of walls)
+      draw(x, y, `fire:${links}:${seed}:${layer}`, (c) =>
+        paintFire(c, links, seed, layer),
+      );
 }
 
 type Place = readonly [x: number, y: number, size: number];
@@ -874,12 +1136,17 @@ export function drawChartCell(
 
   const growth = GROWTH[terrain];
   const same = mask((nx, ny) => terrainAt(nx, ny) === terrain);
+  if (terrain === 'firewall') {
+    const seed = pick(region.x, region.y, 7);
+    put(`${terrain}:${same}:${seed}`, (c) => {
+      ground(c, FIRE_GROUND, 0.24, same);
+      paintAsh(c, seed);
+      paintStrays(c, fireLinks(same), seed);
+    });
+    return;
+  }
   put(`${terrain}:${same}`, (c) => {
     ground(c, color, 0.24, same);
-    if (terrain === 'firewall') {
-      paintFire(c);
-      return;
-    }
     c.globalAlpha = SIGN_ALPHA;
     if (!growth) scene(c, terrain);
   });
