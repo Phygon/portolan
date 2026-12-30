@@ -57,6 +57,6 @@ describe('territories', () => {
     expect(parseTerritories(JSON.parse(JSON.stringify(a)))).toEqual(a);
     expect(
       parseTerritories({ groups: [{ id: 1 }], islands: 'x', ring: 9 }),
-    ).toEqual({ ...emptyTerritories(), ring: 3 });
+    ).toEqual({ ...emptyTerritories(), ring: 5 });
   });
 });

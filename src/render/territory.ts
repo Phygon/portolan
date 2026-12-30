@@ -7,7 +7,7 @@ import { NEIGHBOURS } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import { isZoneColorId, ZONE_COLORS, type ZoneColorId } from './zones.ts';
 
-export const MAX_RING = 3;
+export const MAX_RING = 5;
 export const DEFAULT_RING = 2;
 export type TerritoryMode = 'rim' | 'fill';
 

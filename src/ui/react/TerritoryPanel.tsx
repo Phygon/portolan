@@ -23,7 +23,7 @@ const MODES: readonly [TerritoryMode, string][] = [
 ];
 const RINGS = [...Array(MAX_RING + 1).keys()];
 const choice = (on: boolean): string =>
-  `h-7 min-h-0 flex-1 px-2 py-0 text-xs ${on ? 'border-accent! text-accent!' : ''}`;
+  `h-7 min-h-0 min-w-0 flex-1 justify-center px-0! py-0 text-xs ${on ? 'border-accent! text-accent!' : ''}`;
 
 /** Gebiete-Werkzeug: Gruppen, Meeresbreite und Darstellung (DESIGN.md §16). */
 export function TerritoryPanel() {
