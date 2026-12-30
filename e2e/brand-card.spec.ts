@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('React-Brand-Card öffnet per Hover und Fokus', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('portolan · Eressea-Kartenansicht');
+  await expect(page).toHaveTitle('Portolan · Das ultimative Kartentool');
   await expect(
     page.getByText('Eressea-Kartenansicht', { exact: true }),
   ).toHaveCount(0);

@@ -123,6 +123,10 @@ function megabytes(bytes: number): string {
 
 export default function App() {
   const [report, setReport] = useAtom(reportAtom);
+  useEffect(() => {
+    const name = report?.name.replace(/\.[^.]+$/, '');
+    document.title = `Portolan · ${name || 'Das ultimative Kartentool'}`;
+  }, [report]);
   const setPlane = useSetAtom(planeAtom);
   const [settings, setSettings] = useAtom(viewSettingsAtom);
   const [selected, setSelected] = useAtom(selectedRegionAtom);

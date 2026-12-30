@@ -310,7 +310,8 @@ Topbar-Button direkt darüber steht. Das Ansicht-Menü ist in die Kategorien
 Beim Ausblenden der Sidebar entfällt auch die zweite Grid-Spalte; die Karte füllt
 das gesamte `main`. Der Portolan-Brand-Card bleibt per Hover und Tastaturfokus
 verfügbar; der zusätzliche Menüleisten-Text „Eressea-Kartenansicht“ entfällt,
-der Document Title bleibt.
+der Document Title ist „Portolan · Das ultimative Kartentool“,
+mit offener Karte „Portolan · <Dateiname ohne Endung>“ (decided 2026-12-30).
 
 Der Menüleisten-Slice (2026-12-29) ordnet die Aktionsbuttons nach dem
 Brand-Card linksbündig an; nur „Sidebar ausblenden“ bleibt mit `ml-auto`

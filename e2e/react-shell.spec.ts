@@ -44,7 +44,7 @@ test('React-Shell lädt einen CR-Bericht und rendert die Karte', async ({
   });
 
   await page.goto('/');
-  await expect(page).toHaveTitle('portolan · Eressea-Kartenansicht');
+  await expect(page).toHaveTitle('Portolan · Das ultimative Kartentool');
   await expect(page.locator('#root')).toBeVisible();
   await expect(page.locator('#status')).toHaveText(
     'CR-Bericht hier ablegen oder über „Datei“ öffnen.',
@@ -129,6 +129,7 @@ test('React-Shell lädt einen CR-Bericht und rendert die Karte', async ({
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page).toHaveTitle('Portolan · tiny');
   await expect(page.locator('aside')).toContainText('Regionen', {
     timeout: 15_000,
   });
