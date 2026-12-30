@@ -88,6 +88,7 @@ import {
   clampZoneRadius,
   diskCells,
   hexDistance,
+  newId,
   shapeCells,
   type UserZone,
   type ZoneColorId,
@@ -1607,7 +1608,7 @@ export class MapView {
 
   private addPin(x: number, y: number): UserPin {
     const pin: UserPin = {
-      id: crypto.randomUUID(),
+      id: newId(),
       plane: this.plane,
       color: this.pinColorId,
       x,
@@ -1810,7 +1811,7 @@ export class MapView {
   addFreeZone(cells: [number, number][]): void {
     if (cells.length === 0) return;
     const zone: UserZone = {
-      id: crypto.randomUUID(),
+      id: newId(),
       plane: this.plane,
       color: this.zoneColorId,
       shape: { kind: 'free', cells },
@@ -1826,7 +1827,7 @@ export class MapView {
 
   private addZone(center: { x: number; y: number }, radius: number): void {
     const zone: UserZone = {
-      id: crypto.randomUUID(),
+      id: newId(),
       plane: this.plane,
       color: this.zoneColorId,
       shape: { kind: 'disk', center, radius: clampZoneRadius(radius) },

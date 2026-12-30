@@ -204,3 +204,11 @@ export function zoneRgba(hex: string, alpha: number): string {
   const b = parseInt(hex.slice(5, 7), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/**
+ * An id for a zone or pin. Not `crypto.randomUUID`: that only exists in secure
+ * contexts, and the dev server is also opened over plain http on the LAN.
+ */
+export function newId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
