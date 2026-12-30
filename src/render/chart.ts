@@ -144,6 +144,8 @@ export function drawChartPaper(
   oy: number,
   /** width of the net's lines in canvas px */
   line: number,
+  /** the six hex directions on the rose, else N/O/S/W */
+  hexRose = true,
 ): void {
   const { width, height } = ctx.canvas;
   ctx.save();
@@ -158,7 +160,7 @@ export function drawChartPaper(
   if (regions.length > 0) {
     const { nodes, rose, rim } = backdrop(regions);
     drawNet(ctx, nodes, s, ox, oy, line);
-    drawRose(ctx, ox + rose.x * s, oy + rose.y * s, rose.r * s);
+    drawRose(ctx, ox + rose.x * s, oy + rose.y * s, rose.r * s, hexRose);
     if (s * CELL_W >= RIM_MIN_PX) drawRim(ctx, rim, s, ox, oy);
   }
   ctx.restore();
@@ -194,7 +196,13 @@ function drawNet(
   ctx.globalAlpha = 1;
 }
 
-function drawRose(ctx: Ctx, x: number, y: number, r: number): void {
+function drawRose(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  r: number,
+  hexRose: boolean,
+): void {
   if (r < 14) return;
   ctx.save();
   ctx.translate(x, y);
@@ -229,16 +237,25 @@ function drawRose(ctx: Ctx, x: number, y: number, r: number): void {
       ctx.restore();
     }
   };
-  // six long points along the hex directions, six short ones between them
-  star(6, 0.56, 0.08, 0, NIGHT.green);
-  star(6, 0.88, 0.12, Math.PI / 2, NIGHT.ink);
+  if (hexRose) {
+    // six long points along the hex directions, six short ones between them
+    star(6, 0.56, 0.08, 0, NIGHT.green);
+    star(6, 0.88, 0.12, Math.PI / 2, NIGHT.ink);
+  } else {
+    star(8, 0.5, 0.07, Math.PI / 8, NIGHT.red);
+    star(4, 0.64, 0.1, Math.PI / 4, NIGHT.green);
+    star(4, 0.86, 0.12, 0, NIGHT.ink);
+  }
   ctx.fillStyle = NIGHT.ink;
-  ctx.font = `600 ${r * 0.19}px ${CHART_FONT}`;
+  ctx.font = `600 ${r * (hexRose ? 0.19 : 0.2)}px ${CHART_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  HEX_WINDS.forEach((wind, i) => {
-    const a = (i * Math.PI) / 3;
-    ctx.fillText(wind, Math.cos(a) * r * 1.04, -Math.sin(a) * r * 1.04);
+  // anticlockwise from east, evenly spaced
+  const winds = hexRose ? HEX_WINDS : ['O', 'N', 'W', 'S'];
+  winds.forEach((wind, i) => {
+    const a = (i * Math.PI * 2) / winds.length;
+    const at = r * (hexRose ? 1.04 : 1);
+    ctx.fillText(wind, Math.cos(a) * at, -Math.sin(a) * at);
   });
   ctx.restore();
 }

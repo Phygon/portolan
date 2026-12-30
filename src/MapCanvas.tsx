@@ -490,6 +490,7 @@ export function MapCanvas({
     view.showShips = settings.ships;
     view.showLanding = settings.landing;
     view.showRuler = settings.ruler;
+    view.hexRose = settings.hexRose;
     view.showLighthouseRadius = settings.lighthouseRadius;
     view.showUserZones = settings.userZones;
     view.showUserPins = settings.userPins;

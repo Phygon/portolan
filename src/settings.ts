@@ -80,6 +80,8 @@ export interface ViewSettings {
   userPins: boolean;
   /** the territories and their legend (§16) */
   territories: boolean;
+  /** the chart's compass rose with the six hex directions, else N/O/S/W */
+  hexRose: boolean;
 }
 
 export interface FlagStore {
@@ -139,6 +141,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   userZones: true,
   userPins: true,
   territories: true,
+  hexRose: true,
 };
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -196,6 +199,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       userZones: bool(stored.userZones, DEFAULT_VIEW.userZones),
       userPins: bool(stored.userPins, DEFAULT_VIEW.userPins),
       territories: bool(stored.territories, DEFAULT_VIEW.territories),
+      hexRose: bool(stored.hexRose, DEFAULT_VIEW.hexRose),
     };
   } catch {
     return { ...DEFAULT_VIEW };

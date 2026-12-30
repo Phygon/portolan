@@ -81,6 +81,7 @@ describe('saved view toggles', () => {
         userZones: false,
         userPins: false,
         territories: false,
+        hexRose: false,
       },
       store,
     );
@@ -109,6 +110,7 @@ describe('saved view toggles', () => {
       userZones: false,
       userPins: false,
       territories: false,
+      hexRose: false,
     });
   });
 

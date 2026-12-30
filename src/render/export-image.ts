@@ -162,6 +162,8 @@ export interface ExportRequest {
   ruler?: boolean | undefined;
   /** title plate with scale bar in the emptiest corner */
   cartouche?: Cartouche | undefined;
+  /** the compass rose as the screen shows it */
+  hexRose?: boolean | undefined;
 }
 
 /** Where the cartouche goes, in window px; nothing without one or without room. */
@@ -317,7 +319,15 @@ function paintWindow(
   const coastal = request.islands.coastal;
 
   if (style === 'chart') {
-    drawChartPaper(ctx, regions, k, -minX * k, -minY * k - y0, 1);
+    drawChartPaper(
+      ctx,
+      regions,
+      k,
+      -minX * k,
+      -minY * k - y0,
+      1,
+      request.hexRose,
+    );
   } else {
     ctx.fillStyle = request.background ?? '#12161c';
     ctx.fillRect(0, y0, box.width, y1 - y0);

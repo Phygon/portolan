@@ -205,6 +205,7 @@ export async function buildImageExport(
     background: options.background,
     ruler: options.ruler,
     cartouche: options.cartouche,
+    hexRose: view.hexRose,
     territories: view.territoryLayer(options.territories ?? false),
   };
   const size = exportSize(box, options.ruler);

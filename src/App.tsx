@@ -783,6 +783,14 @@ export default function App() {
                       Koordinatenrand
                     </MenuCheckboxItem>
                     <MenuCheckboxItem
+                      id="hexrose"
+                      checked={settings.hexRose}
+                      disabled={settings.style !== 'chart'}
+                      onChange={(checked) => updateSetting('hexRose', checked)}
+                    >
+                      Kompass mit Hex-Richtungen
+                    </MenuCheckboxItem>
+                    <MenuCheckboxItem
                       checked={settings.highlight}
                       onChange={(checked) =>
                         updateSetting('highlight', checked)

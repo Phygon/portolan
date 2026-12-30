@@ -1180,7 +1180,9 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
   Region einschließt, und einer in der Mitte, jeder mit jedem verbunden (Gold,
   Grün, Rot); die goldenen Hauptlinien laufen in den sechs Hex-Richtungen. Die
   **Kompassrose** zeigt statt N/O/S/W diese sechs (O, NO, NW, W, SW, SO) und steht
-  dort, wo die bekannte Karte am meisten Platz lässt (`placeRose`).
+  dort, wo die bekannte Karte am meisten Platz lässt (`placeRose`). Ansicht →
+  _Kompass mit Hex-Richtungen_ (vorbelegt); abgewählt kommt die vierteilige Rose
+  mit N/O/S/W, auch im PNG. Das Windnetz bleibt.
 - **Zellen** sind deckend. Dadurch braucht das Papier keine Maske; das Netz läuft
   deshalb nicht über das Meer. Ein schmaler, weicher Saum (`drawRim`) liegt unter
   den äußeren Feldern.

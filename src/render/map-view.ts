@@ -390,6 +390,8 @@ export class MapView {
   showLanding = true;
   /** coordinate ruler along the edges of the screen (DESIGN.md §15) */
   showRuler = false;
+  /** the six hex directions on the chart's compass rose (§15) */
+  hexRose = true;
   /** lighthouse protection zone: grey wash + outline on protected hexes */
   showLighthouseRadius = true;
   /** the user-drawn zones on the map, on every plane (DESIGN.md §11); off
@@ -995,6 +997,7 @@ export class MapView {
         this.offsetX * dpr,
         this.offsetY * dpr,
         dpr,
+        this.hexRose,
       );
 
     const viewMinX = -this.offsetX / this.scale;
