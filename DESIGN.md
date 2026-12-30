@@ -1148,6 +1148,12 @@ dort). Danach leert sich die Auswahl und das Zonen-Werkzeug übernimmt,
 damit die frische Zone gleich beschriftet werden kann. Farbe ist die
 aktuelle Zonenfarbe.
 
+**Mausrad** (decided 2026-12-30, `src/render/zoom.ts`): ohne Taste stufenlos um
+den Zeiger (ca. 16 % je Raste), mit Shift fein (ca. 5 %), mit Strg eine feste
+Stufe je Raste (`ZOOM_STEPS`, darunter 100 %). Ein Touchpad-Pinch kommt ebenfalls
+als Strg + Rad an; er bleibt stufenlos und wird an den kleinen Deltas erkannt
+(`NOTCH_DELTA`).
+
 ## 15. Kartenstile (decided 2026-12-27)
 
 Das Ansicht-Menü wählt unter „Karte“ einen von drei Stilen. Er ersetzt die Checkbox

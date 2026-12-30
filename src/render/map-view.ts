@@ -82,6 +82,7 @@ import {
   zoneColor,
   zoneOutline,
 } from './zones.ts';
+import { wheelScale } from './zoom.ts';
 
 /** The overlay tool the map is in: none, the zone tool (§11), the pin tool (§12), or the selection tool (§14). */
 export type OverlayTool = 'none' | 'zone' | 'pin' | 'select';
@@ -2870,8 +2871,10 @@ export class MapView {
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     this.stopAnim();
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale * factor));
+    const next = Math.min(
+      MAX_SCALE,
+      Math.max(MIN_SCALE, wheelScale(this.scale, e)),
+    );
     const rect = this.canvas.getBoundingClientRect();
     const cx = e.clientX - rect.left;
     const cy = e.clientY - rect.top;

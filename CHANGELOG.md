@@ -11,6 +11,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-30
 
+- **Zoom:** Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen und erreicht so wieder genau 100 %
 - **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
 
 ## 2026-12-29
