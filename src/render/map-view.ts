@@ -201,6 +201,17 @@ const ZONE_RESIZE_HIT_PX = 12;
  * device pixels: small enough to bake cheaply, big enough that a screen is a
  * couple of dozen blits.
  */
+export function visibleRowBounds(
+  viewMinY: number,
+  viewMaxY: number,
+  pad = 0,
+): { top: number; bottom: number } {
+  return {
+    top: Math.floor((CELL_W + pad - viewMinY) / ROW_STEP_Y),
+    bottom: Math.ceil((-pad - viewMaxY) / ROW_STEP_Y),
+  };
+}
+
 export function chunkShape(tilePx: number): { rows: number; cols: number } {
   const k = tilePx / CELL_W; // world px -> device px
   // A chunk is a block of hexes, not a fixed number of canvas pixels: at whole-map
@@ -2545,8 +2556,11 @@ export class MapView {
     // top to bottom and left to right: a chunk lower or further right on the
     // screen overpaints the spill of the chunk above it, which is exactly the
     // order single hexes would have been drawn in.
-    const yTop = Math.floor((CELL_W - viewMinY) / ROW_STEP_Y);
-    const yBottom = Math.ceil((CELL_W - viewMaxY) / ROW_STEP_Y);
+    const { top: yTop, bottom: yBottom } = visibleRowBounds(
+      viewMinY,
+      viewMaxY,
+      this.style === 'chart' ? CHART_PAD : 0,
+    );
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     for (

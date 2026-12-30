@@ -418,7 +418,9 @@ The overview bake is at most 2048 px on its long side — about 4 px per hex on 
 whole Eressea map, which is what a fitted map needs — so panning and zooming at
 that scale is one `drawImage`. Chunks are blocks of hexes (48 × 96, shrunk only
 to stay under `CHUNK_MAX_AREA`), keyed by plane + bucket + block, so a pan bakes
-only the new edge blocks. Measured cost on the 148,518-region map: bake 1.3 s
+only the new edge blocks. Viewport culling includes every row whose 64 px tile
+(or chart padding) intersects the viewport, including the bottom edge. Measured
+cost on the 148,518-region map: bake 1.3 s
 once per plane (behind the loading spinner), then ~60 ms per frame in a software
 rendered browser, with pan frames reusing every chunk.
 

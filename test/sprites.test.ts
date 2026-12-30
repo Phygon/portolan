@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { TERRAIN_NAMES, type Terrain } from '../src/model.ts';
-import { chunkShape } from '../src/render/map-view.ts';
+import { chunkShape, visibleRowBounds } from '../src/render/map-view.ts';
 import { BUCKETS, pickBucket } from '../src/render/sprites.ts';
 
 interface Tile {
@@ -124,6 +124,12 @@ describe('pickBucket', () => {
         1.23,
       );
     }
+  });
+});
+
+describe('visibleRowBounds', () => {
+  it('includes hex rows whose 64px tiles overlap the viewport bottom', () => {
+    expect(visibleRowBounds(380, 470)).toEqual({ top: -7, bottom: -9 });
   });
 });
 
