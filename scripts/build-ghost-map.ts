@@ -24,7 +24,11 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Region, Terrain } from '../src/model.ts';
-import { placeRose, windNetNodes } from '../src/render/chart-layout.ts';
+import {
+  HEX_WINDS,
+  placeRose,
+  windNetNodes,
+} from '../src/render/chart-layout.ts';
 import {
   cellCenter,
   cellToPixel,
@@ -115,7 +119,7 @@ for (const r of cells) {
 }
 
 // Shared with chart.ts: the rose goes into the largest gap, and the wind net
-// has a centre node plus sixteen nodes on a circle around the map.
+// has a centre node plus twelve nodes on a circle around the map.
 const bounds = {
   minX: centreMinX,
   minY: centreMinY,
@@ -123,7 +127,7 @@ const bounds = {
   maxY: centreMaxY,
 };
 const rose = placeRose(centres, bounds);
-const nodes = windNetNodes(bounds);
+const nodes = windNetNodes(bounds, centres);
 
 // Include the backdrop in the viewBox; the paper then covers the whole image.
 let viewMinX = minX - 8;
@@ -161,7 +165,7 @@ function windNet(): string {
     for (let j = i + 1; j < nodes.length; j++) {
       const [bx, by] = nodes[j]!;
       const step = i === 0 ? j - 1 : j - i;
-      const main = i === 0 && step % 4 === 0;
+      const main = i === 0 && step % 2 === 0;
       const color = main ? NET_INK : step % 2 === 0 ? NET_GREEN : NET_RED;
       lines.push(
         `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${color}" stroke-opacity="${main ? 0.4 : 0.26}" stroke-width="1.2"/>`,
@@ -197,19 +201,12 @@ function compassRose(): string {
     }
     return parts.join('');
   };
-  const labels: readonly (readonly [string, number, number])[] = [
-    ['N', 0, -1],
-    ['O', 1, 0],
-    ['S', 0, 1],
-    ['W', -1, 0],
-  ];
-  const text = labels
-    .map(
-      ([label, dx, dy]) =>
-        `<text x="${dx * r}" y="${dy * r}" fill="${NET_INK}" font-family="serif" font-size="${r * 0.2}" text-anchor="middle" dominant-baseline="central">${label}</text>`,
-    )
-    .join('');
-  return `<g class="compass-rose" transform="translate(${x} ${y})" opacity="0.8">${circles}${star(8, 0.5, 0.07, Math.PI / 8, NET_RED)}${star(4, 0.64, 0.1, Math.PI / 4, NET_GREEN)}${star(4, 0.86, 0.12, 0, NET_INK)}${text}</g>`;
+  const text = HEX_WINDS.map((label, i) => {
+    const a = (i * Math.PI) / 3;
+    const [dx, dy] = [Math.cos(a) * r * 1.04, -Math.sin(a) * r * 1.04];
+    return `<text x="${dx}" y="${dy}" fill="${NET_INK}" font-family="serif" font-size="${r * 0.19}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+  }).join('');
+  return `<g class="compass-rose" transform="translate(${x} ${y})" opacity="0.8">${circles}${star(6, 0.56, 0.08, 0, NET_GREEN)}${star(6, 0.88, 0.12, Math.PI / 2, NET_INK)}${text}</g>`;
 }
 
 // A quiet ink coastline between known land and water, as in the chart style.

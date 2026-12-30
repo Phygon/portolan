@@ -39,17 +39,30 @@ export function placeRose(
   return { x: best.x, y: best.y, r: Math.min(reach, best.d * 0.7) };
 }
 
-/** The wind net has a centre node plus sixteen nodes on a circle. */
-export function windNetNodes(bounds: ChartBounds): [number, number][] {
+/** The six directions of the hex grid, anticlockwise from east as on screen. */
+export const HEX_WINDS = ['O', 'NO', 'NW', 'W', 'SW', 'SO'] as const;
+
+/**
+ * The wind net: a centre node and twelve on a circle that holds every known
+ * cell. Node 1 is east, every second one lies in a hex direction.
+ */
+export function windNetNodes(
+  bounds: ChartBounds,
+  centres: readonly (readonly [number, number])[],
+): [number, number][] {
   const { minX, minY, maxX, maxY } = bounds;
   const middle: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
-  const ring = Math.max(900, Math.max(maxX - minX, maxY - minY) * 0.5);
+  // the sides of the twelve-gon run a little inside its circle, hence 1.08
+  let far = 900 / 1.08;
+  for (const [x, y] of centres)
+    far = Math.max(far, Math.hypot(x - middle[0], y - middle[1]));
+  const ring = far * 1.08;
   const nodes: [number, number][] = [middle];
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8;
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
     nodes.push([
-      middle[0] + Math.sin(a) * ring,
-      middle[1] - Math.cos(a) * ring,
+      middle[0] + Math.cos(a) * ring,
+      middle[1] - Math.sin(a) * ring,
     ]);
   }
   return nodes;

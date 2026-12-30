@@ -1177,9 +1177,11 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
 
 - **Papier**: nachtdunkles Pergament, wo nichts bekannt ist. Hell war der erste
   Entwurf; dunkel heben sich auch weit herausgezoomt kleine Inseln ab.
-- **Windnetz**: 16 Knoten auf einem Kreis um die Karte und einer in der Mitte, jeder
-  mit jedem verbunden (Gold, Grün, Rot). Die **Kompassrose** steht dort, wo die
-  bekannte Karte am meisten Platz lässt (`placeRose`).
+- **Windnetz** (decided 2026-12-30): 12 Knoten auf einem Kreis, der jede bekannte
+  Region einschließt, und einer in der Mitte, jeder mit jedem verbunden (Gold,
+  Grün, Rot); die goldenen Hauptlinien laufen in den sechs Hex-Richtungen. Die
+  **Kompassrose** zeigt statt N/O/S/W diese sechs (O, NO, NW, W, SW, SO) und steht
+  dort, wo die bekannte Karte am meisten Platz lässt (`placeRose`).
 - **Zellen** sind deckend. Dadurch braucht das Papier keine Maske; das Netz läuft
   deshalb nicht über das Meer. Ein schmaler, weicher Saum (`drawRim`) liegt unter
   den äußeren Feldern.

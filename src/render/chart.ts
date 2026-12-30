@@ -1,5 +1,10 @@
 import type { Region, Terrain } from '../model.ts';
-import { placeRose, type Rose, windNetNodes } from './chart-layout.ts';
+import {
+  HEX_WINDS,
+  placeRose,
+  type Rose,
+  windNetNodes,
+} from './chart-layout.ts';
 import {
   CELL_W,
   cellCenter,
@@ -90,7 +95,7 @@ function nightPaper(): OffscreenCanvas {
 export { placeRose, type Rose } from './chart-layout.ts';
 
 interface Backdrop {
-  /** nodes of the wind net: the middle and 16 on the circle around it */
+  /** nodes of the wind net: the middle and 12 on the circle around it */
   nodes: [number, number][];
   rose: Rose;
   /** cells with an unknown neighbour */
@@ -114,7 +119,7 @@ function backdrop(regions: readonly Region[]): Backdrop {
     maxY = Math.max(maxY, py);
     return [px, py];
   });
-  const nodes = windNetNodes({ minX, minY, maxX, maxY });
+  const nodes = windNetNodes({ minX, minY, maxX, maxY }, centres);
 
   const made: Backdrop = {
     nodes,
@@ -173,7 +178,7 @@ function drawNet(
     for (let j = i + 1; j < nodes.length; j++) {
       const [bx, by] = nodes[j]!;
       const step = i === 0 ? j - 1 : j - i;
-      const main = i === 0 && step % 4 === 0;
+      const main = i === 0 && step % 2 === 0; // the hex directions
       ctx.globalAlpha = main ? 0.4 : 0.26;
       ctx.strokeStyle = main
         ? NIGHT.ink
@@ -224,20 +229,16 @@ function drawRose(ctx: Ctx, x: number, y: number, r: number): void {
       ctx.restore();
     }
   };
-  star(8, 0.5, 0.07, Math.PI / 8, NIGHT.red);
-  star(4, 0.64, 0.1, Math.PI / 4, NIGHT.green);
-  star(4, 0.86, 0.12, 0, NIGHT.ink);
+  // six long points along the hex directions, six short ones between them
+  star(6, 0.56, 0.08, 0, NIGHT.green);
+  star(6, 0.88, 0.12, Math.PI / 2, NIGHT.ink);
   ctx.fillStyle = NIGHT.ink;
-  ctx.font = `600 ${r * 0.2}px ${CHART_FONT}`;
+  ctx.font = `600 ${r * 0.19}px ${CHART_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  [
-    ['N', 0, -1],
-    ['O', 1, 0],
-    ['S', 0, 1],
-    ['W', -1, 0],
-  ].forEach(([t, dx, dy]) => {
-    ctx.fillText(t as string, (dx as number) * r, (dy as number) * r);
+  HEX_WINDS.forEach((wind, i) => {
+    const a = (i * Math.PI) / 3;
+    ctx.fillText(wind, Math.cos(a) * r * 1.04, -Math.sin(a) * r * 1.04);
   });
   ctx.restore();
 }
