@@ -11,16 +11,19 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-30
 
-- **Kartenstil:** „Seekarte“ ist jetzt die Voreinstellung
-- **Gebiete:** neues Werkzeug (Fahne): Inseln benannten, farbigen Gebieten zuordnen; das Meer ringsum wird mitgefärbt, gleiche Gebiete verschmelzen. Darstellung als Saum oder Fläche, mit Legende auf der Karte und im PNG (dort abwählbar)
-- **Seekarte:** Die Kompassrose zeigt die sechs Hex-Richtungen, und das Windnetz reicht auch bei großen Karten über alle Regionen
-- **Notizen:** Inselnamen und Gebiete lassen sich über „Datei“ als Datei sichern und einlesen, auch bei Verbündeten mit anderem Koordinatenursprung
-- **Inselnamen:** gelten jetzt für das ganze Spiel und bleiben beim Report der nächsten Runde erhalten
-- **Farben:** zwölf statt sieben Farben für Gebiete, Zonen und Pins, dazu eine frei wählbare
-- **Kompassrose:** unter „Ansicht“ lassen sich die Hex-Richtungen abwählen, dann zeigt sie wieder N, O, S, W
-- **Werkzeuge:** Die Karte lässt sich mit gedrückter rechter Maustaste verschieben, ohne dass sich Auswahl, Zonen, Pins oder Gebiete schließen
-- **Zoom:** Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen und erreicht so wieder genau 100 %
-- **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
+- **Gebiete:** neues Werkzeug (Fahne), um Inseln zu benannten, farbigen Gebieten zusammenzufassen
+  - Das Meer ringsum wird mitgefärbt, Darstellung als Saum oder Fläche
+  - Legende auf der Karte und im PNG (dort abwählbar)
+- **Inselnamen:** bleiben beim Report der nächsten Runde erhalten
+- **Teilen:** Inselnamen und Gebiete lassen sich über „Datei“ sichern und einlesen, auch bei Verbündeten
+- **Farben:** zwölf statt sieben für Gebiete, Zonen und Pins, dazu eine frei wählbare
+- **Seekarte:** ist jetzt die Voreinstellung
+  - Die Kompassrose zeigt die sechs Hex-Richtungen; unter „Ansicht“ gibt es weiter N, O, S, W
+  - Das Windnetz reicht auch bei großen Karten über alle Regionen
+  - Feuerwände sind eine durchgehende Flammenwand
+- **Bedienung:**
+  - Rechts-Drag verschiebt die Karte, ohne das offene Werkzeug zu schließen
+  - Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen wie 100 %
 
 ## 2026-12-29
 
