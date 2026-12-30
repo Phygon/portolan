@@ -468,3 +468,34 @@ test('React-Overlays: Rechtsklick beendet Werkzeug, Label ausgenommen', async ({
   );
   expect(errors).toEqual([]);
 });
+
+test('Rechts-Drag verschiebt die Karte, ohne das Werkzeug zu beenden', async ({
+  page,
+}) => {
+  await openTiny(page);
+  const { x, y } = await center(page);
+  const offset = () =>
+    page.evaluate(
+      () =>
+        (
+          JSON.parse(localStorage.getItem('portolan.session.v1') ?? '{}') as {
+            offsetX?: number;
+          }
+        ).offsetX,
+    );
+
+  for (const tool of ['select', 'zone', 'pin', 'area']) {
+    await page.locator(`#${tool}tool`).click();
+    await expect.poll(offset).toBeDefined();
+    const before = await offset();
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(x + 60, y, { steps: 5 });
+    await page.mouse.up({ button: 'right' });
+    await expect.poll(offset).toBe(before! + 60);
+    await expect(page.locator(`#${tool}panel`)).toBeVisible();
+
+    await page.mouse.click(x, y, { button: 'right' });
+    await expect(page.locator(`#${tool}panel`)).toBeHidden();
+  }
+});

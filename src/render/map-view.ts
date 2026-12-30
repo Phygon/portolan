@@ -338,6 +338,8 @@ export class MapView {
    * (csmapfx's popup, `map.cpp`). Fires only when a region was picked — an
    * empty hex leaves the browser's own context menu alone, as csmapfx does.
    */
+  /** a right click that did not pan, while a tool is active: leave the tool */
+  onToolExit: (() => void) | null = null;
   onContextPick:
     | ((region: Region, clientX: number, clientY: number) => void)
     | null = null;
@@ -3235,6 +3237,11 @@ export class MapView {
     this.canvas.releasePointerCapture(e.pointerId);
     this.territoryDrag = null;
     if (this.activeOverlay !== 'none') {
+      if (contextMenuPending && e.button === 2 && !this.dragged) {
+        this.contextMenuReleaseHandled = true;
+        this.onToolExit?.();
+        return;
+      }
       // the overlay tools own the whole gesture: the zone tool commits its
       // resize, draw or move drag, the pin tool its move drag, a right-drag
       // just panned the map
@@ -3339,9 +3346,14 @@ export class MapView {
       e.preventDefault();
       return;
     }
-    // Overlay-Modus: kein Kopiermenü — der Rechtsklick selbst verlässt den
-    // Modus (die React-Panels besitzen den Tool-State und schließen ihn dort)
-    if (this.activeOverlay !== 'none') return;
+    // Overlay-Modus: kein Kopiermenü — der Rechtsklick verlässt den Modus,
+    // der Rechts-Drag verschiebt die Karte und lässt ihn an
+    if (this.activeOverlay !== 'none') {
+      e.preventDefault();
+      if (this.dragging) this.contextMenuPending = true;
+      else this.onToolExit?.();
+      return;
+    }
     if (!this.onContextPick) return;
     const region = this.pick(e.clientX, e.clientY);
     if (!region) return;

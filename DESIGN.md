@@ -1008,6 +1008,11 @@ API über `src/ui/react/ZonePinPanel.tsx` und `MapCanvas.tsx`.
 Renderer-Umbau). Der PNG-Export rendert weder Schifffahrts-Overlays noch
 Benutzer-Zonen (dieselbe offene Frage wie §10).
 
+**Rechtsklick und Rechts-Drag** (decided 2026-12-30, alle Werkzeuge): Nur der
+Rechtsklick ohne Bewegung verlässt das Werkzeug; der Rechts-Drag verschiebt die
+Karte, das Werkzeug bleibt an (`MapView.onToolExit`). Der Links-Drag gehört dem
+Werkzeug.
+
 ## 12. Benutzer-Pins (decided 2026-12-11)
 
 Punkt-Markierungen mit Beschriftung — das punktartige Gegenstück zu den Zonen

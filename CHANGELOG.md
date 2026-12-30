@@ -18,6 +18,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Inselnamen:** gelten jetzt für das ganze Spiel und bleiben beim Report der nächsten Runde erhalten
 - **Farben:** zwölf statt sieben Farben für Gebiete, Zonen und Pins, dazu eine frei wählbare
 - **Kompassrose:** unter „Ansicht“ lassen sich die Hex-Richtungen abwählen, dann zeigt sie wieder N, O, S, W
+- **Werkzeuge:** Die Karte lässt sich mit gedrückter rechter Maustaste verschieben, ohne dass sich Auswahl, Zonen, Pins oder Gebiete schließen
 - **Zoom:** Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen und erreicht so wieder genau 100 %
 - **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
 

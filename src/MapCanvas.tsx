@@ -227,6 +227,7 @@ export function MapCanvas({
       });
     };
     view.onSelectionChange = () => setMarkedRegions(view.selectionRegions());
+    view.onToolExit = () => setOverlayTool('none');
     view.onZonesChange = (zones) => {
       setUserZones(zones.map((zone) => ({ ...zone })));
       setSelectedZone((current) => {
@@ -313,6 +314,7 @@ export function MapCanvas({
       view.onHover = null;
       view.onView = null;
       view.onSelectionChange = null;
+      view.onToolExit = null;
       view.onZonesChange = null;
       view.onZoneSelect = null;
       view.onPinsChange = null;
@@ -335,6 +337,7 @@ export function MapCanvas({
     setSelected,
     setMapView,
     setMarkedRegions,
+    setOverlayTool,
     setTerrainSprites,
     setUserPins,
     setUserZones,
@@ -506,16 +509,7 @@ export function MapCanvas({
       aria-label="Karte und Drop-Zone"
       className={`relative min-h-0 min-w-0 ${dragging ? 'dragging' : ''}`}
     >
-      <canvas
-        ref={canvasRef}
-        id="map"
-        aria-label="Eressea-Karte"
-        onContextMenu={(event) => {
-          if (overlayTool === 'none') return;
-          event.preventDefault();
-          setOverlayTool('none');
-        }}
-      />
+      <canvas ref={canvasRef} id="map" aria-label="Eressea-Karte" />
       {contextMenu && (
         <div
           ref={contextMenuRef}
