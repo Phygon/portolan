@@ -65,8 +65,8 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
   const [coastal, setCoastal] = useState(settings.coastalHighlight);
   const [deep, setDeep] = useState(settings.deepOcean);
   const [islandNames, setIslandNames] = useState(settings.islands);
-  const [showNames, setShowNames] = useState(true);
-  const [showCoords, setShowCoords] = useState(true);
+  const [showNames, setShowNames] = useState(settings.regionNames);
+  const [showCoords, setShowCoords] = useState(settings.coords);
   const [ruler, setRuler] = useState(settings.ruler);
   const [territories, setTerritories] = useState(settings.territories);
   const initialized = useRef(false);
@@ -85,8 +85,8 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
     setCoastal(settings.coastalHighlight);
     setDeep(settings.deepOcean);
     setIslandNames(settings.islands);
-    setShowNames(true);
-    setShowCoords(true);
+    setShowNames(settings.regionNames);
+    setShowCoords(settings.coords);
     setRuler(view?.showRuler ?? settings.ruler);
     setTerritories(settings.territories);
   }, [open, settings, view]);

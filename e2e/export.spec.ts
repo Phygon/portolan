@@ -287,3 +287,22 @@ test('React-Shell stellt den letzten Bericht nach einem Reload wieder her', asyn
   });
   await expect(page.getByRole('status').last()).toContainText('Regionen');
 });
+
+test('PNG-Dialog übernimmt Regionsnamen und Koordinaten aus der Ansicht', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'portolan.view.v1',
+      JSON.stringify({ regionNames: false, coords: false }),
+    );
+  });
+  await page.goto('/');
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(resolve('test/fixtures/tiny.cr'));
+  await expect(page.locator('aside')).toContainText('Regionen');
+  await openPngDialog(page);
+  await expect(page.locator('#pngnames')).not.toBeChecked();
+  await expect(page.locator('#pngcoords')).not.toBeChecked();
+});

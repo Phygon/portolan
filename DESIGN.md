@@ -358,7 +358,9 @@ Der erste Export-Slice (2026-12-29) legt CR- und PNG-Export in das Datei-Menü.
 Erzeugung bleibt in `src/export/export.ts`. Bereich, Zoomstufe, Kartenstil und
 Hintergrund nutzen die gemeinsame Base-UI-`Select`-Primitive in
 `src/ui/react/primitives.tsx`; deaktivierte Insel-/Auswahl-Optionen und die
-Hintergrund-Sperre bei Seekarte bleiben erhalten. `src/persistence.ts` merkt den aktuell
+Hintergrund-Sperre bei Seekarte bleiben erhalten. Die Häkchen des Dialogs sind wie
+die Ansicht vorbelegt, auch Regionsnamen und Koordinaten (decided 2026-12-30);
+Ausnahme ist die Kartusche mit eigener, gemerkter Einstellung. `src/persistence.ts` merkt den aktuell
 geladenen Bericht sowie seine Viewport-Session und stellt sie beim nächsten Start
 wieder her. Der Insel-Editor-Slice (2026-12-29) ergänzt `src/ui/react/IslandEditor.tsx`:
 Die Sidebar bearbeitet die Landmasse des ausgewählten Hexes über dessen `islandKey`.
