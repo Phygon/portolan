@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 // a block of land, big enough to be under the middle of the canvas
@@ -39,6 +41,22 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await page.locator('#map').click({ button: 'right' });
   await expect(page.locator('#areapanel')).toBeHidden();
   await expect(page.locator('#ctxmenu')).toBeHidden();
+
+  // the PNG has its own choice, and says in its metadata what it holds
+  const exported = async (toggle = false): Promise<boolean> => {
+    await page
+      .getByRole('menubar')
+      .getByRole('menuitem', { name: 'Datei', exact: true })
+      .click();
+    await page.getByRole('menuitem', { name: /PNG exportieren/ }).click();
+    if (toggle) await page.locator('#pngterritories').click();
+    const download = page.waitForEvent('download');
+    await page.locator('#pngsave').click();
+    const bytes = readFileSync(await (await download).path());
+    return bytes.includes(Buffer.from('Territories'));
+  };
+  expect(await exported()).toBe(true);
+  expect(await exported(true)).toBe(false);
 
   await open('zweite.cr');
   await expect(page.locator('aside')).toContainText('zweite.cr');

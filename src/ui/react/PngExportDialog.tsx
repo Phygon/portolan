@@ -68,6 +68,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
   const [showNames, setShowNames] = useState(true);
   const [showCoords, setShowCoords] = useState(true);
   const [ruler, setRuler] = useState(settings.ruler);
+  const [territories, setTerritories] = useState(settings.territories);
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
     setShowNames(true);
     setShowCoords(true);
     setRuler(view?.showRuler ?? settings.ruler);
+    setTerritories(settings.territories);
   }, [open, settings, view]);
 
   const hexPx = zoom === 'auto' ? undefined : Number(zoom);
@@ -171,6 +173,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
         showCoords,
         background: background === 'white' ? '#ffffff' : undefined,
         ruler,
+        territories,
         cartouche: settings.cartouche
           ? {
               title:
@@ -309,6 +312,13 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                   </Checkbox>
                   <Checkbox id="pngdeep" checked={deep} onChange={setDeep}>
                     Tiefsee abdunkeln
+                  </Checkbox>
+                  <Checkbox
+                    id="pngterritories"
+                    checked={territories}
+                    onChange={setTerritories}
+                  >
+                    Gebiete mit Legende
                   </Checkbox>
                 </div>
                 <div className="grid gap-1.5 text-sm">

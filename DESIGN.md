@@ -1252,7 +1252,8 @@ man selbst **ganze Inseln** benannten Gebieten zu (Teile einer Insel: später).
   zugeordneten (dann bleibt es frei). Gleiche Gebiete verschmelzen.
 - **Darstellung** (umschaltbar): „Saum“ (Grenzkolorit, Vorgabe) oder „Fläche“,
   mit Legende auf der Karte und im PNG (`territory-draw.ts`). Ansicht →
-  _Gebiete_ blendet beides aus.
+  _Gebiete_ blendet beides aus. Der PNG-Dialog hat dafür eine eigene Wahl
+  „Gebiete mit Legende“, vorbelegt wie die Ansicht.
 - **Speicherung** in localStorage je Spiel (`Spiel`-Tag), nicht je Report, damit
   die Gebiete in die nächste Runde mitgehen. Inseln werden über ein Ankerfeld
   wiedergefunden. Koordinaten gelten je Partei: Der Report einer anderen Partei

@@ -134,6 +134,8 @@ export interface ImageOptions {
   showCoords: boolean;
   ruler?: boolean | undefined;
   cartouche?: ExportRequest['cartouche'];
+  /** territories and their legend (§16); the screen view shows what it shows */
+  territories?: boolean | undefined;
   /** canvas background for the painted scopes: unset is the app's dark */
   background?: string | undefined;
   /** the chosen zoom in canvas px per hex; unset is the scope's automatic size */
@@ -203,7 +205,7 @@ export async function buildImageExport(
     background: options.background,
     ruler: options.ruler,
     cartouche: options.cartouche,
-    territories: view.territoryLayer(),
+    territories: view.territoryLayer(options.territories ?? false),
   };
   const size = exportSize(box, options.ruler);
 
@@ -308,6 +310,7 @@ function exportComment(
   if (options.showCoords) parts.push('Coordinates');
   if (scope !== 'view' && options.ruler) parts.push('Coordinate ruler');
   if (scope !== 'view' && options.cartouche) parts.push('Cartouche');
+  if (scope !== 'view' && options.territories) parts.push('Territories');
   // the chart brings its own paper
   if (scope !== 'view' && options.style !== 'chart')
     parts.push(options.background ? 'Light background' : 'Dark background');

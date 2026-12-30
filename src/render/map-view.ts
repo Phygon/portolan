@@ -418,9 +418,12 @@ export class MapView {
     this.draw();
   }
 
-  /** What to paint, `undefined` when hidden or empty; the PNG export asks too. */
-  territoryLayer(): TerritoryLayer | undefined {
-    if (!this.showTerritories) return undefined;
+  /**
+   * What to paint, `undefined` when hidden or empty. The PNG export asks too,
+   * with its own choice of whether they show.
+   */
+  territoryLayer(show = this.showTerritories): TerritoryLayer | undefined {
+    if (!show) return undefined;
     if (!this.territoryCache) {
       const cells = territoryCells(
         this.territories,
