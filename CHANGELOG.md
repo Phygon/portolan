@@ -16,6 +16,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 - **Seekarte:** Die Kompassrose zeigt die sechs Hex-Richtungen, und das Windnetz reicht auch bei großen Karten über alle Regionen
 - **Notizen:** Inselnamen und Gebiete lassen sich über „Datei“ als Datei sichern und einlesen, auch bei Verbündeten mit anderem Koordinatenursprung
 - **Inselnamen:** gelten jetzt für das ganze Spiel und bleiben beim Report der nächsten Runde erhalten
+- **Farben:** zwölf statt sieben Farben für Gebiete, Zonen und Pins, dazu eine frei wählbare
 - **Zoom:** Shift + Mausrad zoomt feiner, Strg + Mausrad springt auf feste Stufen und erreicht so wieder genau 100 %
 - **Seekarte:** Feuerwände sind jetzt eine durchgehende Flammenwand; ihre Koordinaten erscheinen wie beim Meer nur unter dem Zeiger und in der Auswahl
 

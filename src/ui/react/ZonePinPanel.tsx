@@ -3,12 +3,7 @@ import { Eye, EyeOff, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { cellCenter } from '../../render/hex.ts';
-import {
-  ZONE_COLORS,
-  type ZoneColorId,
-  zoneCenter,
-  zoneColor,
-} from '../../render/zones.ts';
+import { zoneCenter, zoneColor } from '../../render/zones.ts';
 import {
   mapViewAtom,
   overlayToolAtom,
@@ -20,40 +15,10 @@ import {
   userZonesAtom,
   zoneColorAtom,
 } from '../../state.ts';
+import { ColorStrip } from './ColorStrip.tsx';
 
 const panelClass =
   'absolute right-3 top-3 z-30 grid w-60 gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]';
-
-function ColorStrip({
-  id,
-  value,
-  noun,
-  onChange,
-}: {
-  id: string;
-  value: ZoneColorId;
-  noun: 'Zone' | 'Pin';
-  onChange: (color: ZoneColorId) => void;
-}) {
-  return (
-    <div id={id} className="flex flex-wrap gap-1.5">
-      {ZONE_COLORS.map((color) => (
-        <button
-          key={color.id}
-          type="button"
-          title={`${noun}: ${color.label}`}
-          aria-label={`${noun}Farbe ${color.label}`}
-          aria-pressed={value === color.id}
-          className={`size-5 flex-none cursor-pointer rounded-full border border-line ${
-            value === color.id ? 'ring-2 ring-white/80' : ''
-          }`}
-          style={{ backgroundColor: color.hex }}
-          onClick={() => onChange(color.id)}
-        />
-      ))}
-    </div>
-  );
-}
 
 function countText(
   current: number,

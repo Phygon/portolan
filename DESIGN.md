@@ -879,7 +879,7 @@ Polygon-Flüllung) — Renderer und Umrisscode ändern sich dann nicht.
 interface UserZone {
   id: string;
   plane: number; // Zonen leben auf einer Ebene, wie die Selektion
-  color: ZoneColorId; // feste Palette, s. u.
+  color: ZoneColorId; // Palette oder `#rrggbb`, s. u.
   shape:
     | { kind: 'disk'; center: { x: number; y: number }; radius: number }
     | { kind: 'free'; cells: [number, number][] }; // später
@@ -958,11 +958,10 @@ einer gezeichneten kollidiert, entfällt, die Zone bleibt sichtbar; Zonen sind
 benutzergezeichnet und wenige, daher ohne eigenen Cap. Die Zonenliste zeigt
 die Beschriftung statt der Füllzeile, wie die Pin-Liste.
 
-**Farben und Zeichen-Reihenfolge.** Feste Palette aus sechs Existing-Farben der
-Karte: Route-Rot `#ff6257`, See-Blau `#4fb8ff`, Amber `#ffd166`, Navy
-`#2563eb`, plus Grün `#5fd38b` und Violett `#b78bfa` zur Abgrenzung, dazu
-Anthrazit `#3d444d` als dunkler Neutralton — heller als die Marker-Casing
-`#12161c`, damit der Mittel-Punkt auch auf dunklem Terrain lesbar bleibt. Wash-Alpha
+**Farben und Zeichen-Reihenfolge.** Zwölf feste Farben (`ZONE_COLORS`, decided
+2026-12-30), auf Meer und Land unterscheidbar, dahinter „eigene Farbe“ über den
+Farbwähler des Browsers (`#rrggbb`); gleich für Zonen, Pins und Gebiete
+(`ColorStrip.tsx`). Wash-Alpha
 0.35 plus Umriss-Alpha 0.6 (Entscheidung 2026-12-10), dasselbe Rezept wie
 `LIGHTHOUSE_ZONE_FILL`/`OUTLINE`, damit sich alles als eine Familie liest.
 `drawUserZones` zeichnet neben `drawLighthouseZones`, unter den Schiffs-Icons.

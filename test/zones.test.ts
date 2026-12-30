@@ -166,6 +166,9 @@ describe('zone palette', () => {
   it('accepts only the six palette ids and falls back for anything else', () => {
     expect(isZoneColorId('red')).toBe(true);
     expect(isZoneColorId('rainbow')).toBe(false);
+    expect(isZoneColorId('#12ab9F')).toBe(true);
+    expect(isZoneColorId('#123')).toBe(false);
+    expect(zoneColor('#12ab9f').hex).toBe('#12ab9f');
     expect(isZoneColorId(undefined)).toBe(false);
     expect(zoneColor('amber')).toEqual({ hex: '#ffd166', label: 'Amber' });
     expect(zoneColor('rainbow' as ZoneColorId)).toEqual(

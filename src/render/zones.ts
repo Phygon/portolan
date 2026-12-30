@@ -123,28 +123,38 @@ export function zoneOutline(
 }
 
 /**
- * The seven fixed user-zone colours (DESIGN.md §11): hues the map already knows,
- * plus a dark neutral (Anthrazit) — lighter than the near-black marker casing
- * (`#12161c`), so its centre dot stays readable against dark terrain.
+ * The twelve preset colours of zones, pins and territories (DESIGN.md §11),
+ * told apart on sea and land; anthracite stays lighter than the near-black
+ * marker casing (`#12161c`), so a centre dot reads against dark terrain.
  */
 export const ZONE_COLORS = [
   { id: 'red', hex: '#ff6257', label: 'Rot' },
-  { id: 'blue', hex: '#4fb8ff', label: 'Blau' },
+  { id: 'orange', hex: '#f28c28', label: 'Orange' },
   { id: 'amber', hex: '#ffd166', label: 'Amber' },
-  { id: 'navy', hex: '#2563eb', label: 'Navy' },
+  { id: 'olive', hex: '#8a8f2a', label: 'Oliv' },
   { id: 'green', hex: '#5fd38b', label: 'Grün' },
+  { id: 'darkgreen', hex: '#1f7a4d', label: 'Dunkelgrün' },
+  { id: 'blue', hex: '#4fb8ff', label: 'Blau' },
+  { id: 'navy', hex: '#2563eb', label: 'Navy' },
   { id: 'violet', hex: '#b78bfa', label: 'Violett' },
+  { id: 'magenta', hex: '#d6409f', label: 'Magenta' },
+  { id: 'brown', hex: '#8b5a2b', label: 'Braun' },
   { id: 'anthracite', hex: '#3d444d', label: 'Anthrazit' },
 ] as const;
 
-export type ZoneColorId = (typeof ZONE_COLORS)[number]['id'];
+/** A preset, or a colour of one's own as `#rrggbb`. */
+export type ZoneColorId = (typeof ZONE_COLORS)[number]['id'] | `#${string}`;
+
+const isOwnColor = (id: unknown): id is `#${string}` =>
+  typeof id === 'string' && /^#[0-9a-f]{6}$/i.test(id);
 
 export function isZoneColorId(id: unknown): id is ZoneColorId {
-  return ZONE_COLORS.some((c) => c.id === id);
+  return isOwnColor(id) || ZONE_COLORS.some((c) => c.id === id);
 }
 
-/** The hex colour and German label of a palette entry. */
+/** The hex colour and German label of a colour id. */
 export function zoneColor(id: ZoneColorId): { hex: string; label: string } {
+  if (isOwnColor(id)) return { hex: id, label: 'Eigene Farbe' };
   const c = ZONE_COLORS.find((entry) => entry.id === id) ?? ZONE_COLORS[0]!;
   return { hex: c.hex, label: c.label };
 }

@@ -7,7 +7,7 @@ import {
   type TerritoryMode,
   type TerritoryState,
 } from '../../render/territory.ts';
-import { ZONE_COLORS, zoneColor } from '../../render/zones.ts';
+import { zoneColor } from '../../render/zones.ts';
 import { saveTerritories } from '../../settings.ts';
 import {
   overlayToolAtom,
@@ -15,6 +15,7 @@ import {
   territoriesAtom,
   territoryGroupAtom,
 } from '../../state.ts';
+import { ColorStrip } from './ColorStrip.tsx';
 import { Button } from './primitives.tsx';
 
 const MODES: readonly [TerritoryMode, string][] = [
@@ -98,28 +99,19 @@ export function TerritoryPanel() {
         ))}
       </div>
       {current && (
-        <div className="flex flex-wrap gap-1.5">
-          {ZONE_COLORS.map((color) => (
-            <button
-              key={color.id}
-              type="button"
-              aria-label={`Gebietsfarbe ${color.label}`}
-              aria-pressed={current.color === color.id}
-              className={`size-5 flex-none cursor-pointer rounded-full border border-line ${
-                current.color === color.id ? 'ring-2 ring-white/80' : ''
-              }`}
-              style={{ backgroundColor: color.hex }}
-              onClick={() =>
-                change({
-                  ...state,
-                  groups: state.groups.map((g) =>
-                    g.id === current.id ? { ...g, color: color.id } : g,
-                  ),
-                })
-              }
-            />
-          ))}
-        </div>
+        <ColorStrip
+          id="areacolors"
+          value={current.color}
+          noun="Gebiet"
+          onChange={(color) =>
+            change({
+              ...state,
+              groups: state.groups.map((g) =>
+                g.id === current.id ? { ...g, color } : g,
+              ),
+            })
+          }
+        />
       )}
       <Button
         id="area-add"

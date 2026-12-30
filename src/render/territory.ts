@@ -48,7 +48,20 @@ export const emptyTerritories = (): TerritoryState => ({
 export function addGroup(state: TerritoryState, id: string): TerritoryState {
   const used = new Set(state.groups.map((g) => g.color));
   // blue first: it reads well on land and sea, and red is the second voice
-  const order: ZoneColorId[] = ['navy', 'red', 'green', 'violet', 'amber'];
+  const order: ZoneColorId[] = [
+    'navy',
+    'red',
+    'green',
+    'violet',
+    'amber',
+    'orange',
+    'magenta',
+    'darkgreen',
+    'brown',
+    'olive',
+    'blue',
+    'anthracite',
+  ];
   const color =
     order.find((c) => !used.has(c)) ??
     ZONE_COLORS[state.groups.length % ZONE_COLORS.length]!.id;
