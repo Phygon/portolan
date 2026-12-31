@@ -1258,6 +1258,7 @@ allen Stilen, Farben aus `StyleTheme.frame`:
 
 - Der **Rand** liegt am Bildschirm über den Kartenkanten und läuft beim Verschieben
   mit (Ansicht, Default aus); im PNG bekommt er einen eigenen Streifen um das Bild.
+  Dort hält die Karte ein halbes Feld Abstand zu ihm (2026-12-31).
   Die y-Zahlen gelten für die ganze Zeile. Die x-Spalten laufen schräg, oben und
   unten stehen daher verschiedene Zahlen. Weit herausgezoomt trägt nur noch jedes
   2., 5., 10. … Hex eine Zahl.

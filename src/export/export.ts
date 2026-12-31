@@ -228,7 +228,7 @@ export async function buildImageExport(
   const island = options.scope === 'island' ? view.selectedLandmass : undefined;
   // A chosen zoom is honoured exactly — the pixel budget no longer shrinks it,
   // it decides instead *how* the file is painted (one canvas or bands).
-  const box = windowFor(view, options.scope, options.hexPx);
+  const box = windowFor(view, options.scope, options.hexPx, options.ruler);
   if (
     !box ||
     (options.scope === 'island' && !island) ||
@@ -407,7 +407,10 @@ function windowFor(
   view: MapView,
   scope: ImageScope,
   hexPx?: number,
+  ruler = false,
 ): ExportWindow | undefined {
+  // Luft zum Koordinatenrand: sonst stößt er an die äußersten Hexspitzen.
+  const rings = ruler ? 0.5 : 0;
   const budget =
     hexPx === undefined
       ? {}
@@ -419,6 +422,7 @@ function windowFor(
     return exportWindow(view.currentBounds, {
       ...budget,
       ...(hexPx === undefined ? {} : { hexPx }),
+      rings,
     });
   if (scope === 'selection') {
     const cells = view.selectionRegions();
@@ -426,6 +430,7 @@ function windowFor(
       ? exportWindow(boundsOf(cells), {
           ...budget,
           hexPx: hexPx ?? NATIVE_HEX_PX,
+          rings,
         })
       : undefined;
   }
@@ -451,7 +456,7 @@ export function planImage(
   ruler = false,
 ): { width: number; height: number; hexPx?: number } | undefined {
   if (scope === 'view') return view.viewSize;
-  const box = windowFor(view, scope, hexPx);
+  const box = windowFor(view, scope, hexPx, ruler);
   return box && { ...exportSize(box, ruler), hexPx: box.hexPx };
 }
 
