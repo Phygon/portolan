@@ -42,6 +42,10 @@ Toolkit). Its `datafile.cpp` (`datakey::parse`, `datablock::parse`,
 
 Vor dem Abgeben von Code-Änderungen müssen `typecheck`, `check`, `test` und
 `test:e2e` grün sein (`build` zusätzlich bei App-Shell-/PWA-Änderungen).
+Beim Feilen an der Oberfläche reichen zwischendurch `typecheck`, `check` und die
+betroffene Spec (`npx playwright test <name>`); der volle Lauf kommt vor dem
+Commit (decided 2026-12-31).
+
 `check` meldet nur, er repariert nicht — Format-Fixing:
 `npx biome check --write <Dateien>`.
 
