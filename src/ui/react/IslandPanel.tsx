@@ -22,13 +22,6 @@ import {
   selectedRegionAtom,
   statusAtom,
 } from '../../state.ts';
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-  InputGroupText,
-} from './input-group.tsx';
 import { Button, Tooltip } from './primitives.tsx';
 import { SplitLands } from './SplitLands.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
@@ -185,7 +178,7 @@ export function IslandPanel() {
         Insel
       </span>
       <form
-        className="space-y-2"
+        className="min-w-0 space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
           commit();
@@ -194,10 +187,11 @@ export function IslandPanel() {
         <label htmlFor="islandname" className="sr-only">
           Inselname
         </label>
-        <InputGroup className="h-8">
-          <InputGroupInput
+        {/* biome-ignore lint/a11y/useSemanticElements: Button-Gruppe, kein Formularabschnitt */}
+        <div role="group" className="flex">
+          <input
             id="islandname"
-            className="h-8"
+            className="h-8 w-0 min-w-0 flex-1 rounded-l-md border border-r-0 border-line bg-control px-2 text-sm text-text outline-none placeholder:text-muted focus:border-accent disabled:opacity-50"
             value={draft}
             disabled={disabled}
             placeholder={
@@ -213,25 +207,24 @@ export function IslandPanel() {
               }
             }}
           />
-          <InputGroupAddon align="inline-end" className="py-0">
-            <Tooltip label="Speichern">
-              <InputGroupButton
-                type="submit"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Speichern"
-                disabled={disabled || draft.trim() === currentName}
-              >
-                <Save size={16} aria-hidden="true" />
-              </InputGroupButton>
-            </Tooltip>
-          </InputGroupAddon>
-        </InputGroup>
+          <Tooltip label="Speichern">
+            <Button
+              type="submit"
+              size="icon"
+              variant="primary"
+              className="flex-none rounded-l-none"
+              aria-label="Speichern"
+              disabled={disabled || draft.trim() === currentName}
+            >
+              <Save size={16} aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        </div>
         {landmass && (
-          <InputGroupText className="text-xs">
+          <p className="flex items-center gap-2 text-xs text-muted">
             {landmass.cells.length} Hex
             {renamed ? ' · im Browser umbenannt' : ''}
-          </InputGroupText>
+          </p>
         )}
         {parts.length > 1 && mergedName && (
           <Button
@@ -262,7 +255,7 @@ export function IslandPanel() {
           </Button>
         )}
         {former !== undefined && (
-          <InputGroupText className="text-xs">
+          <p className="flex items-center gap-2 text-xs text-muted">
             früher: {renameName(former)}
             <button
               type="button"
@@ -272,7 +265,7 @@ export function IslandPanel() {
             >
               übernehmen
             </button>
-          </InputGroupText>
+          </p>
         )}
       </form>
       <label htmlFor="islandnew" className="text-[11px] text-muted">

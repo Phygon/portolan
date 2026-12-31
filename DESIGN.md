@@ -391,8 +391,7 @@ ausgewählten Hexes über dessen `islandKey`.
 Speichern schreibt den Namen pro Bericht mit `saveIslandName` in den Browser-Speicher;
 das MapView und die CR-/PNG-Exporte verwenden dieselben Umbenennungen. Ein leerer Name
 entfernt nur die Browser-Umbenennung, der eigene `Insel`-Tag des Berichts bleibt Fallback.
-Die Input-Group stammt aus shadcn/ui (`src/ui/react/input-group.tsx`) und verwendet
-`cn` sowie `class-variance-authority`; ihre Farbtöne sind an Portolan angepasst.
+Namensfeld und Speichern-Button bilden eine Button-Gruppe (decided 2026-12-31).
 Die Kartenbibliothek ist umgesetzt. Der Ansicht-Menü-Slice (2026-12-29)
 ergänzt die sechs fehlenden Referenz-Schalter für Animationen, Koordinatenrand,
 Häfen/Leuchttürme, Schiffe, Anlandbarkeit und Leuchtturm-Radius; ihre Werte bleiben
