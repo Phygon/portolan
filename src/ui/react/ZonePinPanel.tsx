@@ -16,6 +16,7 @@ import {
   zoneColorAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
+import { Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 function countText(
@@ -100,46 +101,51 @@ export function ZonePanel() {
                 selected?.id === zone.id ? 'bg-control' : ''
               }`}
             >
-              <button
-                type="button"
-                title={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}
-                aria-label={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}
-                className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
-                style={{
-                  borderColor: colorInfo.hex,
-                  backgroundColor: zone.hidden ? 'transparent' : colorInfo.hex,
-                }}
-                onClick={() => view?.setZoneHidden(zone.id, !zone.hidden)}
-              >
-                {zone.hidden ? (
-                  <EyeOff size={10} aria-hidden="true" />
-                ) : (
-                  <Eye size={10} aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                title="Klick zentriert die Karte auf die Zone"
-                className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
-                onClick={() => {
-                  if (!view) return;
-                  view.selectZone(zone.id);
-                  const center = zoneCenter(zone);
-                  const { px, py } = cellCenter(center.x, center.y);
-                  view.centerOn(px, py);
-                }}
-              >
-                {label}
-              </button>
-              <button
-                type="button"
-                title="Zone löschen"
-                aria-label={`Zone ${index + 1} löschen`}
-                className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
-                onClick={() => view?.deleteZone(zone.id)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
+              <Tooltip label={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}>
+                <button
+                  type="button"
+                  aria-label={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}
+                  className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
+                  style={{
+                    borderColor: colorInfo.hex,
+                    backgroundColor: zone.hidden
+                      ? 'transparent'
+                      : colorInfo.hex,
+                  }}
+                  onClick={() => view?.setZoneHidden(zone.id, !zone.hidden)}
+                >
+                  {zone.hidden ? (
+                    <EyeOff size={10} aria-hidden="true" />
+                  ) : (
+                    <Eye size={10} aria-hidden="true" />
+                  )}
+                </button>
+              </Tooltip>
+              <Tooltip label="Klick zentriert die Karte auf die Zone">
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
+                  onClick={() => {
+                    if (!view) return;
+                    view.selectZone(zone.id);
+                    const center = zoneCenter(zone);
+                    const { px, py } = cellCenter(center.x, center.y);
+                    view.centerOn(px, py);
+                  }}
+                >
+                  {label}
+                </button>
+              </Tooltip>
+              <Tooltip label="Zone löschen">
+                <button
+                  type="button"
+                  aria-label={`Zone ${index + 1} löschen`}
+                  className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
+                  onClick={() => view?.deleteZone(zone.id)}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           );
         })}
@@ -217,45 +223,48 @@ export function PinPanel() {
                 selected?.id === pin.id ? 'bg-control' : ''
               }`}
             >
-              <button
-                type="button"
-                title={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}
-                aria-label={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}
-                className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
-                style={{
-                  borderColor: colorInfo.hex,
-                  backgroundColor: pin.hidden ? 'transparent' : colorInfo.hex,
-                }}
-                onClick={() => view?.setPinHidden(pin.id, !pin.hidden)}
-              >
-                {pin.hidden ? (
-                  <EyeOff size={10} aria-hidden="true" />
-                ) : (
-                  <Eye size={10} aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                title="Klick zentriert die Karte auf den Pin"
-                className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
-                onClick={() => {
-                  if (!view) return;
-                  view.selectPin(pin.id);
-                  const { px, py } = cellCenter(pin.x, pin.y);
-                  view.centerOn(px, py);
-                }}
-              >
-                {label}
-              </button>
-              <button
-                type="button"
-                title="Pin löschen"
-                aria-label={`Pin ${index + 1} löschen`}
-                className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
-                onClick={() => view?.deletePin(pin.id)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
+              <Tooltip label={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}>
+                <button
+                  type="button"
+                  aria-label={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}
+                  className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
+                  style={{
+                    borderColor: colorInfo.hex,
+                    backgroundColor: pin.hidden ? 'transparent' : colorInfo.hex,
+                  }}
+                  onClick={() => view?.setPinHidden(pin.id, !pin.hidden)}
+                >
+                  {pin.hidden ? (
+                    <EyeOff size={10} aria-hidden="true" />
+                  ) : (
+                    <Eye size={10} aria-hidden="true" />
+                  )}
+                </button>
+              </Tooltip>
+              <Tooltip label="Klick zentriert die Karte auf den Pin">
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
+                  onClick={() => {
+                    if (!view) return;
+                    view.selectPin(pin.id);
+                    const { px, py } = cellCenter(pin.x, pin.y);
+                    view.centerOn(px, py);
+                  }}
+                >
+                  {label}
+                </button>
+              </Tooltip>
+              <Tooltip label="Pin löschen">
+                <button
+                  type="button"
+                  aria-label={`Pin ${index + 1} löschen`}
+                  className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
+                  onClick={() => view?.deletePin(pin.id)}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           );
         })}

@@ -133,8 +133,7 @@ export function SelectionPanel() {
       </div>
       <SelectionTerritory />
       <p className="text-[11px] leading-snug text-muted text-pretty">
-        Klick: Hex umschalten · Drag: malen · Rechts-Drag: Karte verschieben ·
-        Esc oder Rechtsklick: beenden
+        Klick: Hex umschalten · Drag: malen · Esc oder Rechtsklick: beenden
       </p>
     </ToolPanel>
   );

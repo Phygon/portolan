@@ -38,7 +38,7 @@ import {
   territoryGroupAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-import { Button } from './primitives.tsx';
+import { Button, Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 const MODES: readonly [TerritoryMode, string][] = [
@@ -79,17 +79,18 @@ function GroupRow({
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {children(
-        <button
-          {...attributes}
-          {...listeners}
-          ref={setActivatorNodeRef}
-          type="button"
-          aria-label={`${group.name} verschieben`}
-          title="Ziehen: Reihenfolge ändern · Doppelklick: hinspringen"
-          onDoubleClick={onShow}
-          className="size-3.5 flex-none cursor-grab touch-none rounded-sm border border-line active:cursor-grabbing"
-          style={{ backgroundColor: zoneColor(group.color).hex }}
-        />,
+        <Tooltip label="Ziehen: Reihenfolge ändern · Doppelklick: hinspringen">
+          <button
+            {...attributes}
+            {...listeners}
+            ref={setActivatorNodeRef}
+            type="button"
+            aria-label={`${group.name} verschieben`}
+            onDoubleClick={onShow}
+            className="size-3.5 flex-none cursor-grab touch-none rounded-sm border border-line active:cursor-grabbing"
+            style={{ backgroundColor: zoneColor(group.color).hex }}
+          />
+        </Tooltip>,
       )}
     </div>
   );
@@ -192,14 +193,16 @@ export function TerritoryPanel() {
                         })
                       }
                     />
-                    <button
-                      type="button"
-                      aria-label={`${group.name} löschen`}
-                      className="cursor-pointer text-muted hover:text-text"
-                      onClick={() => change(removeGroup(state, group.id))}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
+                    <Tooltip label="Gebiet löschen">
+                      <button
+                        type="button"
+                        aria-label={`${group.name} löschen`}
+                        className="cursor-pointer text-muted hover:text-text"
+                        onClick={() => change(removeGroup(state, group.id))}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
                   </>
                 )}
               </GroupRow>
@@ -262,8 +265,8 @@ export function TerritoryPanel() {
       </div>
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen · Farbfeld
-        ziehen: Reihenfolge · Rechts-Drag: Karte verschieben · Esc oder
-        Rechtsklick: beenden
+        ziehen: Reihenfolge, Doppelklick: hinspringen · Esc oder Rechtsklick:
+        beenden
       </p>
     </ToolPanel>
   );

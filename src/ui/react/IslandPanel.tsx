@@ -29,7 +29,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from './input-group.tsx';
-import { Button } from './primitives.tsx';
+import { Button, Tooltip } from './primitives.tsx';
 import { SplitLands } from './SplitLands.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
@@ -214,16 +214,17 @@ export function IslandPanel() {
             }}
           />
           <InputGroupAddon align="inline-end" className="py-0">
-            <InputGroupButton
-              type="submit"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Speichern"
-              title="Speichern"
-              disabled={disabled || draft.trim() === currentName}
-            >
-              <Save size={16} aria-hidden="true" />
-            </InputGroupButton>
+            <Tooltip label="Speichern">
+              <InputGroupButton
+                type="submit"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Speichern"
+                disabled={disabled || draft.trim() === currentName}
+              >
+                <Save size={16} aria-hidden="true" />
+              </InputGroupButton>
+            </Tooltip>
           </InputGroupAddon>
         </InputGroup>
         {landmass && (
