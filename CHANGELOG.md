@@ -11,20 +11,36 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-31
 
-- **Routen-Werkzeug:** Ziele nacheinander anklicken, Wegart wählen (auch „An der Küste“) und einzeln zurücknehmen; Rechtsklick auf den Knopf blendet die Route aus
+- **Neue Oberfläche:**
+  - Werkzeuge stehen links neben der Karte, die geladene Karte und die Ebene rechts in der Kopfzeile
+  - Zoombefehle als Knopfgruppe: vorige Ansicht, Ebene oder Markiertes einpassen, Zoomstufe
+  - Zonen, Pins und Gebiete am Werkzeugknopf ausblenden (Rechtsklick, langes Drücken oder Shift+Taste)
+  - Tastenkürzel für Werkzeuge und Zoom, genannt in den Tooltips
+  - Das Ansichtsmenü ist neu geordnet, der PNG-Dialog verwendet dieselben Namen
+  - Kontextmenüs lassen sich mit den Pfeiltasten bedienen
+- **Routen-Werkzeug:**
+  - Ziele nacheinander anklicken, Wegart wählen (auch „An der Küste“), einzeln zurücknehmen oder löschen
   - Schiffe legen nur von ihrer Küste aus ab (im Panel wählbar) und landen nur in Ebene, Wald oder an einem Hafen; Boote überall
+  - Rechtsklick auf den Knopf blendet die Route aus
 - **Insel-Werkzeug:** Inseln benennen, Grenzen durch Malen verschieben, ganze Landmassen zusammenfassen und geteilte in einer Liste finden
-- **Zum Gebiet springen:** Doppelklick auf das Farbfeld im Gebiete-Werkzeug
-- **Gebiete auf Inselteilen:** Markierte Felder lassen sich einem Gebiet zuordnen, etwa wenn sich eine Allianz eine Insel teilt
-- **Gebiete:** Die Reihenfolge in Liste und Legende lässt sich durch Ziehen am Farbfeld ändern
 - **Inseln:**
   - Liegen mehrere Inselnamen auf einer Landmasse, hat jeder seinen eigenen Teil
   - Jedes Feld gehört zum nächstgelegenen Namen; Markieren, Umbenennen und Gebiete gelten je Teil
   - Bringt ein neuer Report einen anderen Namen, gilt dieser statt der eigenen Umbenennung
   - Der eigene Name lässt sich unter „Inselname“ wieder übernehmen
+- **Gebiete:**
+  - Markierte Felder lassen sich einem Gebiet zuordnen, etwa wenn sich eine Allianz eine Insel teilt
+  - Doppelklick auf das Farbfeld springt zum Gebiet
+  - Die Reihenfolge in Liste und Legende lässt sich durch Ziehen am Farbfeld ändern
+  - Große Flächen mit Shift+Ziehen als Lasso umranden
+  - Malen auf großen Karten ist flüssig und verliert keine Felder mehr
 - **Monster auf der Karte:** Drachen, Seeschlangen und Untote haben ein eigenes Zeichen
   - Die Statuszeile und das Regions-Panel nennen Art und Anzahl
   - Abschaltbar unter „Ansicht“ → „Monster“
+- **Bewegung auf der Karte:** Schiffe auf dem Ozean, Seeschlangen und Drachen schaukeln; in der Seekarte drehen sich Mahlströme und rauchen aktive Vulkane
+- **Schiffszeichen:** zeigt den größten Schiffstyp der Region, nicht mehr den größten Konvoi
+- **Schriften:** Roboto und, in der Seekarte, Alegreya sind eingebaut und sehen überall gleich aus, auch im PNG-Export
+- **PNG-Export:** Der Koordinatenrand schneidet die äußeren Regionen nicht mehr an
 
 ## 2026-12-30
 
