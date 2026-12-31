@@ -49,12 +49,14 @@ vollen Lauf nie von sich aus starten — nur auf Anfrage oder vor einem Deployme
 `check` meldet nur, er repariert nicht — Format-Fixing:
 `npx biome check --write <Dateien>`.
 
-`npm run test:e2e` startet einen eigenen Vite auf Port 59173 (`--strictPort`)
-— damit ein laufender Dev-Server auf 5001 die Tests nie blockiert. Chromium muss
-einmal installiert sein: `npx playwright install chromium`.
+`npm run test:e2e` baut und startet `vite preview` auf Port 59173
+(`--strictPort`) — damit ein laufender Dev-Server auf 5001 die Tests nie
+blockiert. React-Entwicklungswarnungen sieht man so nur im Dev-Server.
+Chromium muss einmal installiert sein: `npx playwright install chromium`.
 
 PWA: der Service Worker (`dist/sw.js`) entsteht nur im Build — im Dev-Server
-läuft bewusst kein SW (keine alten Caches in Tests/Entwicklung).
+läuft bewusst kein SW (keine alten Caches beim Entwickeln). Die e2e-Tests
+laufen gegen den Build, jeder Test in einem frischen Browser-Kontext.
 Manifest-Icons (`public/pwa-192.png`, `pwa-512.png`) stammen aus
 `favicon.svg` (inkscape); nach Icon-Änderungen neu rastern.
 

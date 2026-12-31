@@ -7,14 +7,18 @@ const PORT = 59173;
 
 export default defineConfig({
   testDir: './e2e',
+  // jeder Test hat seinen eigenen Browser-Kontext, also auch eigene Daten
+  fullyParallel: true,
+  workers: 4,
   use: {
     baseURL: `http://localhost:${PORT}`,
   },
   webServer: {
-    // --bypass-lock: Vite 8 verweigert einen zweiten Dev-Server, während
-    // einer läuft (command-lock) — für die Tests ist das egal.
-    command: `npm run dev -- --port ${PORT} --strictPort --bypass-lock`,
+    // gegen den Build: deutlich schneller als der Dev-Server, und getestet
+    // wird, was ausgeliefert wird. Nie wiederverwenden — ein liegengebliebener
+    // Preview-Server zeigte einen alten Stand.
+    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 });
