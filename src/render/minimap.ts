@@ -41,6 +41,7 @@ export class Minimap {
     this.onDown = (e) => {
       this.dragging = true;
       canvas.setPointerCapture(e.pointerId);
+      this.view.remember(); // once per click or drag
       this.center(e);
     };
     this.onMove = (e) => {

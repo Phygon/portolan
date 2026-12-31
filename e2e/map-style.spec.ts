@@ -34,7 +34,7 @@ test('React-Kartenstil: Seekarte sofort, in der Legende und nach dem Reload', as
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
 
@@ -58,7 +58,7 @@ test('React-Kartenstil: Seekarte sofort, in der Legende und nach dem Reload', as
   await expect(swatch).toHaveCSS('background-image', 'none');
 
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await expect.poll(() => warmCorner(page)).toBe(true);

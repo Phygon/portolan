@@ -7,7 +7,7 @@ async function openTiny(page: Page): Promise<void> {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
 }
@@ -89,7 +89,7 @@ test('React-Zonen und Pins: zeichnen, beschriften und nach Reload behalten', asy
   await expect(page.locator('#pinlist')).toContainText('Fähre');
 
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await page.locator('#zonetool').click();
@@ -178,7 +178,7 @@ test('React-Auswahl-zu-Zone bleibt nach einem Reload erhalten', async ({
   // Report- und Session-Save laufen debounced; vor dem Reload abwarten.
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await page.locator('#zonetool').click();
@@ -261,7 +261,7 @@ test('React-Ansicht blendet Zonen und Pins aus, ohne ihre Listen zu löschen', a
   await viewButton.click();
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await viewButton.click();
@@ -378,7 +378,7 @@ test('React-Zonen: Randgriff ändert Radius und bleibt nach Reload', async ({
   await expect.poll(radiusInList).toBe(0);
 
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await page.locator('#zonetool').click();

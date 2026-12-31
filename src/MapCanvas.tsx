@@ -14,6 +14,7 @@ import { FlipbookOverlay, TerrainSprites } from './render/sprites.ts';
 import {
   exportingAtom,
   exportProgressAtom,
+  hasRouteAtom,
   hoveredRegionAtom,
   islandRenamesAtom,
   loadingAtom,
@@ -74,6 +75,7 @@ export function MapCanvas({
   const setMapView = useSetAtom(mapViewAtom);
   const overlayTool = useAtomValue(overlayToolAtom);
   const setMarkedRegions = useSetAtom(markedRegionsAtom);
+  const setHasRoute = useSetAtom(hasRouteAtom);
   const setSelectedZone = useSetAtom(selectedZoneAtom);
   const setSelectedPin = useSetAtom(selectedPinAtom);
   const setStatus = useSetAtom(statusAtom);
@@ -107,6 +109,8 @@ export function MapCanvas({
       });
     };
     view.onSelectionChange = () => setMarkedRegions(view.selectionRegions());
+    view.onRouteChange = setHasRoute;
+    setHasRoute(false);
     setMarkedRegions([]);
     setTerrainSprites(null);
 
@@ -169,6 +173,7 @@ export function MapCanvas({
     setSelected,
     setMapView,
     setMarkedRegions,
+    setHasRoute,
     setTerrainSprites,
     setViewport,
     viewRef,

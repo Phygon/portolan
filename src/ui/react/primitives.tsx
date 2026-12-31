@@ -295,6 +295,8 @@ export interface SelectProps<T extends string> {
   options: readonly SelectOption<T>[];
   onValueChange: (value: T) => void;
   disabled?: boolean;
+  /** die Beschriftung nur für Screenreader */
+  hideLabel?: boolean;
 }
 
 /** Base-UI-Select mit den Tailwind-Klassen der Shell. */
@@ -305,6 +307,7 @@ export function Select<T extends string>({
   options,
   onValueChange,
   disabled,
+  hideLabel,
 }: SelectProps<T>) {
   return (
     <div className="grid gap-1 text-sm">
@@ -317,7 +320,9 @@ export function Select<T extends string>({
         }}
         modal={false}
       >
-        <BaseSelect.Label className="cursor-default text-muted">
+        <BaseSelect.Label
+          className={hideLabel ? 'sr-only' : 'cursor-default text-muted'}
+        >
           {label}
         </BaseSelect.Label>
         <BaseSelect.Trigger

@@ -30,7 +30,8 @@ test('React-Sidebar gibt ihren Platz an die Karte zurück', async ({ page }) => 
   const mainWidth = await page
     .locator('main')
     .evaluate((element) => element.getBoundingClientRect().width);
-  expect(after.width).toBe(mainWidth);
+  const toolbar = (await page.locator('#toolbar').boundingBox())!;
+  expect(after.width).toBe(mainWidth - toolbar.width);
   expect(after.width).toBeGreaterThan(before.width);
 });
 
@@ -130,7 +131,7 @@ test('React-Shell lädt einen CR-Bericht und rendert die Karte', async ({
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
   await expect(page).toHaveTitle('Portolan · tiny');
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
   await expect(page.locator('#map')).toBeVisible();
@@ -177,7 +178,7 @@ test('React-Drop-Zone reagiert auf Datei-Drag über leerer und offener Karte', a
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
   await expect(page.locator('#drop')).toBeHidden();

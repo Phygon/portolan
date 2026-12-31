@@ -65,7 +65,7 @@ test('React-Prompt: eine andere Karte verwirft Prompt und Antwort-Stapel', async
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny2.cr'));
-  await expect(page.locator('aside')).toContainText('tiny2.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny2.cr', {
     timeout: 15_000,
   });
   await expect(page.locator('#routeinput')).toHaveValue('');

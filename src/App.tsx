@@ -12,6 +12,7 @@ import {
   restoredViewportAtom,
   selectedRegionAtom,
   statusAtom,
+  storageNoteAtom,
   viewportAtom,
   viewSettingsAtom,
 } from './state.ts';
@@ -25,10 +26,10 @@ import { MinimapPanel } from './ui/react/MinimapPanel.tsx';
 import { NotesDialog } from './ui/react/NotesDialog.tsx';
 import { PngExportDialog } from './ui/react/PngExportDialog.tsx';
 import { RegionDetails } from './ui/react/RegionDetails.tsx';
-import { ReportPanel } from './ui/react/ReportPanel.tsx';
 import { SelectionPanel } from './ui/react/SelectionPanel.tsx';
 import { TerrainLegend } from './ui/react/TerrainLegend.tsx';
 import { TerritoryPanel } from './ui/react/TerritoryPanel.tsx';
+import { ToolBar } from './ui/react/ToolBar.tsx';
 import { TopBar } from './ui/react/TopBar.tsx';
 import { useReports } from './ui/react/useReports.ts';
 import { PinPanel, ZonePanel } from './ui/react/ZonePinPanel.tsx';
@@ -41,6 +42,7 @@ export default function App() {
   }, [report]);
   const setPlane = useSetAtom(planeAtom);
   const settings = useAtomValue(viewSettingsAtom);
+  const storageNote = useAtomValue(storageNoteAtom);
   const selected = useAtomValue(selectedRegionAtom);
   const viewport = useAtomValue(viewportAtom);
   const [status, setStatus] = useAtom(statusAtom);
@@ -119,15 +121,16 @@ export default function App() {
   return (
     <TooltipProvider>
       <div className="isolate flex h-full min-h-0 flex-col">
-        <TopBar reports={reports} viewRef={mapViewRef} />
+        <TopBar reports={reports} />
 
         <main
           className={`grid min-h-0 flex-1 ${
             settings.sidebarOpen
-              ? 'grid-cols-[minmax(0,1fr)_280px]'
-              : 'grid-cols-1'
+              ? 'grid-cols-[auto_minmax(0,1fr)_280px]'
+              : 'grid-cols-[auto_minmax(0,1fr)]'
           }`}
         >
+          <ToolBar />
           <MapCanvas
             viewRef={mapViewRef}
             onFile={loadFile}
@@ -156,7 +159,6 @@ export default function App() {
             >
               <div className="space-y-4">
                 <MinimapPanel />
-                <ReportPanel />
                 <RegionDetails viewRef={mapViewRef} />
                 <TerrainLegend viewRef={mapViewRef} />
               </div>
@@ -164,14 +166,15 @@ export default function App() {
           )}
         </main>
 
-        <footer className="border-t border-line bg-panel px-3 py-1.5 text-muted">
+        <footer className="flex gap-3 border-t border-line bg-panel px-3 py-1.5 text-muted">
           <div
             ref={statusRef}
             id="status"
             role="status"
-            className="truncate"
+            className="min-w-0 flex-1 truncate"
             title={status}
           />
+          {storageNote && <p className="text-red-400">{storageNote}</p>}
         </footer>
         <PngExportDialog viewRef={mapViewRef} />
         <NotesDialog />

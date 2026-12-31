@@ -35,14 +35,14 @@ test('React-Minimap zentriert die Karte und speichert seinen Fold-Zustand', asyn
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
 
   const minimap = page.locator('#minimap');
   await expect(page.locator('#minimapbox')).toBeVisible();
   const minimapBox = await page.locator('#minimapbox').boundingBox();
-  const reportBox = await page.locator('#reportbox').boundingBox();
+  const reportBox = await page.locator('#regionbox').boundingBox();
   if (!minimapBox || !reportBox)
     throw new Error('Minimap oder Bericht hat keine Bounding Box');
   expect(minimapBox.y).toBeLessThan(reportBox.y);

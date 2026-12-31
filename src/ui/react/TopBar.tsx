@@ -1,22 +1,16 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
-  BoxDashed,
-  CircleDashed,
   FileDown,
-  Flag,
   FolderOpen,
-  Fullscreen,
   Image as ImageIcon,
   Map as MapIcon,
-  MapPin,
   NotebookPen,
   NotebookText,
   PanelRightClose,
   PanelRightOpen,
-  TreePalm,
   X,
 } from 'lucide-react';
-import { type RefObject, useCallback, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 
 import {
   buildReportExport,
@@ -25,23 +19,21 @@ import {
   saveBlob,
 } from '../../export/export.ts';
 import { snapshotId } from '../../persistence.ts';
-import type { MapView } from '../../render/map-view.ts';
 import {
   exportingAtom,
   exportProgressAtom,
   islandRenamesAtom,
   loadingAtom,
   notesDialogAtom,
-  overlayToolAtom,
   pngDialogOpenAtom,
   reportAtom,
   statusAtom,
-  viewportAtom,
   viewSettingsAtom,
 } from '../../state.ts';
 import { BrandCard } from './BrandCard.tsx';
 import { ChangelogDialog } from './ChangelogDialog.tsx';
 import { errorMessage, megabytes } from './format.ts';
+import { LoadedMap } from './LoadedMap.tsx';
 import { MapLibrary } from './MapLibrary.tsx';
 import {
   Button,
@@ -53,45 +45,23 @@ import {
 } from './primitives.tsx';
 import type { Reports } from './useReports.ts';
 import { ViewMenu } from './ViewMenu.tsx';
-
-const TOOLS = [
-  {
-    tool: 'select',
-    id: 'selecttool',
-    label: 'Auswahl-Werkzeug',
-    Icon: BoxDashed,
-  },
-  { tool: 'zone', id: 'zonetool', label: 'Zonen-Werkzeug', Icon: CircleDashed },
-  { tool: 'pin', id: 'pintool', label: 'Pin-Werkzeug', Icon: MapPin },
-  { tool: 'area', id: 'areatool', label: 'Gebiete-Werkzeug', Icon: Flag },
-  { tool: 'island', id: 'islandtool', label: 'Insel-Werkzeug', Icon: TreePalm },
-] as const;
+import { ViewZoom } from './ViewZoom.tsx';
 
 interface TopBarProps {
   reports: Reports;
-  viewRef: RefObject<MapView | null>;
 }
 
-export function TopBar({ reports, viewRef }: TopBarProps) {
+export function TopBar({ reports }: TopBarProps) {
   const report = useAtomValue(reportAtom);
   const loading = useAtomValue(loadingAtom);
   const renames = useAtomValue(islandRenamesAtom);
   const [settings, setSettings] = useAtom(viewSettingsAtom);
-  const [overlayTool, setOverlayTool] = useAtom(overlayToolAtom);
   const [exporting, setExporting] = useAtom(exportingAtom);
   const setStatus = useSetAtom(statusAtom);
-  const setViewport = useSetAtom(viewportAtom);
   const setPngOpen = useSetAtom(pngDialogOpenAtom);
   const setNotesDialog = useSetAtom(notesDialogAtom);
   const setExportProgress = useSetAtom(exportProgressAtom);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  function toggleTool(tool: (typeof TOOLS)[number]['tool']): void {
-    if (tool === 'area' && overlayTool !== 'area') {
-      setSettings((current) => ({ ...current, territories: true }));
-    }
-    setOverlayTool(overlayTool === tool ? 'none' : tool);
-  }
 
   const exportCr = useCallback(async () => {
     if (!report || exporting) return;
@@ -209,42 +179,10 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
             <ViewMenu />
           </Menubar>
 
-          <hr
-            aria-orientation="vertical"
-            className="mx-1 h-6 w-px shrink-0 border-0 bg-line"
-          />
-
-          {TOOLS.map(({ tool, id, label, Icon }) => (
-            <Tooltip key={tool} label={label}>
-              <Button
-                variant="outline"
-                id={id}
-                aria-label={label}
-                aria-pressed={overlayTool === tool}
-                size="icon"
-                disabled={!report || exporting}
-                onClick={() => toggleTool(tool)}
-              >
-                <Icon size={16} aria-hidden="true" />
-              </Button>
-            </Tooltip>
-          ))}
-          <Tooltip label="Ganze Ebene einpassen">
-            <Button
-              variant="outline"
-              aria-label="Karte einpassen"
-              size="icon"
-              disabled={!report}
-              onClick={() => {
-                const view = viewRef.current;
-                if (!view) return;
-                view.fit();
-                setViewport(view.viewport);
-              }}
-            >
-              <Fullscreen size={16} aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          <ViewZoom />
+        </div>
+        <div className="ml-auto flex min-w-0 items-center gap-3">
+          <LoadedMap />
         </div>
         <Tooltip
           label={
@@ -257,7 +195,6 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
               settings.sidebarOpen ? 'Sidebar ausblenden' : 'Sidebar einblenden'
             }
             size="icon"
-            className="ml-auto"
             onClick={() =>
               setSettings((current) => ({
                 ...current,

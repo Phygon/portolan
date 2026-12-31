@@ -30,7 +30,7 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
 
   await page.goto('/');
   await open('erste.cr');
-  await expect(page.locator('aside')).toContainText('erste.cr');
+  await expect(page.locator('#report-detail')).toContainText('erste.cr');
   await page.locator('#areatool').click();
   await page.locator('#map').click();
   await expect(page.getByLabel('Gebietsname')).toHaveValue('Gebiet 1');
@@ -39,13 +39,17 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await expect.poll(book).toEqual([1, 'fill']);
 
   // double click on the swatch brings the territory back into the window
-  const before = await page.locator('#side').textContent();
+  const before = await page.locator('#report-detail').textContent();
   await page.locator('#map').hover();
   await page.mouse.wheel(0, -600);
-  await expect.poll(() => page.locator('#side').textContent()).not.toBe(before);
-  const zoomed = await page.locator('#side').textContent();
+  await expect
+    .poll(() => page.locator('#report-detail').textContent())
+    .not.toBe(before);
+  const zoomed = await page.locator('#report-detail').textContent();
   await page.getByRole('button', { name: 'Gebiet 1 verschieben' }).dblclick();
-  await expect.poll(() => page.locator('#side').textContent()).not.toBe(zoomed);
+  await expect
+    .poll(() => page.locator('#report-detail').textContent())
+    .not.toBe(zoomed);
 
   await page.locator('#map').click({ button: 'right' });
   await expect(page.locator('#areapanel')).toBeHidden();
@@ -68,7 +72,7 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   expect(await exported(true)).toBe(false);
 
   await open('zweite.cr');
-  await expect(page.locator('aside')).toContainText('zweite.cr');
+  await expect(page.locator('#report-detail')).toContainText('zweite.cr');
   await page.locator('#areatool').click();
   await expect(page.getByLabel('Gebietsname')).toHaveValue('Gebiet 1');
   await expect.poll(book).toEqual([1, 'fill']);
@@ -80,7 +84,7 @@ test('Gebiete: markierte Hexe einem zweiten Gebiet geben', async ({ page }) => {
   await page
     .locator('input[type="file"]')
     .setInputFiles({ name: 'a.cr', mimeType: 'text/plain', buffer: report() });
-  await expect(page.locator('aside')).toContainText('a.cr');
+  await expect(page.locator('#report-detail')).toContainText('a.cr');
   await page.locator('#areatool').click();
   await page.locator('#map').click();
   await page.getByRole('button', { name: /Neues Gebiet/ }).click();
@@ -110,7 +114,7 @@ test('Gebiete: Reihenfolge per Farbfeld ziehen', async ({ page }) => {
     mimeType: 'text/plain',
     buffer: report(),
   });
-  await expect(page.locator('aside')).toContainText('karte.cr');
+  await expect(page.locator('#report-detail')).toContainText('karte.cr');
   await page.locator('#areatool').click();
   for (let i = 0; i < 3; i++) await page.locator('#area-add').click();
   const names = () =>
@@ -152,7 +156,7 @@ test('Gebiete: Shift+Ziehen umrandet, im Gebiet begonnen nimmt es weg', async ({
   await page
     .locator('input[type="file"]')
     .setInputFiles({ name: 'l.cr', mimeType: 'text/plain', buffer: report() });
-  await expect(page.locator('aside')).toContainText('l.cr');
+  await expect(page.locator('#report-detail')).toContainText('l.cr');
   await page.locator('#areatool').click();
   const book = () =>
     page.evaluate(() => {

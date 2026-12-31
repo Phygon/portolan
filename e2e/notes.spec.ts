@@ -40,13 +40,13 @@ test('Notizen: Inselname bleibt in der nächsten Runde und geht an Verbündete',
 
   await page.goto('/');
   await open(page, 'eins.cr', report(1, 0));
-  await expect(page.locator('aside')).toContainText('eins.cr');
+  await expect(page.locator('#report-detail')).toContainText('eins.cr');
   await pickIsland(page);
   await page.locator('#islandname').fill('Aldoran');
   await page.locator('#islandname').press('Enter');
 
   await open(page, 'zwei.cr', report(2, 0));
-  await expect(page.locator('aside')).toContainText('zwei.cr');
+  await expect(page.locator('#report-detail')).toContainText('zwei.cr');
   await pickIsland(page);
   await expect(page.locator('#islandname')).toHaveValue('Aldoran');
 
@@ -59,7 +59,7 @@ test('Notizen: Inselname bleibt in der nächsten Runde und geht an Verbündete',
   const ally = await context.newPage();
   await ally.goto('/');
   await open(ally, 'ally.cr', report(2, 40));
-  await expect(ally.locator('aside')).toContainText('ally.cr');
+  await expect(ally.locator('#report-detail')).toContainText('ally.cr');
   await menu(ally, /Notizen importieren/);
   await ally.locator('#notesfile').setInputFiles({
     name: 'notizen.json',

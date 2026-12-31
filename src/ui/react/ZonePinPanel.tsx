@@ -127,6 +127,7 @@ export function ZonePanel() {
                     view.selectZone(zone.id);
                     const center = zoneCenter(zone);
                     const { px, py } = cellCenter(center.x, center.y);
+                    view.remember();
                     view.centerOn(px, py);
                   }}
                 >
@@ -243,6 +244,7 @@ export function PinPanel() {
                     if (!view) return;
                     view.selectPin(pin.id);
                     const { px, py } = cellCenter(pin.x, pin.y);
+                    view.remember();
                     view.centerOn(px, py);
                   }}
                 >

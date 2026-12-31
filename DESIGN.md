@@ -274,7 +274,9 @@ src/ui/react/PngExportDialog.tsx
                          React-PNG-Dialog mit Base UI
 src/main.tsx             React-Einstieg
 src/App.tsx              React-Shell: Layout und Verdrahtung
-src/ui/react/TopBar.tsx  Datei-Menü, Werkzeuge, Sidebar-Schalter (Ansicht: ViewMenu.tsx)
+src/ui/react/TopBar.tsx  Datei-Menü, Sidebar-Schalter (Ansicht: ViewMenu.tsx)
+src/ui/react/ToolBar.tsx Werkzeugspalte links neben der Karte
+src/ui/react/LoadedMap.tsx geladene Karte und Ebenenauswahl in der Kopfzeile
 src/ui/react/useReports.ts
                          Parser-Worker, Laden, Wiederherstellen, Kartenbibliothek
 src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
@@ -402,14 +404,27 @@ Terrain-Legende. Die Details zeigen die modellierten Regionsfelder und Schiffe;
 numerische Roh-Tags werden in diesem Panel noch nicht angezeigt. Die Legende
 verwendet dieselbe Kontextregel wie die Regionsdetails:
 Regionsauswahl, dann Insel der gewählten Region, sonst der Gesamtbericht.
-`reportOpen`, `terrainOpen` und `regionOpen` bleiben in den View-Settings
-persistiert; der Bericht ist ebenfalls ein Fold und seine Ebenenauswahl verwendet
-das Base-UI-`Select` in `ReportPanel.tsx`. Die Berichtsdetails stehen im selben
-zweispaltigen `<dl>`-Grid wie die Regionsdetails (`#report-detail`): Name,
-Regionen, Ebenen, optional Spiel/Runde und Zoom; Speicherhinweis und Ebenenselektor
-bleiben darunter. Die Swatches folgen `flatColor` und
-den geladenen Classic-Sprites. Die Minimap steht in der Sidebar oberhalb des
-Berichts (`#minimapbox` vor `#reportbox`) und verwendet `src/render/minimap.ts`;
+`terrainOpen` und `regionOpen` bleiben in den View-Settings
+persistiert.
+
+**Werkzeugspalte und Kartenanzeige** (decided 2026-12-31): Die Werkzeuge stehen
+senkrecht links neben der Karte. Neben _Ansicht_ steht eine Knopfgruppe: zurück
+zur Ansicht vor dem letzten Sprung (Einpassen, Zoomstufe, Suche, Listen,
+Minimap; Verschieben und Mausrad zählen nicht), ganze
+Ebene einpassen, das Markierte einpassen (Auswahl, sonst
+Route, sonst Insel der gewählten Region), Zoomstufe (Klick: 100 %).
+Dabei kommt die gewählte Region in die Mitte, wenn sie im Bild ist; sonst bleibt
+die Bildmitte, über leerer Karte die ihr nächste Region.
+Rechts in
+der Kopfzeile stehen Name und Runde der geladenen Karte und die Ebenenauswahl
+(`#plane-select`); beim Darüberfahren oder Fokus erscheinen die Berichtsdetails
+(`#report-detail`: Name, Regionen, Ebenen, optional Spiel/Runde, Zoom). Der
+Speicherhinweis steht in der Statuszeile. Der Abschnitt _Bericht_ der
+Seitenleiste ist damit entfallen.
+
+Die Swatches folgen `flatColor` und
+den geladenen Classic-Sprites. Die Minimap steht oben in der
+Sidebar (`#minimapbox`) und verwendet `src/render/minimap.ts`;
 `mapViewAtom` stellt das MapView für die
 React-Shell bereit. Report-, Ebenen-, Viewport- und Stiländerungen refreshen den
 Overview-Bake, und `minimapOpen` bleibt persistiert. Der Popout-Slice (2026-12-29)

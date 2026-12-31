@@ -6,7 +6,7 @@ async function upload(page: Page, fixture: string) {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve(`test/fixtures/${fixture}`));
-  await expect(page.locator('aside')).toContainText(fixture, {
+  await expect(page.locator('#report-detail')).toContainText(fixture, {
     timeout: 15_000,
   });
 }
@@ -65,7 +65,7 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
 
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny2.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny2.cr', {
     timeout: 15_000,
   });
   await expect(page.locator('#regionbox > button')).toHaveAttribute(
@@ -79,7 +79,7 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
   expect(errors).toEqual([]);
 });
 
-test('React-Bericht faltet sich und die Ebenenauswahl ist ein Base-UI-Select', async ({
+test('Kopfzeile zeigt die geladene Karte und wählt die Ebene', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -88,17 +88,15 @@ test('React-Bericht faltet sich und die Ebenenauswahl ist ein Base-UI-Select', a
   await page.goto('/');
   await upload(page, 'tiny.cr');
 
-  const reportFold = page.locator('#reportbox');
   const planeSelect = page.locator('#plane-select');
-  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  await expect(page.locator('#loadedmap')).toHaveText('tiny · Runde 42');
   await expect(planeSelect).toHaveText('Ebene 0');
 
-  const reportDetails = page.locator('#report-detail');
-  await expect(reportDetails).toHaveJSProperty('tagName', 'DL');
-  await expect(reportDetails.locator('dt')).toHaveText([
+  const details = page.locator('#report-detail');
+  await expect(details).toBeHidden();
+  await page.locator('#loadedmap').hover();
+  await expect(details).toBeVisible();
+  await expect(details.locator('dt')).toHaveText([
     'Name',
     'Regionen',
     'Ebenen',
@@ -106,42 +104,23 @@ test('React-Bericht faltet sich und die Ebenenauswahl ist ein Base-UI-Select', a
     'Runde',
     'Zoom',
   ]);
-  await expect(reportDetails.locator('dd').first()).toContainText('tiny.cr');
-  await expect(reportDetails).toContainText('Testspiel');
-  await expect(reportDetails).toContainText('42');
+  await expect(details).toContainText('Testspiel');
 
   await planeSelect.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
   await page.getByRole('option', { name: 'Ebene 1', exact: true }).click();
   await expect(planeSelect).toHaveText('Ebene 1');
-
-  await reportFold.locator(':scope > button').click();
-  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
-  await expect(planeSelect).toBeHidden();
+  const zoom = page.locator('#zoomlevel');
+  const back = page.getByRole('button', { name: 'Vorige Ansicht' });
+  await expect(back).toBeDisabled();
+  const before = await zoom.textContent();
+  await zoom.click();
+  await expect(zoom).toHaveText('100 %');
+  await back.click();
+  await expect(zoom).toHaveText(before!);
+  await expect(back).toBeDisabled();
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
-    timeout: 15_000,
-  });
-  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
-
-  await reportFold.locator(':scope > button').click();
-  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-  await expect(planeSelect).toHaveText('Ebene 1');
-  await planeSelect.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await page.getByRole('option', { name: 'Ebene 0', exact: true }).click();
-  await expect(planeSelect).toHaveText('Ebene 0');
+  await expect(planeSelect).toHaveText('Ebene 1', { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 

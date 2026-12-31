@@ -47,7 +47,7 @@ test('React-Menü exportiert CR und PNG', async ({ page }) => {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
 
@@ -135,7 +135,7 @@ test('React-PNG-Export exportiert die ganze Karte mit fester Zoomstufe', async (
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
 
@@ -171,7 +171,7 @@ test('React-PNG-Export verwendet die gewählte Insel', async ({ page }) => {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
 
@@ -217,7 +217,7 @@ test('React-PNG-Export verwendet die markierten Regionen', async ({ page }) => {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
 
@@ -255,7 +255,7 @@ test('React-Shell stellt den letzten Bericht nach einem Reload wieder her', asyn
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
   // both halves of a restore: the view in localStorage, the map in IndexedDB
@@ -282,7 +282,7 @@ test('React-Shell stellt den letzten Bericht nach einem Reload wieder her', asyn
     )
     .toBe(true);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
   await expect(page.getByRole('status').last()).toContainText('Regionen');
@@ -301,7 +301,7 @@ test('PNG-Dialog übernimmt Regionsnamen und Koordinaten aus der Ansicht', async
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen');
+  await expect(page.locator('#report-detail')).toContainText('Regionen');
   await openPngDialog(page);
   await expect(page.locator('#pngnames')).not.toBeChecked();
   await expect(page.locator('#pngcoords')).not.toBeChecked();

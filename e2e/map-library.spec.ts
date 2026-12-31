@@ -6,7 +6,7 @@ async function upload(page: Page, fixture: string): Promise<void> {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve(`test/fixtures/${fixture}`));
-  await expect(page.locator('aside')).toContainText(fixture, {
+  await expect(page.locator('#report-detail')).toContainText(fixture, {
     timeout: 15_000,
   });
 }
@@ -107,11 +107,11 @@ test('React-Kartenbibliothek schaltet um, schließt und bleibt nach Reload', asy
   await page
     .getByRole('button', { name: 'tiny.cr öffnen', exact: true })
     .click();
-  await expect(page.locator('aside')).toContainText('tiny.cr');
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr');
 
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
 
@@ -157,7 +157,7 @@ test('React-Kartenbibliothek löscht inaktive und aktive Karten', async ({
     .getByRole('button', { name: 'tiny.cr löschen', exact: true })
     .click();
   await expect(page.locator('[data-map]')).toHaveCount(1);
-  await expect(page.locator('aside')).toContainText('tiny2.cr');
+  await expect(page.locator('#report-detail')).toContainText('tiny2.cr');
 
   await page
     .getByRole('button', { name: 'tiny2.cr löschen', exact: true })

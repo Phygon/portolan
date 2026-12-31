@@ -8,17 +8,17 @@ import {
   CollapsibleTrigger,
 } from './primitives.tsx';
 
-type FoldSetting = 'reportOpen' | 'regionOpen' | 'terrainOpen' | 'minimapOpen';
+type FoldSetting = 'regionOpen' | 'terrainOpen' | 'minimapOpen';
 
 interface SidebarFoldProps {
-  id: 'reportbox' | 'regionbox' | 'legendbox' | 'minimapbox';
+  id: 'regionbox' | 'legendbox' | 'minimapbox';
   title: string;
   setting: FoldSetting;
   action?: ReactNode;
   children: ReactNode;
 }
 
-/* Kleine Großbuchstaben-Label. Der Bericht sitzt direkt unter der Minimap
+/* Kleine Großbuchstaben-Label. Die Minimap steht ganz oben
    und braucht keinen Top-Margin. */
 const FOLD_TRIGGER =
   'mt-3 mb-1.5 text-[12px] tracking-[0.08em] text-muted uppercase';
@@ -47,7 +47,7 @@ export function SidebarFold({
         title={`${title} ein- und ausklappen`}
         className={cn(
           FOLD_TRIGGER,
-          id === 'reportbox' && 'mt-0',
+          id === 'minimapbox' && 'mt-0',
           action && 'pr-8',
         )}
       >

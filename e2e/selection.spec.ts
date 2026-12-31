@@ -10,7 +10,7 @@ test('React-Auswahl: Panel, Drag, Ebenen und PNG-Bereich', async ({ page }) => {
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny.cr'));
-  await expect(page.locator('aside')).toContainText('tiny.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
 

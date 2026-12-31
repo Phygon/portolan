@@ -780,6 +780,7 @@ export class MapView {
     this.stopAnim();
     this.ensureOverlayAnim(false);
     this.plane = plane;
+    this.history = [];
     this.regions = regions.filter((r) => r.plane === plane);
     this.byCell = new Map();
     for (const r of this.regions)
@@ -859,6 +860,33 @@ export class MapView {
   }
 
   /** Zentriert den Weltpunkt in der Haupt-Canvas (Klick/Drag auf der Minimap). */
+  /** where the view was before the last jumps; panning and wheel do not count */
+  private history: { scale: number; offsetX: number; offsetY: number }[] = [];
+
+  get canGoBack(): boolean {
+    return this.history.length > 0;
+  }
+
+  /** Keep the current view to come back to; call before a jump. */
+  remember(): void {
+    const { scale, offsetX, offsetY } = this;
+    const last = this.history.at(-1);
+    if (
+      last &&
+      last.scale === scale &&
+      last.offsetX === offsetX &&
+      last.offsetY === offsetY
+    )
+      return;
+    this.history.push({ scale, offsetX, offsetY });
+    if (this.history.length > 20) this.history.shift();
+  }
+
+  back(): void {
+    const view = this.history.pop();
+    if (view) this.animateTo(view.scale, view.offsetX, view.offsetY);
+  }
+
   centerOn(wx: number, wy: number): void {
     this.stopAnim();
     this.offsetX = this.canvas.clientWidth / 2 - wx * this.scale;
@@ -1063,6 +1091,7 @@ export class MapView {
       MAX_SCALE,
       Math.max(MIN_SCALE, Math.max(this.scale, minScale)),
     );
+    this.remember();
     this.animateTo(s, cw / 2 - px * s, ch / 2 - py * s);
   }
 
@@ -1082,11 +1111,72 @@ export class MapView {
       MAX_SCALE,
       Math.max(MIN_SCALE, Math.min(cw / w, ch / h) * pad),
     );
+    this.remember();
     this.animateTo(
       s,
       cw / 2 - ((minX + maxX) / 2) * s,
       ch / 2 - ((minY + maxY) / 2) * s,
     );
+  }
+
+  /**
+   * Fit what is marked into the window: the selection (§14), else the drawn
+   * route, else the selected region's island.
+   */
+  fitMarked(): void {
+    const selection = this.selectionRegions();
+    const route = this.hasRoute ? this.route : null;
+    const cells = selection.length
+      ? selection
+      : route
+        ? [route.start, ...route.steps, route.end]
+        : this.selectedLandmass?.cells;
+    if (!cells) return;
+    const { minX, minY, maxX, maxY } = boundsOf(cells);
+    // a hex or two should not fill the whole window
+    const x = Math.max(0, CELL_W * 8 - (maxX - minX)) / 2;
+    const y = Math.max(0, CELL_W * 6 - (maxY - minY)) / 2;
+    this.flyToBounds(minX - x, minY - y, maxX + x, maxY + y);
+  }
+
+  /** Zoom to `scale` without ending up in the void. */
+  flyToScale(scale: number): void {
+    const cw = this.canvas.clientWidth || 1;
+    const ch = this.canvas.clientHeight || 1;
+    const { px, py } = this.zoomAnchor(cw, ch);
+    this.remember();
+    this.animateTo(scale, cw / 2 - px * scale, ch / 2 - py * scale);
+  }
+
+  /**
+   * What comes into the middle: the selected region if it is in the window,
+   * else the middle itself or, over empty map, the region nearest to it.
+   */
+  private zoomAnchor(cw: number, ch: number): { px: number; py: number } {
+    const marked = this.selectedRegion;
+    if (marked && marked.plane === this.plane) {
+      const c = cellCenter(marked.x, marked.y);
+      const sx = c.px * this.scale + this.offsetX;
+      const sy = c.py * this.scale + this.offsetY;
+      if (sx >= 0 && sx <= cw && sy >= 0 && sy <= ch) return c;
+    }
+    const middle = {
+      px: (cw / 2 - this.offsetX) / this.scale,
+      py: (ch / 2 - this.offsetY) / this.scale,
+    };
+    const { x, y } = pixelToCell(middle.px, middle.py);
+    if (this.byCell.has(this.keyOf(x, y))) return middle;
+    let nearest = middle;
+    let best = Infinity;
+    for (const r of this.regions) {
+      const c = cellCenter(r.x, r.y);
+      const d = (c.px - middle.px) ** 2 + (c.py - middle.py) ** 2;
+      if (d < best) {
+        best = d;
+        nearest = c;
+      }
+    }
+    return nearest;
   }
 
   fit(): void {
@@ -3031,9 +3121,17 @@ export class MapView {
   /** the Taschenrechner route drawn over the map; null hides it */
   private route: Route | null = null;
 
+  /** fired with every route change; a route without a step does not count */
+  onRouteChange: ((drawn: boolean) => void) | null = null;
+
+  get hasRoute(): boolean {
+    return (this.route?.steps.length ?? 0) > 0;
+  }
+
   /** set or clear the route overlay (from the prompt box); repaints at once */
   setRoute(route: Route | null): void {
     this.route = route;
+    this.onRouteChange?.(this.hasRoute);
     this.draw();
   }
 

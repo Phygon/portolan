@@ -6,50 +6,32 @@ test('React-Menüleiste ist linksbündig und der Sidebar-Button bleibt rechts', 
   await page.goto('/');
 
   const header = page.locator('#topbar');
-  const buttons = header.locator('button');
-  await expect(buttons).toHaveCount(12);
-
-  let previousRight = 0;
-  for (let index = 0; index < 11; index += 1) {
-    const box = await buttons.nth(index).boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.x).toBeGreaterThan(previousRight);
-    previousRight = box!.x + box!.width;
-  }
-
+  const view = page
+    .getByRole('menubar')
+    .getByRole('menuitem', { name: 'Ansicht', exact: true });
   const sidebar = page.getByRole('button', {
     name: 'Sidebar ausblenden',
     exact: true,
   });
-  const sidebarBox = await sidebar.boundingBox();
-  const headerBox = await header.boundingBox();
-  expect(sidebarBox).not.toBeNull();
-  expect(headerBox).not.toBeNull();
-  expect(sidebarBox!.x).toBeGreaterThan(previousRight);
-  expect(sidebarBox!.x + sidebarBox!.width).toBeGreaterThan(
-    headerBox!.x + headerBox!.width - 100,
+  const viewBox = (await view.boundingBox())!;
+  const sidebarBox = (await sidebar.boundingBox())!;
+  const headerBox = (await header.boundingBox())!;
+  expect(sidebarBox.x).toBeGreaterThan(viewBox.x + viewBox.width);
+  expect(sidebarBox.x + sidebarBox.width).toBeGreaterThan(
+    headerBox.x + headerBox.width - 100,
   );
 
-  const separator = header.locator('hr');
-  await expect(separator).toBeVisible();
-  await expect(separator).toHaveAttribute('aria-orientation', 'vertical');
-  const viewBox = await page
-    .getByRole('menubar')
-    .getByRole('menuitem', { name: 'Ansicht', exact: true })
-    .boundingBox();
-  const selectBox = await page.locator('#selecttool').boundingBox();
-  const zoneBox = await page.locator('#zonetool').boundingBox();
-  const pinBox = await page.locator('#pintool').boundingBox();
-  const separatorBox = await separator.boundingBox();
-  expect(viewBox).not.toBeNull();
-  expect(selectBox).not.toBeNull();
-  expect(zoneBox).not.toBeNull();
-  expect(pinBox).not.toBeNull();
-  expect(separatorBox).not.toBeNull();
-  expect(separatorBox!.x).toBeGreaterThan(viewBox!.x + viewBox!.width);
-  expect(separatorBox!.x).toBeLessThan(selectBox!.x);
-  expect(selectBox!.x + selectBox!.width).toBeLessThan(zoneBox!.x);
-  expect(zoneBox!.x + zoneBox!.width).toBeLessThan(pinBox!.x);
+  // die Werkzeuge stehen untereinander am linken Rand der Karte
+  const tools = page.locator('#toolbar button');
+  await expect(tools).toHaveCount(5);
+  const map = (await page.locator('#map').boundingBox())!;
+  let previousBottom = headerBox.y + headerBox.height;
+  for (let index = 0; index < 5; index += 1) {
+    const box = (await tools.nth(index).boundingBox())!;
+    expect(box.y).toBeGreaterThan(previousBottom);
+    expect(box.x + box.width).toBeLessThanOrEqual(map.x);
+    previousBottom = box.y + box.height;
+  }
 });
 
 test('React-Menüleisten-Buttons nutzen einheitliche Tooltips', async ({

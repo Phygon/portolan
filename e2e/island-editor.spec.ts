@@ -13,7 +13,7 @@ test('React-Insel-Werkzeug benennt die gewählte Insel um und exportiert sie', a
   await page
     .locator('input[type="file"]')
     .setInputFiles(resolve('test/fixtures/tiny2.cr'));
-  await expect(page.locator('aside')).toContainText('Regionen', {
+  await expect(page.locator('#report-detail')).toContainText('Regionen', {
     timeout: 15_000,
   });
 
@@ -48,7 +48,7 @@ test('React-Insel-Werkzeug benennt die gewählte Insel um und exportiert sie', a
 
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.locator('aside')).toContainText('tiny2.cr', {
+  await expect(page.locator('#report-detail')).toContainText('tiny2.cr', {
     timeout: 15_000,
   });
   await selectIsland();
@@ -83,7 +83,7 @@ test('Insel-Werkzeug: Felder malen, zusammenfassen, zurücknehmen', async ({
     mimeType: 'text/plain',
     buffer: Buffer.from(cr),
   });
-  await expect(page.locator('aside')).toContainText('insel.cr');
+  await expect(page.locator('#report-detail')).toContainText('insel.cr');
   await page.locator('#islandtool').click();
 
   // new island: name it, then drag across the land

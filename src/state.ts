@@ -45,6 +45,8 @@ export const pinColorAtom = atom<ZoneColorId>('red');
 export const selectedRegionAtom = atom<Region | null>(null);
 export const hoveredRegionAtom = atom<Region | null>(null);
 export const markedRegionsAtom = atom<Region[]>([]);
+/** ob der Rechner gerade einen Weg auf der Karte zeigt */
+export const hasRouteAtom = atom(false);
 export const terrainSpritesAtom = atom<TerrainSprites | null>(null);
 export const islandRenamesAtom = atom<IslandRenames>(new Map());
 export const planeAtom = atom(0);
@@ -74,7 +76,7 @@ export const viewSettingsAtom = atom<ViewSettings>(initialViewSettings());
     zeichnet, soll beim Falten nicht neu rechnen. */
 export const mapSettingsAtom = selectAtom(
   viewSettingsAtom,
-  ({ reportOpen, regionOpen, terrainOpen, minimapOpen, ...rest }) => rest,
+  ({ regionOpen, terrainOpen, minimapOpen, ...rest }) => rest,
   (a, b) =>
     (Object.keys(a) as (keyof typeof a)[]).every((key) => a[key] === b[key]),
 );

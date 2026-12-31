@@ -45,7 +45,6 @@ export interface ViewSettings {
   /** the Export panel in the sidebar, unfolded or folded */
   exportOpen: boolean;
   /** the report panel in the sidebar, unfolded or folded */
-  reportOpen: boolean;
   /** the Region panel in the sidebar, unfolded or folded */
   regionOpen: boolean;
   /** the island name editor in the sidebar, unfolded or folded */
@@ -125,7 +124,6 @@ export const DEFAULT_VIEW: ViewSettings = {
   terrainOpen: true,
   minimapOpen: true,
   exportOpen: true,
-  reportOpen: true,
   regionOpen: true,
   sidebarOpen: true,
   deepOcean: false,
@@ -177,7 +175,6 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       terrainOpen: bool(stored.terrainOpen, DEFAULT_VIEW.terrainOpen),
       minimapOpen: bool(stored.minimapOpen, DEFAULT_VIEW.minimapOpen),
       exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
-      reportOpen: bool(stored.reportOpen, DEFAULT_VIEW.reportOpen),
       regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
       sidebarOpen: bool(stored.sidebarOpen, DEFAULT_VIEW.sidebarOpen),
       deepOcean: bool(stored.deepOcean, DEFAULT_VIEW.deepOcean),
