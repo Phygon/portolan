@@ -52,6 +52,12 @@ interface SidebarFoldProps {
   children: ReactNode;
 }
 
+/* Kleine Großbuchstaben-Label mit Dreieck, das beim Aufklappen kippt. Der
+   erste Fold der Seitenleiste braucht keinen Top-Margin: das p-3 des <aside>
+   ist schon der Abstand. */
+const FOLD_SUMMARY =
+  "mt-3 mb-1.5 flex cursor-pointer list-none items-center gap-1.5 text-[12px] tracking-[0.08em] text-muted uppercase [&::-webkit-details-marker]:hidden before:size-0 before:border-4 before:border-transparent before:border-l-current before:transition-transform before:duration-[120ms] before:ease-[ease] before:content-[''] [details[open]>&]:before:rotate-90 [#side>div>details:first-of-type>&]:mt-0";
+
 /** Die Legacy-Folds bleiben nativ semantic und speichern ihren Zustand. */
 export function SidebarFold({
   id,
@@ -67,7 +73,6 @@ export function SidebarFold({
   const fold = (
     <details
       id={id}
-      className="fold"
       open={open}
       onToggle={(event) => {
         const next = event.currentTarget.open;
@@ -77,7 +82,7 @@ export function SidebarFold({
     >
       <summary
         title={`${title} ein- und ausklappen`}
-        className={action ? 'pr-8' : undefined}
+        className={`${FOLD_SUMMARY} ${action ? 'pr-8' : ''}`}
       >
         {title}
       </summary>
@@ -467,7 +472,7 @@ interface TerrainSwatchProps {
 function TerrainSwatch({ terrain, style, sprites }: TerrainSwatchProps) {
   const tile = style === 'classic' ? sprites?.urlFor(terrain) : undefined;
   return (
-    <span className="ic swatch size-4" aria-hidden="true">
+    <span className="ic swatch size-4 shrink-0" aria-hidden="true">
       <span className="rim" />
       <span
         className="fill"

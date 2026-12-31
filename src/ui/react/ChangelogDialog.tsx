@@ -72,7 +72,7 @@ export function ChangelogDialog() {
         <Button
           id="changelogbtn"
           aria-label="Versionshistorie"
-          className="size-8 p-0!"
+          size="icon"
           onClick={() => setOpen(true)}
         >
           <ScrollText size={16} aria-hidden="true" />

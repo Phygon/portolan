@@ -21,21 +21,38 @@ export type ButtonProps = Omit<
 > & {
   className?: string;
   variant?: 'default' | 'primary';
+  size?: keyof typeof BUTTON_SIZES;
+};
+
+/* Maße stehen hier statt in className: konkurrierende Utilities entscheidet
+   sonst ihre Reihenfolge im CSS, nicht die im Attribut. */
+const BUTTON_SIZES = {
+  default: 'h-8 justify-center px-2.5 text-sm',
+  small: 'h-8 justify-center px-2.5 text-xs',
+  icon: 'size-8 justify-center',
+  chip: 'h-8 min-w-0 flex-1 justify-center text-xs',
+  row: 'h-auto min-h-8 justify-start px-2.5 py-1 text-left text-xs',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   function Button(
-    { className = '', variant = 'default', children, ...props },
+    {
+      className = '',
+      variant = 'default',
+      size = 'default',
+      children,
+      ...props
+    },
     ref,
   ) {
     const variantClass =
       variant === 'primary'
         ? 'border-accent bg-accent text-bg hover:bg-accent/80'
-        : 'border-line bg-control text-text hover:bg-line';
+        : 'border-line bg-control text-text hover:bg-line aria-pressed:border-accent aria-pressed:text-accent';
     return (
       <BaseButton
         ref={ref}
-        className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${variantClass} ${className}`}
+        className={`inline-flex items-center gap-1.5 rounded-md border transition-colors focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_SIZES[size]} ${variantClass} ${className}`}
         {...props}
       >
         {children}

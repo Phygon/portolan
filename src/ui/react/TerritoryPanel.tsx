@@ -43,8 +43,6 @@ const MODES: readonly [TerritoryMode, string][] = [
   ['fill', 'Fläche'],
 ];
 const RINGS = [...Array(MAX_RING + 1).keys()];
-const choice = (on: boolean): string =>
-  `h-7 min-h-0 min-w-0 flex-1 justify-center px-0! py-0 text-xs ${on ? 'border-accent! text-accent!' : ''}`;
 
 /** The list is narrow: a row only moves up and down. */
 const restrictToList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -223,7 +221,7 @@ export function TerritoryPanel() {
       )}
       <Button
         id="area-add"
-        className="h-8 min-h-0 text-xs"
+        size="small"
         onClick={() => {
           const id = `g${Date.now().toString(36)}`;
           change(addGroup(state, id));
@@ -239,7 +237,7 @@ export function TerritoryPanel() {
             key={ring}
             aria-label={`${ring} Felder Meer`}
             aria-pressed={state.ring === ring}
-            className={choice(state.ring === ring)}
+            size="chip"
             onClick={() => change({ ...state, ring })}
           >
             {ring}
@@ -252,7 +250,7 @@ export function TerritoryPanel() {
           <Button
             key={mode}
             aria-pressed={state.mode === mode}
-            className={choice(state.mode === mode)}
+            size="chip"
             onClick={() => change({ ...state, mode })}
           >
             {label}

@@ -16,6 +16,13 @@
   /* the route red — same value as ROUTE_ARROW in render/map-view.ts, so the
      warning pills and the drawn route never drift apart */
   --color-route-red: #ff6257;
+  /* loading ring */
+  --animate-spinner: spinner 0.8s linear infinite;
+  @keyframes spinner {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
 
 /* box-sizing, margin/padding resets, form-control font/color inheritance,
@@ -60,15 +67,14 @@ body {
   background: transparent;
 }
 
-/* The app owns the whole viewport: header row + map row, and nothing scrolls
-   except the sidebar. dvh so a browser toolbar does not create a scrollbar. */
+/* The app owns the whole viewport: nothing scrolls except the sidebar. dvh so
+   a browser toolbar does not create a scrollbar. */
 body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100vh;
-  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh ist der Fallback für Browser ohne dvh */
-  height: 100dvh;
   overflow: hidden;
+}
+
+#root {
+  height: 100dvh;
 }
 
 /* Der Portolan-Titel, das Kompass-Icon und die Wikipedia-Hover-Karte tragen
@@ -88,108 +94,11 @@ body {
 }
 
 
-/* Buttons, Selects und Toggles tragen ihre Gestaltung als Tailwind-Utilities
-   im Markup; nur die disabled-Option im PNG-Dialog bleibt hier (option-Pseudo
-   ist kein Attribut-Zustand, den Utilities sehen). */
-#pngscope option:disabled {
-  opacity: 0.45;
-}
-
-
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  min-height: 0;
-}
-
-/* Sidebar eingeklappt: die 260px-Spalte entfaellt, die Karte fuellt alles.
-   Die React-Shell blendet die Sidebar beim Ausblenden conditional aus. */
-main.side-collapsed {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-#canvaswrap {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-}
-
-#canvaswrap.dragging {
-  outline: 2px dashed var(--color-muted);
-  outline-offset: -10px;
-}
-
 #map {
   width: 100%;
   height: 100%;
   cursor: crosshair;
   touch-action: none;
-}
-
-/* Loading indicator (read → parse → draw). */
-#loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: rgba(11, 14, 19, 0.72);
-  pointer-events: none;
-}
-#loading .spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--color-line);
-  border-top-color: #f6e0a6;
-  border-radius: 50%;
-  animation: portolan-spin 0.8s linear infinite;
-}
-#loadingtext {
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-}
-@keyframes portolan-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #loading .spinner {
-    animation: none;
-  }
-}
-#drop {
-  position: absolute;
-  inset: 16px;
-  display: grid;
-  place-items: center;
-  align-content: center; /* otherwise the two auto rows stretch to the box and the lines sit far apart */
-  row-gap: 6px;
-  text-align: center;
-  border: 2px dashed var(--color-muted);
-  border-radius: 8px;
-  background: rgba(11, 14, 19, 0.42); /* thin enough that the ghost map behind the text reads */
-  font-size: 20px;
-  pointer-events: none;
-}
-
-/* The placeholder: a generated Seekarte fragment (scripts/build-ghost-map.ts), faded out
-   towards the frame so it looks like a chart seen through fog rather than a picture. */
-#drop::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("./assets/ghost-map.svg") center / contain no-repeat;
-  opacity: 0.45;
-  mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 8%, transparent 55%);
-  -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 48%, #000 8%, transparent 55%);
-}
-
-#drop span {
-  white-space: nowrap; /* one line, whatever the window size */
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9); /* keeps the hint readable over the hexes */
 }
 
 /* Taschenrechner: the prompt-input box floating at the bottom centre of the map. */
@@ -419,89 +328,6 @@ main.side-collapsed {
 #promptbox:has(#promptsearchwrap:not([hidden])) #ansline,
 #promptbox:has(#prompthelpwrap:not([hidden])) #ansline {
   display: none;
-}
-
-#drop small {
-  font-size: 13px;
-  color: var(--color-muted);
-}
-
-/* Über offener Karte schaltet der Hinweis um: die Ghost-Karte gehört zur
-   leeren Ansicht, und die kleine Zeile nennt, was ein Drop mit der Karte auf
-   dem Schirm macht. Der Satz spiegelt die Drop-Semantik — bei anderem
-   Verhalten Text anpassen (src/MapCanvas.tsx, .drop-note).
-   Während eines Drags ist der Outline des Wraps der Rahmen: die Border des
-   Hinweises würde sonst einen zweiten, 6 px daneben liegenden Rahmen zeigen. */
-#canvaswrap.dragging #drop {
-  border: none;
-}
-#drop .drop-note {
-  display: none;
-}
-#drop.on-map::before {
-  display: none;
-}
-#drop.on-map small:not(.drop-note) {
-  display: none;
-}
-#drop.on-map .drop-note {
-  display: block;
-}
-/* Über einer echten Karte muss der Schleier decken: die 42 % der leeren
-   Ansicht lassen helle Hexe durch, und die Zeile verblasst. */
-#drop.on-map {
-  background: rgba(11, 14, 19, 0.85);
-}
-#drop.on-map .drop-note {
-  color: var(--color-text);
-}
-
-/* Die einklappbaren Sidebar-Panels (Bericht, Export, Region, Terrain) teilen sich einen
-   Summary-Kopf: kleine Großbuchstaben-Label mit Dreieck, das beim Aufklappen
-   kippt. Die Summary ist kein <h2>, weil das <details> semantisch führt. */
-/* Der erste Fold der Seitenleiste braucht keinen eigenen 12px-Top-Margin:
-   die p-3-Polsterung des <aside> ist schon der Abstand nach oben. */
-#side > div > .fold:first-of-type > summary {
-  margin-top: 0;
-}
-
-.fold > summary {
-  margin: 12px 0 6px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-.fold > summary::before {
-  content: '';
-  width: 0;
-  height: 0;
-  border: 4px solid transparent;
-  border-left-color: currentColor;
-  transition: transform 120ms ease;
-}
-
-.fold[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-/* the legend's hexagon swatch: the shared .ic.swatch at the same size as the
-   search rows, so a terrain looks the same in both panels. The row itself is
-   a grid in the markup (swatch | name | count), so the swatch needs no
-   baseline nudging any more. */
-#legend .ic.swatch {
-  width: 16px;
-  height: 16px;
 }
 
 /* The prompt box hosts a small keyboard hint: Ctrl+F (⌘F on Apple) jumps to

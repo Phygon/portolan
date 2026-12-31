@@ -628,7 +628,7 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="isolate flex h-full min-h-0 flex-col">
         <header
           id="topbar"
           className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2"
@@ -879,9 +879,7 @@ export default function App() {
                 id="selecttool"
                 aria-label="Auswahl-Werkzeug"
                 aria-pressed={overlayTool === 'select'}
-                className={`size-8 p-0! ${
-                  overlayTool === 'select' ? 'border-accent! text-accent!' : ''
-                }`}
+                size="icon"
                 disabled={!report || exporting}
                 onClick={() =>
                   setOverlayTool(overlayTool === 'select' ? 'none' : 'select')
@@ -895,9 +893,7 @@ export default function App() {
                 id="zonetool"
                 aria-label="Zonen-Werkzeug"
                 aria-pressed={overlayTool === 'zone'}
-                className={`size-8 p-0! ${
-                  overlayTool === 'zone' ? 'border-accent! text-accent!' : ''
-                }`}
+                size="icon"
                 disabled={!report || exporting}
                 onClick={() =>
                   setOverlayTool(overlayTool === 'zone' ? 'none' : 'zone')
@@ -911,9 +907,7 @@ export default function App() {
                 id="pintool"
                 aria-label="Pin-Werkzeug"
                 aria-pressed={overlayTool === 'pin'}
-                className={`size-8 p-0! ${
-                  overlayTool === 'pin' ? 'border-accent! text-accent!' : ''
-                }`}
+                size="icon"
                 disabled={!report || exporting}
                 onClick={() =>
                   setOverlayTool(overlayTool === 'pin' ? 'none' : 'pin')
@@ -927,9 +921,7 @@ export default function App() {
                 id="areatool"
                 aria-label="Gebiete-Werkzeug"
                 aria-pressed={overlayTool === 'area'}
-                className={`size-8 p-0! ${
-                  overlayTool === 'area' ? 'border-accent! text-accent!' : ''
-                }`}
+                size="icon"
                 disabled={!report || exporting}
                 onClick={() => {
                   if (overlayTool !== 'area')
@@ -943,7 +935,7 @@ export default function App() {
             <Tooltip label="Ganze Ebene einpassen">
               <Button
                 aria-label="Karte einpassen"
-                className="size-8 p-0!"
+                size="icon"
                 disabled={!report}
                 onClick={() => {
                   const view = mapViewRef.current;
@@ -967,7 +959,8 @@ export default function App() {
                   ? 'Sidebar ausblenden'
                   : 'Sidebar einblenden'
               }
-              className="ml-auto size-8 p-0!"
+              size="icon"
+              className="ml-auto"
               onClick={() =>
                 setSettings((current) => ({
                   ...current,
@@ -984,13 +977,11 @@ export default function App() {
           </Tooltip>
         </header>
 
-        {/* ! wichtig: das unlayerte Legacy-main-CSS würde sonst die
-            Tailwind-Spalten überstimmen und die Sidebar-Spalte reservieren. */}
         <main
-          className={`min-h-0 flex-1 ${
+          className={`grid min-h-0 flex-1 ${
             settings.sidebarOpen
-              ? 'grid-cols-[minmax(0,1fr)_280px]!'
-              : 'grid-cols-1!'
+              ? 'grid-cols-[minmax(0,1fr)_280px]'
+              : 'grid-cols-1'
           }`}
         >
           <MapCanvas

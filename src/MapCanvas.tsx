@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import ghostMap from './assets/ghost-map.svg';
 import { type CopyEntry, copyEntries } from './copy.ts';
 import { browserStore, snapshotId } from './persistence.ts';
 import { MapView } from './render/map-view.ts';
@@ -509,7 +510,11 @@ export function MapCanvas({
       id="canvaswrap"
       role="application"
       aria-label="Karte und Drop-Zone"
-      className={`relative min-h-0 min-w-0 ${dragging ? 'dragging' : ''}`}
+      className={`relative min-h-0 min-w-0 ${
+        dragging
+          ? 'dragging outline-2 -outline-offset-10 outline-dashed outline-muted'
+          : ''
+      }`}
     >
       <canvas ref={canvasRef} id="map" aria-label="Eressea-Karte" />
       {contextMenu && (
@@ -541,10 +546,38 @@ export function MapCanvas({
         </div>
       )}
       {(dragging || (!report && !loading && !exporting)) && (
-        <div id="drop" className={report ? 'on-map' : undefined}>
-          <span>CR-Bericht hier ablegen</span>
-          <small>Die Datei bleibt im Browser.</small>
-          <small className="drop-note">Schliesst die aktuelle Karte.</small>
+        /* Während eines Drags rahmt der Outline des Wraps; eine Border hier
+           wäre ein zweiter Rahmen. Über einer echten Karte muss der Schleier
+           decken, sonst verblasst die Zeile. */
+        <div
+          id="drop"
+          className={`pointer-events-none absolute inset-4 grid place-items-center content-center gap-y-1.5 rounded-lg border-dashed border-muted text-center text-[20px] ${
+            dragging ? '' : 'border-2'
+          } ${report ? 'on-map bg-[rgb(11_14_19/0.85)]' : 'bg-[rgb(11_14_19/0.42)]'}`}
+        >
+          {/* Die Ghost-Karte (scripts/build-ghost-map.ts) gehört zur leeren
+              Ansicht und läuft zum Rand hin im Nebel aus. */}
+          {!report && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-contain bg-center bg-no-repeat opacity-45 [mask-image:radial-gradient(ellipse_78%_76%_at_50%_48%,#000_8%,transparent_55%)]"
+              style={{ backgroundImage: `url("${ghostMap}")` }}
+            />
+          )}
+          <span className="whitespace-nowrap [text-shadow:0_2px_14px_rgb(0_0_0/0.9)]">
+            CR-Bericht hier ablegen
+          </span>
+          {/* Der Satz spiegelt die Drop-Semantik — bei anderem Verhalten
+              anpassen. */}
+          {report ? (
+            <small className="drop-note text-[13px] text-text">
+              Schliesst die aktuelle Karte.
+            </small>
+          ) : (
+            <small className="text-[13px] text-muted">
+              Die Datei bleibt im Browser.
+            </small>
+          )}
         </div>
       )}
       <div
@@ -552,9 +585,13 @@ export function MapCanvas({
         role="status"
         aria-live="polite"
         hidden={!loading && !exporting}
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[rgb(11_14_19/0.72)]"
       >
-        <div className="spinner" aria-hidden="true" />
-        <span id="loadingtext">
+        <div
+          className="size-8 animate-spinner rounded-full border-3 border-line border-t-[#f6e0a6] motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <span id="loadingtext" className="tabular-nums">
           {loading
             ? 'Bericht wird gelesen …'
             : exportProgress === null

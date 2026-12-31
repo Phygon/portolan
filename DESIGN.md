@@ -277,7 +277,7 @@ src/App.tsx              React-Shell: Topbar, Sidebar, Datei-Menü, Karten- und 
 src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
 src/state.ts             Jotai-Atome für Bericht, Auswahl, Ebene, Viewport und Settings
 src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen
-index.html, src/react.css, src/styles.css (legacy Styles)
+index.html, src/styles.css (Tailwind + Legacy-Styles)
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the
                          Commons file "Mediterranean chart fourteenth century2.jpg",

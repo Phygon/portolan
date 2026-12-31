@@ -67,21 +67,21 @@ export function SelectionPanel() {
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           id="select-none"
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() => view?.clearSelection()}
         >
           Keine
         </Button>
         <Button
           id="select-all"
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() => view?.setSelection(selectAll(regions))}
         >
           Alle
         </Button>
         <Button
           id="select-invert"
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() =>
             view?.setSelection(invertSelection(currentSelection(), regions))
           }
@@ -90,7 +90,7 @@ export function SelectionPanel() {
         </Button>
         <Button
           id="select-islands-all"
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() => view?.setSelection(selectAllIslands(regions))}
         >
           Alle Inseln
@@ -98,7 +98,7 @@ export function SelectionPanel() {
         <Button
           id="select-extend"
           disabled={count === 0}
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() =>
             view?.setSelection(extendSelection(currentSelection(), regions))
           }
@@ -108,7 +108,7 @@ export function SelectionPanel() {
         <Button
           id="select-expand-islands"
           disabled={count === 0}
-          className="h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
           onClick={() =>
             view?.setSelection(expandIslands(currentSelection(), regions))
           }
@@ -118,7 +118,8 @@ export function SelectionPanel() {
         <Button
           id="select-to-zone"
           disabled={count === 0}
-          className="col-span-2 h-auto min-h-8 justify-start px-2 py-1 text-left text-xs"
+          size="row"
+          className="col-span-2"
           onClick={() => {
             if (!view) return;
             const marked = view.selectionRegions();
