@@ -1,4 +1,4 @@
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   Calculator as CalculatorIcon,
   Route as RouteIcon,
@@ -14,16 +14,23 @@ import {
   islandRenamesAtom,
   type LoadedReport,
   mapViewAtom,
+  overlayToolAtom,
   planeAtom,
   reportAtom,
+  routeUndoAtom,
+  routeWayAtom,
   selectedRegionAtom,
+  shipChoiceAtom,
+  shipStateAtom,
+  viewSettingsAtom,
 } from '../../state.ts';
-import type { AnswerEntry, CalculatorUI } from '../calculator.ts';
+import type { AnswerEntry, CalculatorUI, RouteOrigin } from '../calculator.ts';
 import { setupCalculatorUI } from '../calculator.ts';
 
 export interface PromptSession {
   route: string;
   ansStack: AnswerEntry[];
+  origin?: RouteOrigin;
 }
 
 /** Was beim Öffnen eines Berichts mit der Prompt-Zeile geschehen soll. */
@@ -32,11 +39,14 @@ export type PromptAction = {
   mode: 'restore' | 'keep' | 'clear';
   route?: string;
   ansStack?: AnswerEntry[];
+  origin?: RouteOrigin;
 };
 
 export interface CalculatorHandle {
   getPromptSession: () => PromptSession;
   showStatus: (text: string, warn?: boolean) => void;
+  undoRoute: () => void;
+  clearRoute: () => void;
 }
 
 interface CalculatorPanelProps {
@@ -70,6 +80,12 @@ export const CalculatorPanel = forwardRef<
   const selected = useAtomValue(selectedRegionAtom);
   const renames = useAtomValue(islandRenamesAtom);
   const view = useAtomValue(mapViewAtom);
+  const way = useAtomValue(routeWayAtom);
+  const tool = useAtomValue(overlayToolAtom);
+  const setCanUndo = useSetAtom(routeUndoAtom);
+  const setShip = useSetAtom(shipStateAtom);
+  const choice = useAtomValue(shipChoiceAtom);
+  const store = useStore();
   latestRef.current = { report, selected, view };
   sessionCallbackRef.current = onSessionChange;
   gotoCallbackRef.current = onGotoPlace;
@@ -85,6 +101,8 @@ export const CalculatorPanel = forwardRef<
       showStatus: (text: string, warn = false) => {
         controllerRef.current?.showStatus(text, warn);
       },
+      undoRoute: () => controllerRef.current?.undoRoute(),
+      clearRoute: () => controllerRef.current?.clearRoute(),
     }),
     [],
   );
@@ -101,6 +119,7 @@ export const CalculatorPanel = forwardRef<
         return latestRef.current.selected;
       },
       routeAnchor: null,
+      routeOrigin: null,
     };
     const terrainSwatch = () => {
       const root = document.createElement('span');
@@ -133,13 +152,40 @@ export const CalculatorPanel = forwardRef<
       gotoPlace: (place) => gotoCallbackRef.current(place),
       terrainSwatch,
       applyTerrainSwatch,
+      getWay: () => store.get(routeWayAtom),
+      onRouteStart: () => {
+        store.set(viewSettingsAtom, (current) => ({
+          ...current,
+          routes: true,
+        }));
+        store.set(overlayToolAtom, 'route');
+      },
+      onUndoChange: setCanUndo,
+      getShipChoice: () => store.get(shipChoiceAtom),
+      onShipChange: setShip,
     });
     controllerRef.current = controller;
     return () => {
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [view]);
+  }, [view, store, setCanUndo, setShip]);
+
+  // die Vorschau ohne Shift gehört dem Werkzeug und geht mit ihm
+  useEffect(() => {
+    if (tool !== 'route') controllerRef.current?.clearPreview();
+  }, [tool]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Wegart und Boot sind die Trigger.
+  useEffect(() => {
+    controllerRef.current?.recomputeRoute();
+  }, [way, choice.boat]);
+
+  // jede Wahl im Panel: Anzeige und Hinweis neu lesen, auch ohne Ziel
+  // biome-ignore lint/correctness/useExhaustiveDependencies: die Wahl ist der Trigger.
+  useEffect(() => {
+    controllerRef.current?.applyRouteInput();
+  }, [choice]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: plane, renames und selected sind die bewussten Atom-Trigger für die synchrone Karten-/Indexaktualisierung.
   useEffect(() => {
@@ -172,7 +218,11 @@ export const CalculatorPanel = forwardRef<
         handledActionRef.current = action;
         if (action.mode === 'restore') {
           if (action.route === undefined) controller.clearRoutePrompt();
-          controller.restorePrompt(action.route, action.ansStack ?? []);
+          controller.restorePrompt(
+            action.route,
+            action.ansStack ?? [],
+            action.origin,
+          );
         } else if (action.mode === 'clear') {
           controller.clearRoutePrompt();
           controller.restorePrompt('', []);

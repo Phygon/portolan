@@ -80,6 +80,8 @@ export interface ViewSettings {
   userPins: boolean;
   /** the territories and their legend (§16) */
   territories: boolean;
+  /** the calculator route with its preview */
+  routes: boolean;
   /** the chart's compass rose with the six hex directions, else N/O/S/W */
   hexRose: boolean;
 }
@@ -140,6 +142,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   userZones: true,
   userPins: true,
   territories: true,
+  routes: true,
   hexRose: true,
 };
 
@@ -197,6 +200,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       userZones: bool(stored.userZones, DEFAULT_VIEW.userZones),
       userPins: bool(stored.userPins, DEFAULT_VIEW.userPins),
       territories: bool(stored.territories, DEFAULT_VIEW.territories),
+      routes: bool(stored.routes, DEFAULT_VIEW.routes),
       hexRose: bool(stored.hexRose, DEFAULT_VIEW.hexRose),
     };
   } catch {
@@ -245,6 +249,8 @@ export interface MapSession {
   /** the committed answer stack — `{line, value}` pairs, oldest first, newest
    *  last; the newest value is `ans` */
   ansStack?: { line: string; value: number }[];
+  /** where the route starts, apart from the selection */
+  origin?: { x: number; y: number; plane: number };
 }
 
 export interface StoredReport {
@@ -331,6 +337,7 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
     const route = text(stored.route);
     const sel = selection(stored.sel);
     const ansStack = answerStack(stored.ansStack);
+    const origin = selection(stored.origin);
     return {
       report,
       name,
@@ -340,6 +347,7 @@ export function readSession(store: FlagStore | undefined): MapSession | null {
       offsetY: number(stored.offsetY) ?? 0,
       ...(route ? { route } : {}),
       ...(sel ? { sel } : {}),
+      ...(origin ? { origin } : {}),
       // the stack travels as a whole: an entry without its line or value says
       // nothing, so a malformed half is dropped; an empty stack is no stack
       ...(ansStack ? { ansStack } : {}),

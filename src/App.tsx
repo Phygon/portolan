@@ -26,6 +26,7 @@ import { MinimapPanel } from './ui/react/MinimapPanel.tsx';
 import { NotesDialog } from './ui/react/NotesDialog.tsx';
 import { PngExportDialog } from './ui/react/PngExportDialog.tsx';
 import { RegionDetails } from './ui/react/RegionDetails.tsx';
+import { RoutePanel } from './ui/react/RoutePanel.tsx';
 import { SelectionPanel } from './ui/react/SelectionPanel.tsx';
 import { TerrainLegend } from './ui/react/TerrainLegend.tsx';
 import { TerritoryPanel } from './ui/react/TerritoryPanel.tsx';
@@ -152,6 +153,10 @@ export default function App() {
             <SelectionPanel />
             <TerritoryPanel />
             <IslandPanel />
+            <RoutePanel
+              onUndo={() => calculatorRef.current?.undoRoute()}
+              onClear={() => calculatorRef.current?.clearRoute()}
+            />
           </MapCanvas>
           {settings.sidebarOpen && (
             <aside

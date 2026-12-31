@@ -8,11 +8,14 @@
 import type { Terrain } from '../model.ts';
 import type { HexPos } from '../route/astar.ts';
 import { computeRouteCore, type RouteOutcome } from '../route/compute.ts';
+import { canLand } from '../route/ship.ts';
 
 interface TerrainMessage {
   type: 'terrain';
   /** `${x},${y}` → terrain for the current plane; absent cell = empty */
   terrain: Map<string, Terrain>;
+  /** `${x},${y}` of the finished harbors */
+  harbors: Set<string>;
 }
 
 interface RouteMessage {
@@ -21,6 +24,13 @@ interface RouteMessage {
   from: HexPos;
   goal: HexPos;
   forceSea: boolean;
+  forceLand: boolean;
+  /** coast preference for sea routes, not a replacement for the base way */
+  coast: boolean;
+  /** the coast the ship leaves the start from; null = any */
+  departure: number | null;
+  /** a boat lands everywhere */
+  boat: boolean;
   /** `undefined` = the A* default budget (500 000); previews cap it low */
   maxExpand: number | undefined;
 }
@@ -38,11 +48,13 @@ const post = (message: Response): void => {
 
 // the terrain of the plane on screen, posted on map load / plane switch
 let terrain: Map<string, Terrain> = new Map();
+let harbors: Set<string> = new Set();
 
 self.addEventListener('message', (event: MessageEvent<Request>) => {
   const message = event.data;
   if (message.type === 'terrain') {
     terrain = message.terrain;
+    harbors = message.harbors;
     return;
   }
   const outcome = computeRouteCore(
@@ -51,6 +63,17 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
     message.forceSea,
     message.maxExpand,
     (x, y) => terrain.get(`${x},${y}`),
+    message.coast,
+    message.forceLand,
+    {
+      coast: message.departure,
+      canLandAt: (x, y) =>
+        canLand(
+          terrain.get(`${x},${y}`),
+          harbors.has(`${x},${y}`),
+          message.boat,
+        ),
+    },
   );
   post({ id: message.id, outcome });
 });

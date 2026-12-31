@@ -78,7 +78,11 @@ export function saveSessionSnapshot(
   snapshot: ReportSnapshot,
   viewport: ViewportSnapshot,
   selected: Region | null,
-  prompt?: { route: string; ansStack: { line: string; value: number }[] },
+  prompt?: {
+    route: string;
+    ansStack: { line: string; value: number }[];
+    origin?: { x: number; y: number; plane: number };
+  },
 ): void {
   writeSession(
     {
@@ -86,6 +90,7 @@ export function saveSessionSnapshot(
       name: snapshot.name,
       ...viewport,
       ...(prompt?.route ? { route: prompt.route } : {}),
+      ...(prompt?.origin ? { origin: prompt.origin } : {}),
       ...(selected
         ? { sel: { x: selected.x, y: selected.y, plane: selected.plane } }
         : {}),

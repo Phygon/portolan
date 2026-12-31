@@ -11,6 +11,8 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-31
 
+- **Routen-Werkzeug:** Ziele nacheinander anklicken, Wegart wählen (auch „An der Küste“) und einzeln zurücknehmen; Rechtsklick auf den Knopf blendet die Route aus
+  - Schiffe legen nur von ihrer Küste aus ab (im Panel wählbar) und landen nur in Ebene, Wald oder an einem Hafen; Boote überall
 - **Insel-Werkzeug:** Inseln benennen, Grenzen durch Malen verschieben, ganze Landmassen zusammenfassen und geteilte in einer Liste finden
 - **Zum Gebiet springen:** Doppelklick auf das Farbfeld im Gebiete-Werkzeug
 - **Gebiete auf Inselteilen:** Markierte Felder lassen sich einem Gebiet zuordnen, etwa wenn sich eine Allianz eine Insel teilt

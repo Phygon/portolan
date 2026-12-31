@@ -117,7 +117,8 @@ export type OverlayTool =
   | 'pin'
   | 'select'
   | 'area'
-  | 'island';
+  | 'island'
+  | 'route';
 
 /** Selection wash and outline (DESIGN.md §14): the app accent, like the
  *  active tool buttons wear it. */
@@ -362,7 +363,35 @@ export class MapView {
    * Shift+click commits a route from the selection to the clicked region
    * **without moving the selection** — the calculator UI answers with the route.
    */
-  onShiftCommit: ((from: Region, to: Region) => void) | null = null;
+  onShiftCommit: ((to: Region) => boolean) | null = null;
+  /** a plain click while the route tool is on: the next target of the line */
+  onRouteClick: ((region: Region) => void) | null = null;
+  /** off hides the calculator route, its preview and the failure marker */
+  showRoute = true;
+  private routeStart: HexPos | null = null;
+
+  /** the mark on the hex the route starts from */
+  setRouteStart(cell: HexPos | null): void {
+    if (cell?.x === this.routeStart?.x && cell?.y === this.routeStart?.y)
+      return;
+    this.routeStart = cell ? { x: cell.x, y: cell.y } : null;
+    this.draw();
+  }
+
+  private drawRouteStart(): void {
+    if (!this.routeStart) return;
+    const { ctx, scale } = this;
+    const { px, py } = cellCenter(this.routeStart.x, this.routeStart.y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, 6 / scale, 0, 2 * Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 3 / scale;
+    ctx.strokeStyle = '#8c2f1f';
+    ctx.stroke();
+    ctx.restore();
+  }
   /**
    * Right-click on a region: the app opens its copy menu at the cursor
    * (csmapfx's popup, `map.cpp`). Fires only when a region was picked — an
@@ -1368,11 +1397,15 @@ export class MapView {
     this.drawIslandNames(dpr);
     this.drawOverlayLabels(dpr);
     this.drawTerritoryLegend(dpr);
-    this.drawRoute(); // on top of everything: the arrows are the active thing
-    this.drawPath();
-    this.drawPreview();
+    // on top of everything: the arrows are the active thing
+    if (this.showRoute) {
+      this.drawRoute();
+      this.drawRouteStart();
+      this.drawPath();
+      this.drawPreview();
+      this.drawGhost();
+    }
     this.drawLasso();
-    this.drawGhost();
     if (this.showRuler) this.drawScreenRuler(dpr);
   }
 
@@ -3320,7 +3353,8 @@ export class MapView {
    * returns early: its cursor (the route ✕) belongs to setBlockedCursor.
    */
   private updateOverlayCursor(clientX: number, clientY: number): void {
-    if (this.activeOverlay === 'none') return;
+    // the route tool keeps the browse cursors (and their blocked ✕)
+    if (this.activeOverlay === 'none' || this.activeOverlay === 'route') return;
     if (this.zoneResize !== null) {
       this.canvas.style.cursor = 'ew-resize';
       return;
@@ -3651,7 +3685,8 @@ export class MapView {
     this.territoryDrag = null;
     const stroke = this.islandStroke;
     this.islandStroke = null;
-    if (this.activeOverlay !== 'none') {
+    // the route tool pans and picks like browse mode; only its click differs
+    if (this.activeOverlay !== 'none' && this.activeOverlay !== 'route') {
       if (contextMenuPending && e.button === 2 && !this.dragged) {
         this.contextMenuReleaseHandled = true;
         this.onToolExit?.();
@@ -3718,6 +3753,18 @@ export class MapView {
       this.canvas.style.cursor = '';
       return;
     }
+    if (this.activeOverlay === 'route') {
+      if (contextMenuPending && e.button === 2) {
+        this.contextMenuReleaseHandled = true;
+        this.onToolExit?.();
+      }
+      if (e.button !== 0) return;
+      const target = this.pick(e.clientX, e.clientY);
+      if (target && !e.shiftKey) {
+        this.onRouteClick?.(target);
+        return;
+      }
+    }
     if (contextMenuPending && e.button === 2) {
       // The contextmenu event can arrive on mousedown, before a drag is
       // known. Open the deferred menu only for an unmoved right click.
@@ -3738,10 +3785,7 @@ export class MapView {
     // do not move. Clicking the selected region itself is allowed and means
     // "close the loop": the segment back to the selection is appended to the
     // line instead of lifting the selection
-    if (e.shiftKey && picked && current && current.plane === picked.plane) {
-      this.onShiftCommit?.(current, picked);
-      return;
-    }
+    if (e.shiftKey && picked && this.onShiftCommit?.(picked)) return;
     // Klick auf die schon ausgewählte Region hebt die Selektion wieder auf.
     this.selectedRegion =
       picked &&

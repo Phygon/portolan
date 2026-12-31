@@ -23,10 +23,10 @@ test('React-Menüleiste ist linksbündig und der Sidebar-Button bleibt rechts', 
 
   // die Werkzeuge stehen untereinander am linken Rand der Karte
   const tools = page.locator('#toolbar button');
-  await expect(tools).toHaveCount(5);
+  await expect(tools).toHaveCount(6);
   const map = (await page.locator('#map').boundingBox())!;
   let previousBottom = headerBox.y + headerBox.height;
-  for (let index = 0; index < 5; index += 1) {
+  for (let index = 0; index < 6; index += 1) {
     const box = (await tools.nth(index).boundingBox())!;
     expect(box.y).toBeGreaterThan(previousBottom);
     expect(box.x + box.width).toBeLessThanOrEqual(map.x);

@@ -9,20 +9,21 @@
  *
  * Costs: Eressea-faithfully coarse — on land the terrain does not change
  * movement (wiki.eressea.de „Reisen": every region costs one turn; streets
- * are the later refinement), so every passable cell costs 1 and what matters
- * is only what **blocks**: `routeCost()` turns a terrain into a route mode's
- * passability. The `enter` hook carries that (plus the goal exemption) into
- * `findPath`; costs ≥ 1 keep the heuristic admissible.
+ * are the later refinement), so passable land/sea cells cost 1 and what matters
+ * is what **blocks**: `routeCost()` turns a terrain into a route mode's
+ * passability. The coast/mixed modes add weighted water and transition costs
+ * in `compute.ts`. The `enter` hook carries these costs (plus the goal exemption)
+ * into `findPath`; costs ≥ 1 keep the heuristic admissible.
  */
 import type { Terrain } from '../model.ts';
 import { NEIGHBOURS } from '../render/hex.ts';
 
-/** A route runs over land or over open water — never both. */
-export type RouteMode = 'land' | 'sea';
+/** A route runs over land, open water, or a weighted coast/mixed walk. */
+export type RouteMode = 'land' | 'sea' | 'coast' | 'mixed';
 
 /**
- * Cost of entering one cell in a route mode: 1 when passable, `Infinity`
- * when it blocks. The land definition matches the island flood (everything
+ * Cost of entering one cell in a route mode: normally 1 when passable,
+ * `Infinity` when it blocks; weighted coast/mixed water costs 5. The land definition matches the island flood (everything
  * that is not open water or an unbreakable wall — ice, passages, halls and
  * fog count as land, the viewer does not know better), plus `wall`: a wall
  * is a wall. A sea route crosses open water only — `ocean` and the empty
@@ -35,6 +36,13 @@ export function routeCost(
 ): number {
   if (mode === 'sea')
     return terrain === 'ocean' || terrain === undefined ? 1 : Infinity;
+  if (mode === 'coast' || mode === 'mixed') {
+    // The coast/mixed searches add neighbour-aware costs and land/water
+    // transitions in `compute.ts`. This base cost is also the admissible
+    // minimum for A*.
+    if (terrain === 'ocean' || terrain === undefined) return 5;
+    return routeCost('land', terrain);
+  }
   if (terrain === undefined) return Infinity;
   if (
     terrain === 'ocean' ||
@@ -57,7 +65,7 @@ export interface PathOptions {
    * admissible; `Infinity` or anything ≤ 0 marks the cell impassable.
    * Default: every cell costs 1.
    */
-  enter?: (x: number, y: number) => number;
+  enter?: (x: number, y: number, fromX: number, fromY: number) => number;
   /**
    * Expansion budget. The grid is infinite, so a walled-off goal would make
    * A* wander forever — past this many popped nodes the search gives up and
@@ -256,7 +264,7 @@ export function findPathDetailed(
     for (const [dx, dy] of NEIGHBOURS) {
       const nx = x + dx;
       const ny = y + dy;
-      const cost = enter(nx, ny);
+      const cost = enter(nx, ny, x, y);
       if (!(cost > 0) || !Number.isFinite(cost)) continue; // impassable
       const nk = key(nx, ny);
       const ng = g + cost;

@@ -735,7 +735,7 @@ csmapfx's "Taschenrechner" (`calc.cpp`): one input box that either evaluates an 
 
 **Drawing** (`MapView.setRoute` + `drawRoute`): one arrow per step — a round-capped line plus a filled triangle pointing at the next hex — each inset from both hex centres by a tiny margin (`ROUTE_PAD`, ~5 screen px, capped so arrows survive zoom-out) so consecutive arrows do not touch — and a map-pin teardrop at the route's end (red, dark outline and hole, tip on the hex centre, constant on-screen size). Each `PAUSE` additionally records the hex it ended a turn on, and `drawRoute` marks those with a numbered white badge (1, 2, …) — a pause landing on the destination hex drops its badge below the pin tip so both stay readable the moment the pause is set, and two pauses on one hex mark it once. Sizes are world units divided by the scale, so strokes stay constant on screen at any zoom; an arrow is blue when it touches open water at **either** end — the landing piece of a sea route (ocean → land) stays blue like the rest of the route, and a coastal departure (land → ocean) too; land-to-land stays the route red `#ff6257` (cyan would vanish on the ocean blue) — and the end pin follows the last arrow; arrows after a `PAUSE` keep their colour too — the pause shows up as the numbered turn badge, not as grey. Every route stroke — land red **and** sea blue, auto-navigation path, preview and calculator arrows — carries a casing: modern styles use dark `PATH_CASING #10141c`; the Seekarte uses a parchment halo plus dark-brown ink under muted rust/sea colours. The chart endpoint is a parchment compass mark rather than the modern map pin. Drawn last in `draw()`, on top of labels. Vector strokes instead of csmapfx's arrow GIFs: crisp at any zoom, no new assets.
 
-**Wiring** (`src/ui/calculator.ts`, React markup in `src/ui/react/CalculatorPanel.tsx`, session in `src/App.tsx`/`src/persistence.ts`): the box is hidden until a map is loaded. Input is debounced 150 ms — the map repaints shortly after typing pauses (routes parse and repaint cheaply, so the old 400 ms only made the chip feel laggy), Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A new click **re-anchors** a drawn route to the new selection — the arrows move with the selection, the typed text staying put. The **typed text is kept** while the map stays the same: a plane switch or a reload of the same report leaves the input alone (the arrows re-anchor once a region on the new plane is picked), and the text travels with the session save (`MapSession.route`) — a page reload restores the same map with the calculator line still in the box. Only a **different report** or `Karte verwerfen` clears it. The input is set in a monospace stack (`ui-monospace` first, on the `.inputwrap` so input and highlight layer inherit the same metrics) — a calculator wants a fixed grid. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
+**Wiring** (`src/ui/calculator.ts`, React markup in `src/ui/react/CalculatorPanel.tsx`, session in `src/App.tsx`/`src/persistence.ts`): the box is hidden until a map is loaded. Input is debounced 150 ms — the map repaints shortly after typing pauses (routes parse and repaint cheaply, so the old 400 ms only made the chip feel laggy), Enter flushes at once. A route anchors to the **selected** region; without a selection the chip says „Hex wählen" (equations still work — csmapfx behaves the same). A drawn route keeps its own start (§20); a new click does not move it (formerly it **re-anchored** the route to the new selection — the arrows move with the selection, the typed text staying put. The **typed text is kept** while the map stays the same: a plane switch or a reload of the same report leaves the input alone (the arrows re-anchor once a region on the new plane is picked), and the text travels with the session save (`MapSession.route`) — a page reload restores the same map with the calculator line still in the box. Only a **different report** or `Karte verwerfen` clears it. The input is set in a monospace stack (`ui-monospace` first, on the `.inputwrap` so input and highlight layer inherit the same metrics) — a calculator wants a fixed grid. The prompt box — background, solid border, shadow and placeholder text — is transparent by default and fades in on `:hover`/`:focus-within`, so it never sits over the map when it is not being used. The result chip follows: it carries no background of its own while the box is transparent (readable via text-shadow) and becomes a solid pill only once the box has one. For discoverability it is not fully invisible at rest: a white dashed outline (75 %) marks the slot.
 
 Deliberate deviations from csmapfx: own expression evaluator instead of TinyJS; vector arrows instead of GIF sprites; anchored to the clicked selection instead of a keyboard-moved marker. The PNG export scopes _ganze Karte_ and _gewählte Insel_ do not paint the route (the _Ansicht_ scope goes through the live canvas and includes it).
 
@@ -1407,3 +1407,32 @@ Flood (§1) fest. Beides lässt sich von Hand korrigieren (`src/render/island-ed
   `Insel`-Tag. Unbenannte Stücke kann ein CR nicht ausdrücken; beim erneuten
   Lesen fallen sie an den nächsten Namen. Die Notizen-Datei (§17) behält die
   gesetzten Hexe.
+
+## 20. Routen-Werkzeug (decided 2026-12-31)
+
+Eigenes Werkzeug in der linken Leiste (`T`; Rechtsklick, langes Drücken oder
+`Shift`+`T` blenden die Route aus). Die Zeile der Rechnerleiste (§6) bleibt die
+einzige Quelle der Route, das Werkzeug schreibt nur hinein.
+
+- **Start und Auswahl sind getrennt** (decided 2026-12-31): den Start setzen der
+  erste Klick im Werkzeug, `Shift`+Klick oder die erste getippte Route (dann die
+  Auswahl). Ansehen verschiebt die Route nicht; `x`, `y`, `REGION.` bleiben bei
+  der Auswahl. Der Start trägt eine Marke, steht in der Sitzung und fällt mit
+  der Route oder dem Ebenenwechsel weg. `Enter` schließt die Route ab und wählt
+  ihre Zielregion, falls es eine gibt.
+- Ein Klick wählt ohne Start den Start, sonst das nächste Ziel; ein Klick aufs
+  Ende setzt eine Pause. `Shift`+Klick tut das aus dem Ansehen heraus und wählt
+  dabei das Werkzeug. Die Vorschau folgt im Werkzeug dem Zeiger ohne `Shift`.
+- Wegart _Auto_, _Land_, _See_ und _An der Küste_ (Küstenwasser Kosten 1, offene
+  See 5). _Auto_ versucht zuletzt einen gemischten Weg. Ein Wechsel rechnet das
+  zuletzt geklickte Ziel neu.
+- Rückgängig (`Strg`+`Z`) nimmt ein geklicktes Ziel zurück, bei leerer Zeile den
+  Start. Von Hand geänderte Zeilen werden nie umgeschrieben. _Route löschen_
+  verwirft Zeile und Start, nicht die Auswahl; eine Rechnung in der Zeile bleibt.
+- **Schiff** (`route/ship.ts`): Aus einer Landregion legt ein Schiff nur zu
+  seiner Küste hin und in die beiden Nachbarrichtungen ab. Vorbelegung: nach
+  einer Landung in der Route die Ankunftsküste, sonst die eindeutige `Kueste`
+  des CR; bei fertigem Hafen, mehreren oder keiner: jede Richtung. Das Panel
+  überschreibt sie für das nächste Ziel. Anlanden nur in Ebene, Wald oder an
+  einem fertigen Hafen, außer mit Booten. Eine getippte Zeile mit verbotener
+  Richtung bekommt nur einen Hinweis.

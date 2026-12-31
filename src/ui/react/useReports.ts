@@ -137,6 +137,7 @@ export function useReports() {
         report: id,
         mode,
         ...(restore?.route !== undefined ? { route: restore.route } : {}),
+        ...(restore?.origin !== undefined ? { origin: restore.origin } : {}),
         ...(restore?.ansStack !== undefined
           ? { ansStack: restore.ansStack }
           : {}),

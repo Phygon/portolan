@@ -5,6 +5,7 @@ import {
   EyeOff,
   Flag,
   MapPin,
+  Route,
   TreePalm,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -47,6 +48,14 @@ const TOOLS = [
     label: 'Gebiete-Werkzeug',
     key: 'G',
     Icon: Flag,
+  },
+  {
+    tool: 'route',
+    overlay: 'routes',
+    id: 'routetool',
+    label: 'Routen-Werkzeug',
+    key: 'T',
+    Icon: Route,
   },
   {
     tool: 'island',

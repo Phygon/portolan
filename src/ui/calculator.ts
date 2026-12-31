@@ -3,7 +3,7 @@ import type { Region, Terrain } from '../model.ts';
 import { cellCenter } from '../render/hex.ts';
 import type { MapView } from '../render/map-view.ts';
 import { monsterText } from '../render/monsters.ts';
-import { shippingHover } from '../render/shipping.ts';
+import { isCompleteHarbor, shippingHover } from '../render/shipping.ts';
 import { zoneColor } from '../render/zones.ts';
 import type { HexPos } from '../route/astar.ts';
 import { computeRouteCore, type RouteOutcome } from '../route/compute.ts';
@@ -23,8 +23,10 @@ import {
   parseRoute,
   pathToTokens,
   ROUTE_DIRS,
+  type Route,
   unknownTokens,
 } from '../route/route.ts';
+import { canLand, departureViolation, landedCoast } from '../route/ship.ts';
 import {
   buildSearchIndex,
   emptySearchIndex,
@@ -48,6 +50,8 @@ export interface CalculatorState {
   readonly summary: CrSummary | null;
   readonly selected: Region | null;
   routeAnchor: HexPos | null;
+  /** where the route starts, kept apart from the selection (DESIGN.md §20) */
+  routeOrigin: RouteOrigin | null;
 }
 
 export interface CalculatorUIOptions {
@@ -58,6 +62,40 @@ export interface CalculatorUIOptions {
   gotoPlace: (place: Place) => void;
   terrainSwatch: () => { root: HTMLElement; fill: HTMLElement };
   applyTerrainSwatch: (el: HTMLElement, terrain: Terrain) => void;
+  /** how the route search may travel (the route tool's panel) */
+  getWay: () => RouteWay;
+  /** a route is being clicked together: the route tool takes over */
+  onRouteStart: () => void;
+  onUndoChange: (can: { undo: boolean; clear: boolean }) => void;
+  /** the panel's overrides of what the CR says about the ship */
+  getShipChoice: () => ShipChoice;
+  onShipChange: (ship: ShipState | null) => void;
+}
+
+export interface ShipChoice {
+  /** holds for the hex `at` (`x,y`) only; coast null = any */
+  coast: { at: string; coast: number | null } | null;
+  boat: boolean | null;
+}
+
+/** The ship as the next leg sees it. */
+export interface ShipState {
+  at: string;
+  /** null = it may leave in any direction */
+  coast: number | null;
+  /** the coasts of the ships the CR reports there */
+  offered: number[];
+  boat: boolean;
+}
+
+export interface RouteOrigin extends HexPos {
+  plane: number;
+}
+
+export interface RouteWay {
+  base: 'auto' | 'land' | 'sea';
+  /** sea legs prefer coastal water */
+  coast: boolean;
 }
 
 export interface CalculatorUI {
@@ -66,17 +104,35 @@ export interface CalculatorUI {
   applyRouteInput(): void;
   clearRoutePrompt(): void;
   clearRouteAnchor(): void;
+  /** Take back the last clicked target, or the start of an empty line. */
+  undoRoute(): void;
+  /** Drop the route and its start; an equation in the box stays. */
+  clearRoute(): void;
+  /** Compute the last clicked leg again, after the way changed. */
+  recomputeRoute(): void;
   postTerrain(): void;
   rebuildSearchIndex(): void;
   clearSearchIndex(): void;
   restorePrompt(
     route: string | undefined,
     ansStack: AnswerEntry[] | undefined,
+    origin?: RouteOrigin,
   ): void;
-  getPromptSession(): { route: string; ansStack: AnswerEntry[] };
+  getPromptSession(): {
+    route: string;
+    ansStack: AnswerEntry[];
+    origin?: RouteOrigin;
+  };
   /** Listener, Timer, Worker und Renderer-Callbacks wieder abnehmen. */
   dispose(): void;
 }
+
+const WAY_NAMES = {
+  land: 'Landweg',
+  sea: 'Seeweg',
+  coast: 'Küstenweg',
+  mixed: 'Gemischter Weg',
+} as const;
 
 export function setupCalculatorUI({
   view,
@@ -86,6 +142,11 @@ export function setupCalculatorUI({
   gotoPlace,
   terrainSwatch,
   applyTerrainSwatch,
+  getWay,
+  onRouteStart,
+  onUndoChange,
+  getShipChoice,
+  onShipChange,
 }: CalculatorUIOptions): CalculatorUI {
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -101,11 +162,25 @@ export function setupCalculatorUI({
   const promptHelpWrap = $<HTMLDivElement>('prompthelpwrap');
   const promptHelp = $<HTMLUListElement>('prompthelp');
 
+  /** The start of the route: its own, else the selection on this plane,
+   *  which becomes the start as soon as a route is built from it. */
+  function startCell(): HexPos | null {
+    const cell =
+      state.routeOrigin?.plane === view.currentPlane
+        ? state.routeOrigin
+        : state.selected?.plane === view.currentPlane
+          ? state.selected
+          : null;
+    return cell ? { x: cell.x, y: cell.y } : null;
+  }
+
+  function setOrigin(cell: HexPos): void {
+    state.routeOrigin = { x: cell.x, y: cell.y, plane: view.currentPlane };
+  }
+
+  /** the next leg starts at the end of the line */
   function routeStart(): HexPos | null {
-    return (
-      state.routeAnchor ??
-      (state.selected ? { x: state.selected.x, y: state.selected.y } : null)
-    );
+    return state.routeAnchor ?? startCell();
   }
 
   /**
@@ -193,7 +268,13 @@ export function setupCalculatorUI({
     statusEl.classList.toggle('warn', previewWarn);
   }
 
+  let hoverToken = 0;
+
   function clearPreview(): void {
+    ++hoverToken; // a search still under way must not bring the sketch back
+    previewSuffix = '';
+    previewHexes = null;
+    renderRouteLab();
     if (!previewCell) return;
     previewCell = null;
     view.setPreview(null);
@@ -202,8 +283,6 @@ export function setupCalculatorUI({
     applyHoverStatus();
   }
 
-  let hoverToken = 0;
-
   async function updateHoverPreview(force = false): Promise<void> {
     const hover = lastHover;
     // while the `/` popover is open the search owns the preview; and a
@@ -211,9 +290,8 @@ export function setupCalculatorUI({
     // it would read as coordinates on *this* plane's grid
     if (
       !promptSearchWrap.hidden ||
-      !shiftHeld ||
-      !state.selected ||
-      state.selected.plane !== view.currentPlane ||
+      !(shiftHeld || view.overlayTool === 'route') ||
+      !startCell() ||
       !hover?.region
     ) {
       ++hoverToken; // invalidate an in-flight preview so it cannot overwrite this clear
@@ -235,7 +313,7 @@ export function setupCalculatorUI({
     previewCell = { x, y };
     // the preview leaves from the chain's current start: the last pin, or the
     // selection — so Shift+clicks keep chaining what you see
-    const start = routeStart() ?? { x: state.selected.x, y: state.selected.y };
+    const start = routeStart()!;
     if (r.x === start.x && r.y === start.y) {
       ++hoverToken; // invalidate an in-flight preview so it cannot overwrite this clear
       view.setPreview(null); // the route to yourself is a dot
@@ -261,7 +339,7 @@ export function setupCalculatorUI({
       pinnedStatus = null; // a fresh sketch supersedes the pinned message
       view.setPreview(res.path, res.mode);
       view.setBlockedCursor(false);
-      const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
+      const kind = WAY_NAMES[res.mode];
       previewSuffix = ` · ${kind} ${res.path.length - 1} Hex`;
       previewWarn = false;
       previewHexes = res.path.length - 1; // the chip's „+N Regionen“ delta
@@ -335,7 +413,7 @@ export function setupCalculatorUI({
         ? `${state.summary.regions.length} Regionen · Kein Hex (${cell.x},${cell.y})`
         : `${state.summary.regions.length} Regionen`;
     else hoverStatus = 'keine Karte geladen';
-    if (shiftHeld) updateHoverPreview();
+    if (shiftHeld || view.overlayTool === 'route') updateHoverPreview();
     // without Shift the suffix is stale anyway — recompose cleanly
     else applyHoverStatus();
   };
@@ -343,7 +421,7 @@ export function setupCalculatorUI({
   // the route shows as `ROUTE O NO …` tokens (arrows drawn from the selection)
   // and in the hover preview. The selection stays; the chain continues from the
   // last token's hex.
-  view.onShiftCommit = (from, to) => {
+  function commitTarget(to: Region): boolean {
     view.clearGhost(); // a pinned failure marker belongs to the previous attempt
     const blocked = blockedBoxMessage(false);
     if (blocked) {
@@ -351,16 +429,20 @@ export function setupCalculatorUI({
       // then does nothing at all — no box write, no marker, no success claim
       flashPromptBox();
       showStatus(blocked, true);
-      return;
+      return false;
     }
+    onRouteStart();
     clearPreview(); // the sketch became part of the line
     const targetName = to.name ?? '(unbenannt)';
-    const start = routeStart() ?? { x: from.x, y: from.y };
+    const start = routeStart();
+    if (!start) return false;
+    const from = regionOn(start.x, start.y);
     // Shift+click on the line's current end — its target — marks a pause there
     // instead of routing: csmapfx's pause token (`P`, any prefix of PAUSE)
     // appended once; a second click changes nothing. With no route line in the
     // box there is no line end to pause on
     if (start.x === to.x && start.y === to.y) {
+      let added = false;
       const text = routeInput.value.trim();
       const tokens = text.split(/\s+/);
       const last = (tokens[tokens.length - 1] ?? '').toUpperCase();
@@ -372,11 +454,14 @@ export function setupCalculatorUI({
       } else if ('PAUSE'.startsWith(last)) {
         showStatus(`Pause bei ${targetName} steht schon`, true);
       } else {
+        const before = routeInput.value;
         routeInput.value = `${text} P`;
+        remember(before, null);
+        added = true;
         showStatus(`Pause bei ${targetName}`, false);
         scheduleRouteInput();
       }
-      return;
+      return added;
     }
     const res = computeRoute(start, { x: to.x, y: to.y }, altHeld);
     if (!res.ok) {
@@ -387,22 +472,133 @@ export function setupCalculatorUI({
       const part = res.partial
         ? ` — Teilpfad ${res.partial.cells.length - 1} Hex markiert`
         : '';
-      showStatus(
-        altHeld
-          ? `Kein Seeweg nach ${targetName}${part}`
-          : `Kein Land- oder Seeweg nach ${targetName}${part}`,
-        true,
-      );
-      return;
+      const way = altHeld ? 'sea' : getWay().base;
+      const missing = {
+        auto: 'Kein Land- oder Seeweg',
+        land: 'Kein Landweg',
+        sea: 'Kein Seeweg',
+      }[way];
+      const ashore =
+        way !== 'land' &&
+        to.terrain !== 'ocean' &&
+        !canLand(to.terrain, hasHarbor(to.x, to.y), shipAt(start, null).boat)
+          ? ' (dort kann kein Schiff anlegen)'
+          : '';
+      showStatus(`${missing} nach ${targetName}${ashore}${part}`, true);
+      return false;
     }
     state.routeAnchor = res.path[res.path.length - 1]!;
-    const kind = res.mode === 'sea' ? 'Seeweg' : 'Landweg';
+    const kind = WAY_NAMES[res.mode];
     showStatus(
-      `${kind}: ${res.path.length - 1} Hex · ${from.name ?? '(unbenannt)'} → ${targetName}`,
+      `${kind}: ${res.path.length - 1} Hex · ${from?.name ?? '(unbenannt)'} → ${targetName}`,
       false,
     );
+    const before = routeInput.value;
     writeCommittedRouteToBox(res.path);
+    remember(before, { x: to.x, y: to.y });
+    return true;
+  }
+  view.onShiftCommit = (to) => {
+    // without a start and a selection the click only selects
+    const start = startCell();
+    if (!start) return false;
+    if (state.routeOrigin?.plane !== view.currentPlane) setOrigin(start);
+    commitTarget(to);
+    return true;
   };
+  view.onRouteClick = (region) => {
+    // the first click picks the start, every further one the next target
+    if (state.routeOrigin?.plane === view.currentPlane) {
+      commitTarget(region);
+      return;
+    }
+    segments.length = 0;
+    setOrigin(region);
+    applyRouteInput();
+  };
+
+  /** One clicked target: the line before and after it. A line edited by hand
+   *  no longer matches `after`, and nothing rewrites it. */
+  interface Segment {
+    before: string;
+    after: string;
+    /** null: a pause */
+    to: HexPos | null;
+  }
+  const segments: Segment[] = [];
+
+  function remember(before: string, to: HexPos | null): void {
+    segments.push({ before, after: routeInput.value, to });
+    publishUndo();
+  }
+
+  function lastSegment(): Segment | undefined {
+    const last = segments.at(-1);
+    return last && last.after.trim() === routeInput.value.trim()
+      ? last
+      : undefined;
+  }
+
+  function publishUndo(): void {
+    const text = routeInput.value.trim();
+    const startOnly = !text && state.routeOrigin !== null;
+    onUndoChange({
+      undo: lastSegment() !== undefined || startOnly,
+      clear: isRouteInput(text) || startOnly,
+    });
+  }
+
+  function setLine(text: string): void {
+    lineHadRoute = false; // a line emptied by undo or recompute keeps its start
+    routeInput.value = text;
+    view.clearGhost();
+    clearPreview();
+    applyRouteInput(); // arrows, chip and anchor follow at once
+  }
+
+  function undoRoute(): void {
+    const last = lastSegment();
+    if (last) {
+      segments.pop();
+      setLine(last.before);
+    } else if (!routeInput.value.trim()) {
+      state.routeOrigin = null; // nothing left but the start
+      applyRouteInput();
+    }
+  }
+
+  function clearRoute(): void {
+    const text = routeInput.value.trim();
+    if (text && !isRouteInput(text)) return;
+    segments.length = 0;
+    state.routeOrigin = null;
+    setLine('');
+  }
+
+  function recomputeRoute(): void {
+    const pause = lastSegment()?.to === null ? segments.at(-1) : undefined;
+    const leg = pause ? segments.at(-2) : lastSegment();
+    const to = leg?.to;
+    const target = state.summary?.regions.find(
+      (r) => r.plane === view.currentPlane && r.x === to?.x && r.y === to?.y,
+    );
+    if (!leg || !target) return;
+    const kept = routeInput.value;
+    const dropped = segments.splice(segments.indexOf(leg));
+    setLine(leg.before);
+    if (!commitTarget(target)) {
+      segments.push(...dropped);
+      routeInput.value = kept;
+      applyRouteInput();
+      return;
+    }
+    if (pause) {
+      const before = routeInput.value;
+      routeInput.value = `${before.trim()} P`;
+      remember(before, null);
+      applyRouteInput();
+    }
+  }
 
   // Shift/Alt are tracked globally: the preview reacts to the key, not to the
   // map. Leaving the window (Alt+Tab, app switch) drops both — a keyup we never
@@ -613,7 +809,81 @@ export function setupCalculatorUI({
     routeTimer = window.setTimeout(applyRouteInput, 150);
   }
 
+  let lineHadRoute = false;
+
   function applyRouteInput(): void {
+    drawRouteInput();
+    view.setRouteStart(
+      state.routeOrigin?.plane === view.currentPlane ? state.routeOrigin : null,
+    );
+    publishUndo();
+    publishShip();
+  }
+
+  function regionOn(x: number, y: number): Region | undefined {
+    const plane = view.currentPlane;
+    return state.summary?.regions.find(
+      (r) => r.plane === plane && r.x === x && r.y === y,
+    );
+  }
+
+  function hasHarbor(x: number, y: number): boolean {
+    const harbor = regionOn(x, y)?.harbor;
+    return harbor !== undefined && isCompleteHarbor(harbor.size);
+  }
+
+  const terrainAt = (x: number, y: number) => view.terrainAt(x, y);
+
+  /** The ship leaving `from`: the panel's choice, else the coast `route`
+   *  landed at there, else what the CR reports for the ships in that hex. */
+  function shipAt(from: HexPos, route: Route | null): ShipState {
+    const at = `${from.x},${from.y}`;
+    const choice = getShipChoice();
+    const ships = regionOn(from.x, from.y)?.ships ?? [];
+    const offered = [
+      ...new Set(
+        ships.flatMap((s) => (s.kueste === undefined ? [] : s.kueste)),
+      ),
+    ];
+    const atEnd = route && route.end.x === from.x && route.end.y === from.y;
+    const landed = atEnd
+      ? landedCoast(route, route.steps.length - 1, terrainAt)
+      : null;
+    const atStart =
+      !route?.steps.length ||
+      (route.start.x === from.x && route.start.y === from.y);
+    const auto = hasHarbor(from.x, from.y)
+      ? null
+      : (landed ??
+        (atStart && offered.length === 1 ? (offered[0] ?? null) : null));
+    const start = route?.start ?? from;
+    const fleet = regionOn(start.x, start.y)?.ships ?? [];
+    return {
+      at,
+      coast: choice.coast?.at === at ? choice.coast.coast : auto,
+      offered,
+      boat:
+        choice.boat ??
+        (fleet.length > 0 && fleet.every((s) => s.typ === 'Boot')),
+    };
+  }
+
+  function currentRoute(): Route | null {
+    const start = startCell();
+    return start ? parseRoute(routeInput.value, start) : null;
+  }
+
+  function publishShip(): void {
+    const from = routeStart();
+    const land = from && terrainAt(from.x, from.y);
+    onShipChange(
+      from && land !== undefined && land !== 'ocean'
+        ? shipAt(from, currentRoute())
+        : null,
+    );
+  }
+
+  function drawRouteInput(): void {
     window.clearTimeout(routeTimer);
     scheduleSession(); // the typed text is part of the session: it survives a reload with this map
     const text = routeInput.value;
@@ -669,24 +939,31 @@ export function setupCalculatorUI({
       renderRouteHighlight('', []);
       view.clearGhost(); // an empty line ends the chain — and the marker with it
       state.routeAnchor = null; // an empty line ends the chain — the next route
+      // an erased route takes its start along; a freshly clicked one stays
+      if (lineHadRoute && !text.trim()) state.routeOrigin = null;
+      lineHadRoute = false;
       // starts at the selection again
       setPromptMode('none');
       return;
     }
 
-    const route = parseRoute(text, state.selected ?? { x: 0, y: 0 });
+    const start = startCell();
+    const route = parseRoute(text, start ?? { x: 0, y: 0 });
     if (route) {
+      lineHadRoute = true;
       setPromptMode('route');
       // every typo in the line gets a pill, not just the one that ended the route
       renderRouteHighlight(text, unknownTokens(text));
       view.clearGhost(); // a route line supersedes the pinned failure marker
       // routes need a start region — on this plane, not a stale one from a
       // plane switch (its coordinates would land elsewhere on this grid)
-      if (!state.selected || state.selected.plane !== view.currentPlane) {
+      if (!start) {
         view.setRoute(null);
         setRouteLab('Hex wählen');
         return;
       }
+      if (route.steps.length && state.routeOrigin?.plane !== view.currentPlane)
+        setOrigin(start);
       view.setRoute(route);
       // the line is the chain: the next Shift+click continues where it ends —
       // after a reload that is the ROUTE text's goal, not the selection
@@ -702,6 +979,13 @@ export function setupCalculatorUI({
         kind: 'route',
         steps: route.steps.length,
         unknown: bad?.token,
+        blocked:
+          departureViolation(
+            route,
+            terrainAt,
+            hasHarbor,
+            shipAt(route.start, null).coast,
+          ) ?? undefined,
       };
       renderRouteLab();
       // the name token being typed gets the popover list like a leading `/`
@@ -727,7 +1011,13 @@ export function setupCalculatorUI({
    *  count plus an optional unknown-token suffix, plain text (equation value,
    *  error, „Hex wählen“), or nothing (empty/search line). */
   type RouteChip =
-    | { kind: 'route'; steps: number; unknown?: string | undefined }
+    | {
+        kind: 'route';
+        steps: number;
+        unknown?: string | undefined;
+        /** a direction no ship could leave that coast in */
+        blocked?: string | undefined;
+      }
     | { kind: 'text'; text: string }
     | { kind: 'none' };
 
@@ -768,6 +1058,10 @@ export function setupCalculatorUI({
       }
       if (routeChip.unknown) {
         routeLab.append(` · „${routeChip.unknown}" unbekannt`);
+        routeLab.classList.add('warn');
+      }
+      if (routeChip.blocked) {
+        routeLab.append(` · Ablegen nach ${routeChip.blocked} nicht möglich`);
         routeLab.classList.add('warn');
       }
       return;
@@ -860,6 +1154,9 @@ export function setupCalculatorUI({
     setRouteLab('');
     renderRouteHighlight('', []);
     view.setRoute(null);
+    state.routeOrigin = null;
+    lineHadRoute = false;
+    view.setRouteStart(null);
   }
 
   routeInput.addEventListener(
@@ -950,7 +1247,7 @@ export function setupCalculatorUI({
         return;
       }
       if (isRouteInput(text)) {
-        const route = parseRoute(text, state.selected ?? { x: 0, y: 0 });
+        const route = parseRoute(text, startCell() ?? { x: 0, y: 0 });
         // a `/`-token is the search, not an error: Enter neither commits nor flashes
         if (route?.stoppedAt?.token.startsWith('/')) return;
         if (route?.stoppedAt) {
@@ -962,13 +1259,20 @@ export function setupCalculatorUI({
         if (route) {
           // a route's answer is its length: `route o o` commits ans = 2
           pushAnswer(text, route.steps.length);
+          // the leg is done: its target is selected, the next route starts there
+          const target = startCell()
+            ? regionOn(route.end.x, route.end.y)
+            : undefined;
           routeInput.value = '';
+          state.routeOrigin = null;
+          lineHadRoute = false;
           applyRouteInput(); // the empty line takes the arrows and the chain with it
           // the chip empties with the line — the answer stack carries the answer
           scheduleSession();
           pushHistory(text);
           histCursor = -1;
           updateAnsLine();
+          if (target) view.selectRegion(target);
           return;
         }
       }
@@ -1286,15 +1590,13 @@ export function setupCalculatorUI({
     const place = promptSearchWrap.hidden
       ? undefined
       : promptSearchHits[promptSearchActive]?.place;
-    const resolved =
-      place && state.selected && state.selected.plane === view.currentPlane
-        ? resolvePlaceGoal(place)
-        : null;
+    const from = routeStart();
+    const resolved = place && from ? resolvePlaceGoal(place) : null;
     const token = ++searchToken;
     const res =
-      resolved?.ok && state.selected
+      resolved?.ok && from
         ? await computeRouteAsync(
-            routeStart() ?? { x: state.selected.x, y: state.selected.y },
+            from,
             resolved.goal,
             altHeld,
             PREVIEW_MAX_EXPAND,
@@ -1361,10 +1663,7 @@ export function setupCalculatorUI({
           // a plain Enter appends the hit's leg to the line — the box is the
           // answer; insertHitLeg flashes when no selection anchors the leg
           insertHitLeg(place);
-        } else if (
-          !state.selected ||
-          state.selected.plane !== view.currentPlane
-        ) {
+        } else if (!startCell()) {
           // no hit to pick and no selection to anchor on: the box flashes so
           // the dead Enter is not silent — jumping is Shift+Enter's job now
           flashPromptBox();
@@ -1745,8 +2044,21 @@ export function setupCalculatorUI({
     forceSea: boolean,
     maxExpand?: number,
   ): RouteOutcome {
-    return computeRouteCore(from, goal, forceSea, maxExpand, (x, y) =>
-      view.terrainAt(x, y),
+    const way = getWay();
+    const ship = shipAt(from, currentRoute());
+    return computeRouteCore(
+      from,
+      goal,
+      forceSea || way.base === 'sea',
+      maxExpand,
+      (x, y) => view.terrainAt(x, y),
+      way.coast,
+      !forceSea && way.base === 'land',
+      {
+        coast: ship.coast,
+        canLandAt: (x, y) =>
+          canLand(terrainAt(x, y), hasHarbor(x, y), ship.boat),
+      },
     );
   }
 
@@ -1790,7 +2102,11 @@ export function setupCalculatorUI({
     const plane = view.currentPlane;
     for (const r of state.summary.regions)
       if (r.plane === plane) terrain.set(`${r.x},${r.y}`, r.terrain);
-    getRouteWorker().postMessage({ type: 'terrain', terrain });
+    const harbors = new Set<string>();
+    for (const r of state.summary.regions)
+      if (r.plane === plane && r.harbor && isCompleteHarbor(r.harbor.size))
+        harbors.add(`${r.x},${r.y}`);
+    getRouteWorker().postMessage({ type: 'terrain', terrain, harbors });
   }
 
   function computeRouteAsync(
@@ -1800,6 +2116,7 @@ export function setupCalculatorUI({
     maxExpand?: number,
   ): Promise<RouteOutcome> {
     const id = ++routeReqId;
+    const ship = shipAt(from, currentRoute());
     return new Promise<RouteOutcome>((resolve) => {
       routePending.set(id, resolve);
       getRouteWorker().postMessage({
@@ -1807,7 +2124,11 @@ export function setupCalculatorUI({
         id,
         from,
         goal,
-        forceSea,
+        forceSea: forceSea || getWay().base === 'sea',
+        forceLand: !forceSea && getWay().base === 'land',
+        coast: getWay().coast,
+        departure: ship.coast,
+        boat: ship.boat,
         maxExpand,
       });
     });
@@ -1912,7 +2233,7 @@ export function setupCalculatorUI({
     targetToken: string | null,
     forcedPlace: Place | null,
   ): { expanded: true; text: string } | { expanded: false; fail: string } {
-    const start = state.selected; // the caller guarantees the plane
+    const start = startCell();
     if (!start) return { expanded: false, fail: 'Hex wählen' };
     const tokens = text.trim().split(/\s+/);
     const out: string[] = [tokens[0]!];
@@ -1987,7 +2308,8 @@ export function setupCalculatorUI({
    * instead — selecting a region (or Shift+Enter to jump) comes first.
    */
   function insertHitLeg(place: Place): void {
-    if (!state.selected || state.selected.plane !== view.currentPlane) {
+    const from = routeStart();
+    if (!from) {
       // nothing to anchor the leg on: the box flashes instead of jumping —
       // Shift+Enter is the explicit jump to a region
       flashPromptBox();
@@ -2015,11 +2337,7 @@ export function setupCalculatorUI({
       showStatus(resolved.reason, true);
       return;
     }
-    const res = computeRoute(
-      routeStart() ?? { x: state.selected.x, y: state.selected.y },
-      resolved.goal,
-      altHeld,
-    );
+    const res = computeRoute(from, resolved.goal, altHeld);
     if (!res.ok) {
       if (res.partial)
         view.setGhost(res.partial.cells, res.partial.mode, res.partial.end);
@@ -2048,6 +2366,24 @@ export function setupCalculatorUI({
     searchPaused = true;
     gotoPlace(place);
   }
+
+  // Strg+Z (Cmd+Z) takes back the last target while the route tool is on
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'z' ||
+        view.overlayTool !== 'route' ||
+        (event.target as Element).closest?.('input, textarea')
+      )
+        return;
+      event.preventDefault();
+      undoRoute();
+    },
+    { signal },
+  );
 
   // Ctrl+F (Cmd+F on macOS) jumps into the calculator box instead of opening
   // the browser's find bar: the map is canvas pixels, not searchable text, so
@@ -2108,8 +2444,10 @@ export function setupCalculatorUI({
   function restorePrompt(
     route: string | undefined,
     ansStack: AnswerEntry[] | undefined,
+    origin?: RouteOrigin,
   ): void {
     if (route !== undefined) routeInput.value = route;
+    if (origin) state.routeOrigin = origin;
     applyRouteInput();
     if (ansStack) {
       answerStack = restoreAnswerStack(ansStack);
@@ -2117,8 +2455,12 @@ export function setupCalculatorUI({
     }
   }
 
-  function getPromptSession(): { route: string; ansStack: AnswerEntry[] } {
-    return { route: routeInput.value, ansStack: answerStack };
+  function getPromptSession(): ReturnType<CalculatorUI['getPromptSession']> {
+    return {
+      route: routeInput.value,
+      ansStack: answerStack,
+      ...(state.routeOrigin ? { origin: state.routeOrigin } : {}),
+    };
   }
 
   function dispose(): void {
@@ -2129,6 +2471,8 @@ export function setupCalculatorUI({
     routePending.clear();
     view.onHover = null;
     view.onShiftCommit = null;
+    view.onRouteClick = null;
+    view.setRouteStart(null);
   }
 
   return {
@@ -2138,6 +2482,9 @@ export function setupCalculatorUI({
     applyRouteInput,
     clearRoutePrompt,
     clearRouteAnchor,
+    undoRoute,
+    clearRoute,
+    recomputeRoute,
     postTerrain,
     rebuildSearchIndex,
     clearSearchIndex,

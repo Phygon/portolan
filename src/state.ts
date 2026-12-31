@@ -10,6 +10,7 @@ import type { TerrainSprites } from './render/sprites.ts';
 import { emptyTerritories, type TerritoryState } from './render/territory.ts';
 import type { UserZone, ZoneColorId } from './render/zones.ts';
 import { DEFAULT_VIEW, readView, type ViewSettings } from './settings.ts';
+import type { RouteWay, ShipChoice, ShipState } from './ui/calculator.ts';
 
 export const INITIAL_STATUS =
   'CR-Bericht hier ablegen oder über „Datei“ öffnen.';
@@ -33,6 +34,11 @@ export const reportAtom = atom<LoadedReport | null>(null);
 /** Das imperativ erzeugte MapView für Canvas-Panels wie die Minimap. */
 export const mapViewAtom = atom<MapView | null>(null);
 export const overlayToolAtom = atom<OverlayTool>('none');
+/** the route tool's way of travelling, and whether its undo has anything */
+export const routeWayAtom = atom<RouteWay>({ base: 'auto', coast: false });
+export const routeUndoAtom = atom({ undo: false, clear: false });
+export const shipChoiceAtom = atom<ShipChoice>({ coast: null, boat: null });
+export const shipStateAtom = atom<ShipState | null>(null);
 export const userZonesAtom = atom<UserZone[]>([]);
 export const userPinsAtom = atom<UserPin[]>([]);
 export const territoriesAtom = atom<TerritoryState>(emptyTerritories());

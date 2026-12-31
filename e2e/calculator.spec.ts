@@ -498,12 +498,12 @@ test('React-Prompt: Enter fügt Weg hinzu, Shift+Enter springt', async ({
   await expect(page.locator('#status')).toContainText('Festland');
   await expect(page.locator('#routeinput')).toHaveValue('/Festland');
 
-  await page.locator('#routeinput').fill('ROUTE /Untergrund');
+  await page.locator('#routeinput').fill('ROUTE /Testheim');
   await expect(page.locator('#promptsearchwrap')).toBeVisible({
     timeout: 5_000,
   });
   await page.locator('#routeinput').press('Enter');
-  await expect(page.locator('#routeinput')).toHaveValue(/^ROUTE \S+ \S+ $/);
+  await expect(page.locator('#routeinput')).toHaveValue('ROUTE O ');
   expect(errors).toEqual([]);
 });
 
@@ -531,12 +531,12 @@ test('React-Prompt: /name in einer Route wird aufgelöst', async ({ page }) => {
     'ROUTE W = 1',
   );
 
-  await page.locator('#routeinput').fill('/Festland');
+  await page.locator('#routeinput').fill('/Testheim');
   await expect(page.locator('#promptsearchwrap')).toBeVisible({
     timeout: 5_000,
   });
   await page.locator('#routeinput').press('Enter');
-  await expect(page.locator('#routeinput')).toHaveValue('ROUTE W ');
+  await expect(page.locator('#routeinput')).toHaveValue('ROUTE O ');
   expect(errors).toEqual([]);
 });
 

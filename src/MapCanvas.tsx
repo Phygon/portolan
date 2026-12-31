@@ -245,6 +245,7 @@ export function MapCanvas({
     view.showUserZones = settings.userZones;
     view.showUserPins = settings.userPins;
     view.showTerritories = settings.territories;
+    view.showRoute = settings.routes;
     view.draw();
   }, [settings, view]);
 
