@@ -21,18 +21,11 @@ import {
   statusAtom,
   viewSettingsAtom,
 } from '../../state.ts';
+import { errorMessage, megabytes } from './format.ts';
 import { Button, Checkbox, Select } from './primitives.tsx';
 
 interface PngExportDialogProps {
   viewRef: RefObject<MapView | null>;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function megabytes(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 function scopeLabel(scope: ImageScope): string {

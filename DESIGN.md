@@ -273,7 +273,10 @@ src/ui/react/CalculatorPanel.tsx
 src/ui/react/PngExportDialog.tsx
                          React-PNG-Dialog mit Base UI
 src/main.tsx             React-Einstieg
-src/App.tsx              React-Shell: Topbar, Sidebar, Datei-Menü, Karten- und Ansicht-Menü
+src/App.tsx              React-Shell: Layout und Verdrahtung
+src/ui/react/TopBar.tsx  Datei-Menü, Werkzeuge, Sidebar-Schalter (Ansicht: ViewMenu.tsx)
+src/ui/react/useReports.ts
+                         Parser-Worker, Laden, Wiederherstellen, Kartenbibliothek
 src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
 src/state.ts             Jotai-Atome für Bericht, Auswahl, Ebene, Viewport und Settings
 src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen
