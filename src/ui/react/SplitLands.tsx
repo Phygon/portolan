@@ -9,6 +9,7 @@ import {
   planeAtom,
   reportAtom,
 } from '../../state.ts';
+import { Button } from './primitives.tsx';
 
 const SHOWN = 30;
 
@@ -40,16 +41,17 @@ export function SplitLands() {
           const first = parts[0]!.cells[0]!;
           return (
             <li key={`${first.x},${first.y}`}>
-              <button
-                type="button"
-                className="w-full cursor-pointer rounded px-1 py-0.5 text-left hover:bg-control"
+              <Button
+                variant="ghost"
+                size="row"
+                className="min-h-0 w-full border-0 px-1 py-0.5 text-text"
                 onClick={() => {
                   view?.selectRegion(first);
                   view?.flyToCell(first.x, first.y);
                 }}
               >
                 {parts.map((part) => part.name).join(' / ')}
-              </button>
+              </Button>
             </li>
           );
         })}

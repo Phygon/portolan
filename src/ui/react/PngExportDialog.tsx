@@ -22,7 +22,13 @@ import {
   viewSettingsAtom,
 } from '../../state.ts';
 import { errorMessage, megabytes } from './format.ts';
-import { Button, Checkbox, Select } from './primitives.tsx';
+import {
+  Button,
+  buttonVariants,
+  Checkbox,
+  PanelTitle,
+  Select,
+} from './primitives.tsx';
 
 interface PngExportDialogProps {
   viewRef: RefObject<MapView | null>;
@@ -250,9 +256,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                 hidden={scope === 'view'}
                 className="grid gap-2.5"
               >
-                <div className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-                  Bild
-                </div>
+                <PanelTitle className="block">Bild</PanelTitle>
                 <Select<string>
                   id="pngzoom"
                   label="Zoomstufe (Pixel pro Hex)"
@@ -293,9 +297,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                   onValueChange={setBackground}
                 />
                 <div className="grid gap-1.5 text-sm">
-                  <div className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-                    Karte
-                  </div>
+                  <PanelTitle className="block">Karte</PanelTitle>
                   <Checkbox
                     id="pngcoast"
                     checked={coastal}
@@ -315,9 +317,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                   </Checkbox>
                 </div>
                 <div className="grid gap-1.5 text-sm">
-                  <div className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-                    Beschriftung
-                  </div>
+                  <PanelTitle className="block">Beschriftung</PanelTitle>
                   <Checkbox
                     id="pngislands"
                     checked={islandNames}
@@ -366,13 +366,12 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
             <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
               <BaseDialog.Close
                 id="pngcancel"
-                className="inline-flex h-8 items-center rounded-md border border-line bg-control px-3 text-sm text-text hover:bg-line"
+                className={buttonVariants({ variant: 'outline' })}
               >
                 Abbrechen
               </BaseDialog.Close>
               <Button
                 id="pngsave"
-                variant="primary"
                 disabled={!canSave}
                 onClick={() => void runExport()}
               >

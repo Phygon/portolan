@@ -5,8 +5,11 @@ import { Menubar as BaseMenubar } from '@base-ui/react/menubar';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import { Check, ChevronsUpDown, Circle, CircleDot } from 'lucide-react';
 import {
+  type ComponentProps,
   type ComponentPropsWithoutRef,
   forwardRef,
   type ReactElement,
@@ -14,52 +17,82 @@ import {
   useId,
 } from 'react';
 
-/** Base-UI-Button mit den Tailwind-Klassen der Shell. */
+/* Maße und Farben stehen hier; cn (tailwind-merge) lässt ein className am
+   Aufrufer verlässlich gewinnen. Namen wie bei shadcn. */
+export const buttonVariants = cva(
+  'inline-flex items-center gap-1.5 rounded-md border transition-colors focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+  {
+    variants: {
+      variant: {
+        default: 'border-accent bg-accent text-bg hover:bg-accent/80',
+        outline:
+          'border-line bg-control text-text hover:bg-line aria-pressed:border-accent aria-pressed:text-accent',
+        ghost:
+          'cursor-pointer border-transparent text-muted hover:bg-line hover:text-text',
+      },
+      size: {
+        default: 'h-8 justify-center px-2.5 text-sm',
+        sm: 'h-8 justify-center px-2.5 text-xs',
+        icon: 'size-8 justify-center',
+        'icon-xs': 'size-5 flex-none justify-center rounded',
+        chip: 'h-8 min-w-0 flex-1 justify-center text-xs',
+        row: 'h-auto min-h-8 justify-start px-2.5 py-1 text-left text-xs',
+      },
+    },
+    defaultVariants: { variant: 'default', size: 'default' },
+  },
+);
+
 export type ButtonProps = Omit<
   ComponentPropsWithoutRef<typeof BaseButton>,
   'className'
-> & {
-  className?: string;
-  variant?: 'default' | 'primary';
-  size?: keyof typeof BUTTON_SIZES;
-};
-
-/* Maße stehen hier statt in className: konkurrierende Utilities entscheidet
-   sonst ihre Reihenfolge im CSS, nicht die im Attribut. */
-const BUTTON_SIZES = {
-  default: 'h-8 justify-center px-2.5 text-sm',
-  small: 'h-8 justify-center px-2.5 text-xs',
-  icon: 'size-8 justify-center',
-  chip: 'h-8 min-w-0 flex-1 justify-center text-xs',
-  row: 'h-auto min-h-8 justify-start px-2.5 py-1 text-left text-xs',
-};
+> &
+  VariantProps<typeof buttonVariants> & { className?: string };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  function Button(
-    {
-      className = '',
-      variant = 'default',
-      size = 'default',
-      children,
-      ...props
-    },
-    ref,
-  ) {
-    const variantClass =
-      variant === 'primary'
-        ? 'border-accent bg-accent text-bg hover:bg-accent/80'
-        : 'border-line bg-control text-text hover:bg-line aria-pressed:border-accent aria-pressed:text-accent';
+  function Button({ className, variant, size, ...props }, ref) {
     return (
       <BaseButton
         ref={ref}
-        className={`inline-flex items-center gap-1.5 rounded-md border transition-colors focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_SIZES[size]} ${variantClass} ${className}`}
+        className={cn(buttonVariants({ variant, size }), className)}
         {...props}
-      >
-        {children}
-      </BaseButton>
+      />
     );
   },
 );
+
+export function Input({ className, ...props }: ComponentProps<'input'>) {
+  return (
+    <input
+      className={cn(
+        'h-8 w-full min-w-0 rounded-md border border-line bg-control px-2 text-sm text-text outline-none placeholder:text-muted focus:border-accent disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** Feld und Knöpfe als ein Stück, mit nur einer Trennlinie. */
+export function ButtonGroup({ children }: { children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: eine Knopfgruppe ist kein Formularabschnitt.
+    <div
+      role="group"
+      className="flex [&>*:not(:first-child)]:rounded-l-none [&>*:not(:last-child)]:rounded-r-none [&>input]:w-0 [&>input]:flex-1 [&>input]:border-r-0"
+    >
+      {children}
+    </div>
+  );
+}
+
+const PANEL_TITLE =
+  'text-[10px] font-semibold tracking-[0.08em] text-muted uppercase';
+
+/** Überschrift in Werkzeug-Panels und Dialogen. */
+export function PanelTitle({ className, ...props }: ComponentProps<'span'>) {
+  return <span className={cn(PANEL_TITLE, className)} {...props} />;
+}
 
 export interface CheckboxProps {
   id?: string;
@@ -201,7 +234,7 @@ export function Menubar({ children, className = '' }: MenubarProps) {
   return (
     <BaseMenubar
       modal={false}
-      className={`flex flex-wrap items-center gap-2 ${className}`}
+      className={cn('flex flex-wrap items-center gap-2', className)}
     >
       {children}
     </BaseMenubar>
@@ -249,7 +282,10 @@ export function Menu({
           sideOffset={6}
         >
           <BaseMenu.Popup
-            className={`min-w-44 rounded-md border border-line bg-panel ${contentClassName} text-text shadow-xl`}
+            className={cn(
+              'min-w-44 rounded-md border border-line bg-panel text-text shadow-xl',
+              contentClassName,
+            )}
           >
             {children}
           </BaseMenu.Popup>
@@ -290,7 +326,7 @@ export function MenuSeparator() {
 export function MenuGroup({ title, children }: MenuGroupProps) {
   return (
     <BaseMenu.Group className="flex flex-col">
-      <BaseMenu.GroupLabel className="px-2 pt-1 pb-1 text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
+      <BaseMenu.GroupLabel className={cn(PANEL_TITLE, 'px-2 pt-1 pb-1')}>
         {title}
       </BaseMenu.GroupLabel>
       {children}
@@ -424,7 +460,10 @@ export function Popover({
           sideOffset={6}
         >
           <BasePopover.Popup
-            className={`rounded-md border border-line bg-panel p-3 text-text shadow-xl ${contentClassName}`}
+            className={cn(
+              'rounded-md border border-line bg-panel p-3 text-text shadow-xl',
+              contentClassName,
+            )}
           >
             {title && (
               <BasePopover.Title className="mb-2 font-semibold">

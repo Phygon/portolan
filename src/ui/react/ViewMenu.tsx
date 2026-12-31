@@ -30,7 +30,7 @@ export function ViewMenu() {
       tooltip="Kartenansicht und Overlay-Optionen"
       contentClassName="flex max-h-[var(--available-height)] flex-col p-1"
       trigger={
-        <Button>
+        <Button variant="outline">
           <SlidersHorizontal size={16} aria-hidden="true" />
           Ansicht
         </Button>

@@ -38,7 +38,7 @@ import {
   territoryGroupAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-import { Button, Tooltip } from './primitives.tsx';
+import { Button, Input, PanelTitle, Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 const MODES: readonly [TerritoryMode, string][] = [
@@ -126,9 +126,7 @@ export function TerritoryPanel() {
 
   return (
     <ToolPanel id="areapanel" label="Gebiete-Werkzeug" active={active}>
-      <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-        Gebiete
-      </span>
+      <PanelTitle>Gebiete</PanelTitle>
       <div id="arealist" className="max-h-44 space-y-1 overflow-y-auto">
         <DndContext
           sensors={sensors}
@@ -176,9 +174,9 @@ export function TerritoryPanel() {
                       onChange={() => setPicked(group.id)}
                     />
                     {handle}
-                    <input
+                    <Input
                       aria-label="Gebietsname"
-                      className="h-7 min-w-0 flex-1 rounded-md border border-line bg-control px-2 text-sm text-text outline-none focus:border-accent"
+                      className="flex-1"
                       maxLength={60}
                       value={group.name}
                       onFocus={() => setPicked(group.id)}
@@ -194,14 +192,14 @@ export function TerritoryPanel() {
                       }
                     />
                     <Tooltip label="Gebiet löschen">
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label={`${group.name} löschen`}
-                        className="cursor-pointer text-muted hover:text-text"
                         onClick={() => change(removeGroup(state, group.id))}
                       >
                         <X size={14} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </Tooltip>
                   </>
                 )}
@@ -226,8 +224,9 @@ export function TerritoryPanel() {
         />
       )}
       <Button
+        variant="outline"
         id="area-add"
-        size="small"
+        size="sm"
         onClick={() => {
           const id = `g${Date.now().toString(36)}`;
           change(addGroup(state, id));
@@ -240,6 +239,7 @@ export function TerritoryPanel() {
         <span className="w-10">Meer</span>
         {RINGS.map((ring) => (
           <Button
+            variant="outline"
             key={ring}
             aria-label={`${ring} Felder Meer`}
             aria-pressed={state.ring === ring}
@@ -254,6 +254,7 @@ export function TerritoryPanel() {
         <span className="w-10">Farbe</span>
         {MODES.map(([mode, label]) => (
           <Button
+            variant="outline"
             key={mode}
             aria-pressed={state.mode === mode}
             size="chip"

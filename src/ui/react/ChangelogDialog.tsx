@@ -1,4 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
+import { cn } from 'cn';
 import { ScrollText } from 'lucide-react';
 import { useState } from 'react';
 import changelogMd from '../../../CHANGELOG.md?raw';
@@ -7,7 +8,7 @@ import {
   type ChangelogSpan,
   parseChangelog,
 } from '../../changelog.ts';
-import { Button, Tooltip } from './primitives.tsx';
+import { Button, buttonVariants, Tooltip } from './primitives.tsx';
 
 declare const __BUILD__: { sha: string; date: string };
 
@@ -70,6 +71,7 @@ export function ChangelogDialog() {
     <>
       <Tooltip label="Versionshistorie">
         <Button
+          variant="outline"
           id="changelogbtn"
           aria-label="Versionshistorie"
           size="icon"
@@ -129,7 +131,10 @@ export function ChangelogDialog() {
                 </small>
                 <BaseDialog.Close
                   id="changelogclose"
-                  className="shrink-0 rounded-md border border-line bg-control px-3 py-1 text-xs text-text hover:bg-line"
+                  className={cn(
+                    buttonVariants({ variant: 'outline', size: 'sm' }),
+                    'h-auto shrink-0 px-3 py-1',
+                  )}
                 >
                   Schließen
                 </BaseDialog.Close>

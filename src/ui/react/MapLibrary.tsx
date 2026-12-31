@@ -38,7 +38,7 @@ export function MapLibrary({
       onOpenChange={onOpenChange}
       contentClassName="p-1 w-[21rem] max-w-[calc(100vw-2rem)]"
       trigger={
-        <Button aria-label="Karten">
+        <Button variant="outline" aria-label="Karten">
           <MapIcon size={16} aria-hidden="true" />
           Karten
         </Button>
@@ -90,16 +90,17 @@ export function MapLibrary({
                     </span>
                   )}
                 </button>
-                <button
-                  type="button"
-                  className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-line hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 shrink-0"
                   aria-label={`${entry.name} löschen`}
                   title="Karte aus der Bibliothek löschen"
                   disabled={disabled}
                   onClick={() => onDelete(entry.report)}
                 >
                   <Trash2 size={15} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
             );
           })

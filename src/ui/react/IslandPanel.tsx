@@ -22,7 +22,13 @@ import {
   selectedRegionAtom,
   statusAtom,
 } from '../../state.ts';
-import { Button, Tooltip } from './primitives.tsx';
+import {
+  Button,
+  ButtonGroup,
+  Input,
+  PanelTitle,
+  Tooltip,
+} from './primitives.tsx';
 import { SplitLands } from './SplitLands.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
@@ -174,9 +180,7 @@ export function IslandPanel() {
 
   return (
     <ToolPanel id="islandpanel" label="Insel-Werkzeug" active={active}>
-      <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-        Insel
-      </span>
+      <PanelTitle>Insel</PanelTitle>
       <form
         className="min-w-0 space-y-2"
         onSubmit={(event) => {
@@ -187,11 +191,9 @@ export function IslandPanel() {
         <label htmlFor="islandname" className="sr-only">
           Inselname
         </label>
-        {/* biome-ignore lint/a11y/useSemanticElements: Button-Gruppe, kein Formularabschnitt */}
-        <div role="group" className="flex">
-          <input
+        <ButtonGroup>
+          <Input
             id="islandname"
-            className="h-8 w-0 min-w-0 flex-1 rounded-l-md border border-r-0 border-line bg-control px-2 text-sm text-text outline-none placeholder:text-muted focus:border-accent disabled:opacity-50"
             value={draft}
             disabled={disabled}
             placeholder={
@@ -211,15 +213,13 @@ export function IslandPanel() {
             <Button
               type="submit"
               size="icon"
-              variant="primary"
-              className="flex-none rounded-l-none"
               aria-label="Speichern"
               disabled={disabled || draft.trim() === currentName}
             >
               <Save size={16} aria-hidden="true" />
             </Button>
           </Tooltip>
-        </div>
+        </ButtonGroup>
         {landmass && (
           <p className="flex items-center gap-2 text-xs text-muted">
             {landmass.cells.length} Hex
@@ -228,6 +228,7 @@ export function IslandPanel() {
         )}
         {parts.length > 1 && mergedName && (
           <Button
+            variant="outline"
             id="islandmerge"
             size="row"
             className="w-full"
@@ -244,6 +245,7 @@ export function IslandPanel() {
         )}
         {landPinned && (
           <Button
+            variant="outline"
             id="islandunpin"
             size="row"
             className="w-full"
@@ -271,9 +273,8 @@ export function IslandPanel() {
       <label htmlFor="islandnew" className="text-[11px] text-muted">
         Neue Insel
       </label>
-      <input
+      <Input
         id="islandnew"
-        className="h-8 min-w-0 rounded-md border border-line bg-control px-2 text-xs"
         value={newName}
         placeholder="Name, dann Felder malen"
         onChange={(event) => setNewName(event.target.value)}

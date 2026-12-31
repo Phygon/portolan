@@ -11,6 +11,7 @@ import {
   viewportAtom,
   viewSettingsAtom,
 } from '../../state.ts';
+import { Button } from './primitives.tsx';
 
 import { SidebarFold } from './SidebarFold.tsx';
 
@@ -136,10 +137,12 @@ export function MinimapPanel() {
       title="Übersicht"
       setting="minimapOpen"
       action={
-        <button
+        <Button
+          variant="outline"
+          size="icon-xs"
           id="minimappop"
           type="button"
-          className="inline-flex cursor-pointer items-center rounded border border-line bg-control p-1 text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+          className="size-6 text-muted"
           title="Als schwebendes Fenster öffnen (Document Picture-in-Picture)"
           aria-label="Minimap ausklappern"
           hidden={!canDetach || popoutOpen}
@@ -147,7 +150,7 @@ export function MinimapPanel() {
           onClick={() => void openPopout()}
         >
           <PictureInPicture2 size={13} aria-hidden="true" />
-        </button>
+        </Button>
       }
     >
       <canvas

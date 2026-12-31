@@ -280,7 +280,8 @@ src/ui/react/useReports.ts
 src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
                          (src/ui/react/: useFileDrop, ContextMenu, useOverlays)
 src/state.ts             Jotai-Atome für Bericht, Auswahl, Ebene, Viewport und Settings
-src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen
+src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen; Varianten über
+                         `cva`, Klassen-Merge über `cn` (primitives.tsx)
 index.html, src/styles.css (Tailwind + Legacy-Styles)
 public/favicon.svg       header/tab icon (Lucide compass)
 public/portolan-chart.jpg  header info card: 600x438 JPEG (q82, progressive) of the

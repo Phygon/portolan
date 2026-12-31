@@ -20,7 +20,7 @@ import {
   statusAtom,
   territoriesAtom,
 } from '../../state.ts';
-import { Button, Checkbox } from './primitives.tsx';
+import { Button, buttonVariants, Checkbox } from './primitives.tsx';
 
 /** Inselnamen und Gebiete als Datei sichern oder einlesen (DESIGN.md §17). */
 export function NotesDialog() {
@@ -166,12 +166,13 @@ export function NotesDialog() {
               </p>
             </div>
             <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
-              <BaseDialog.Close className="inline-flex h-8 items-center rounded-md border border-line bg-control px-3 text-sm text-text hover:bg-line">
+              <BaseDialog.Close
+                className={buttonVariants({ variant: 'outline' })}
+              >
                 Abbrechen
               </BaseDialog.Close>
               <Button
                 id="notesrun"
-                variant="primary"
                 disabled={!report || !wanted || (importing && !notes)}
                 onClick={run}
               >

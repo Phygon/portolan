@@ -143,7 +143,7 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
               inMenubar
               tooltip="Datei-Menü"
               trigger={
-                <Button>
+                <Button variant="outline">
                   <FolderOpen size={16} aria-hidden="true" />
                   Datei
                 </Button>
@@ -217,6 +217,7 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
           {TOOLS.map(({ tool, id, label, Icon }) => (
             <Tooltip key={tool} label={label}>
               <Button
+                variant="outline"
                 id={id}
                 aria-label={label}
                 aria-pressed={overlayTool === tool}
@@ -230,6 +231,7 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
           ))}
           <Tooltip label="Ganze Ebene einpassen">
             <Button
+              variant="outline"
               aria-label="Karte einpassen"
               size="icon"
               disabled={!report}
@@ -250,6 +252,7 @@ export function TopBar({ reports, viewRef }: TopBarProps) {
           }
         >
           <Button
+            variant="outline"
             aria-label={
               settings.sidebarOpen ? 'Sidebar ausblenden' : 'Sidebar einblenden'
             }

@@ -37,6 +37,7 @@ export function SelectionTerritory() {
       <legend className="mb-1 text-[11px] text-muted">Zum Gebiet</legend>
       {state.groups.map((group) => (
         <Button
+          variant="outline"
           key={group.id}
           size="row"
           onClick={() =>
@@ -58,6 +59,7 @@ export function SelectionTerritory() {
         </Button>
       ))}
       <Button
+        variant="outline"
         size="row"
         onClick={() =>
           store(

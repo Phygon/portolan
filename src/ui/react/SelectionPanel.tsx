@@ -15,7 +15,7 @@ import {
   overlayToolAtom,
   statusAtom,
 } from '../../state.ts';
-import { Button } from './primitives.tsx';
+import { Button, PanelTitle } from './primitives.tsx';
 import { SelectionTerritory } from './SelectionTerritory.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
@@ -41,9 +41,7 @@ export function SelectionPanel() {
   return (
     <ToolPanel id="selectpanel" label="Auswahl-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-          Auswahl
-        </span>
+        <PanelTitle>Auswahl</PanelTitle>
         <span
           id="selectcount"
           aria-live="polite"
@@ -54,6 +52,7 @@ export function SelectionPanel() {
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <Button
+          variant="outline"
           id="select-none"
           size="row"
           onClick={() => view?.clearSelection()}
@@ -61,6 +60,7 @@ export function SelectionPanel() {
           Keine
         </Button>
         <Button
+          variant="outline"
           id="select-all"
           size="row"
           onClick={() => view?.setSelection(selectAll(regions))}
@@ -68,6 +68,7 @@ export function SelectionPanel() {
           Alle
         </Button>
         <Button
+          variant="outline"
           id="select-invert"
           size="row"
           onClick={() =>
@@ -77,6 +78,7 @@ export function SelectionPanel() {
           Invertieren
         </Button>
         <Button
+          variant="outline"
           id="select-islands-all"
           size="row"
           onClick={() => view?.setSelection(selectAllIslands(regions))}
@@ -84,6 +86,7 @@ export function SelectionPanel() {
           Alle Inseln
         </Button>
         <Button
+          variant="outline"
           id="select-extend"
           disabled={count === 0}
           size="row"
@@ -94,6 +97,7 @@ export function SelectionPanel() {
           Erweitern (+1 Ring)
         </Button>
         <Button
+          variant="outline"
           id="select-expand-islands"
           disabled={count === 0}
           size="row"
@@ -104,6 +108,7 @@ export function SelectionPanel() {
           Inseln (ganze Landmasse)
         </Button>
         <Button
+          variant="outline"
           id="select-to-zone"
           disabled={count === 0}
           size="row"

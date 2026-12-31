@@ -16,7 +16,7 @@ import {
   zoneColorAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-import { Tooltip } from './primitives.tsx';
+import { Button, Input, PanelTitle, Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 function countText(
@@ -50,9 +50,7 @@ export function ZonePanel() {
   return (
     <ToolPanel id="zonepanel" label="Zonen-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-          Zonen
-        </span>
+        <PanelTitle>Zonen</PanelTitle>
         <span
           id="zonecount"
           aria-live="polite"
@@ -70,11 +68,10 @@ export function ZonePanel() {
           view?.setZoneColor(next);
         }}
       />
-      <input
+      <Input
         ref={labelRef}
         id="zonelabel"
         aria-label="Zonenbeschriftung"
-        className="h-8 w-full rounded-md border border-line bg-control px-2 text-sm text-text outline-none focus:border-accent"
         placeholder="Beschriftung"
         maxLength={60}
         value={selected?.label ?? ''}
@@ -137,14 +134,14 @@ export function ZonePanel() {
                 </button>
               </Tooltip>
               <Tooltip label="Zone löschen">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label={`Zone ${index + 1} löschen`}
-                  className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
                   onClick={() => view?.deleteZone(zone.id)}
                 >
                   <X size={12} aria-hidden="true" />
-                </button>
+                </Button>
               </Tooltip>
             </div>
           );
@@ -176,9 +173,7 @@ export function PinPanel() {
   return (
     <ToolPanel id="pinpanel" label="Pin-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-          Pins
-        </span>
+        <PanelTitle>Pins</PanelTitle>
         <span
           id="pincount"
           aria-live="polite"
@@ -196,11 +191,10 @@ export function PinPanel() {
           view?.setPinColor(next);
         }}
       />
-      <input
+      <Input
         ref={labelRef}
         id="pinlabel"
         aria-label="Pinbeschriftung"
-        className="h-8 w-full rounded-md border border-line bg-control px-2 text-sm text-text outline-none focus:border-accent"
         placeholder="Beschriftung"
         maxLength={60}
         value={selected?.label ?? ''}
@@ -256,14 +250,14 @@ export function PinPanel() {
                 </button>
               </Tooltip>
               <Tooltip label="Pin löschen">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
                   aria-label={`Pin ${index + 1} löschen`}
-                  className="flex-none cursor-pointer rounded p-1 text-muted hover:text-text"
                   onClick={() => view?.deletePin(pin.id)}
                 >
                   <X size={12} aria-hidden="true" />
-                </button>
+                </Button>
               </Tooltip>
             </div>
           );
