@@ -21,6 +21,13 @@ async function menu(page: Page, name: RegExp): Promise<void> {
   await page.getByRole('menuitem', { name }).click();
 }
 
+/** Open the island tool (it survives a new report) and click the middle. */
+async function pickIsland(page: Page): Promise<void> {
+  if (await page.locator('#islandpanel').isHidden())
+    await page.locator('#islandtool').click();
+  await page.locator('#map').click();
+}
+
 test('Notizen: Inselname bleibt in der nächsten Runde und geht an Verbündete', async ({
   page,
   browser,
@@ -34,13 +41,13 @@ test('Notizen: Inselname bleibt in der nächsten Runde und geht an Verbündete',
   await page.goto('/');
   await open(page, 'eins.cr', report(1, 0));
   await expect(page.locator('aside')).toContainText('eins.cr');
-  await page.locator('#map').click();
+  await pickIsland(page);
   await page.locator('#islandname').fill('Aldoran');
   await page.locator('#islandname').press('Enter');
 
   await open(page, 'zwei.cr', report(2, 0));
   await expect(page.locator('aside')).toContainText('zwei.cr');
-  await page.locator('#map').click();
+  await pickIsland(page);
   await expect(page.locator('#islandname')).toHaveValue('Aldoran');
 
   await menu(page, /Notizen exportieren/);
@@ -61,7 +68,7 @@ test('Notizen: Inselname bleibt in der nächsten Runde und geht an Verbündete',
   });
   await expect(ally.locator('#notesinfo')).toContainText('1 neu');
   await ally.locator('#notesrun').click();
-  await ally.locator('#map').click();
+  await pickIsland(ally);
   await expect(ally.locator('#islandname')).toHaveValue('Aldoran');
   await context.close();
 });

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-test('React-Sidebar benennt die gewählte Insel um und exportiert sie', async ({
+test('React-Insel-Werkzeug benennt die gewählte Insel um und exportiert sie', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -18,7 +18,7 @@ test('React-Sidebar benennt die gewählte Insel um und exportiert sie', async ({
   });
 
   const canvas = page.locator('#map');
-  const input = page.getByLabel('Inselname');
+  const input = page.locator('#islandname');
   const clickCenter = async () => {
     const box = await canvas.boundingBox();
     if (!box) throw new Error('Karte hat keine Bounding Box');
@@ -27,10 +27,8 @@ test('React-Sidebar benennt die gewählte Insel um und exportiert sie', async ({
     });
   };
   const selectIsland = async () => {
+    await page.locator('#islandtool').click();
     await clickCenter();
-    await page.waitForTimeout(50);
-    // A restored selection would make the same click deselect it.
-    if (!(await input.isEnabled())) await clickCenter();
     await expect(input).toBeEnabled();
   };
 
@@ -72,24 +70,7 @@ test('React-Sidebar benennt die gewählte Insel um und exportiert sie', async ({
   expect(errors).toEqual([]);
 });
 
-test('React-Inselname-Panel faltet sich ohne Separator', async ({ page }) => {
-  await page.goto('/');
-  const form = page.locator('#islandname').locator('xpath=ancestor::form');
-  await expect(form).toHaveCSS('border-top-width', '0px');
-
-  const panel = page.locator('#islandbox');
-  await expect(panel).toHaveJSProperty('open', true);
-  await expect(panel.locator('summary')).toHaveText('Inselname');
-  await panel.locator('summary').click();
-  await expect(panel).toHaveJSProperty('open', false);
-  await expect(page.locator('#islandname')).toBeHidden();
-
-  await page.waitForTimeout(600);
-  await page.reload();
-  await expect(page.locator('#islandbox')).toHaveJSProperty('open', false);
-});
-
-test('Inselnamen aufräumen: teilen, zusammenfassen, zurücknehmen', async ({
+test('Insel-Werkzeug: Felder malen, zusammenfassen, zurücknehmen', async ({
   page,
 }) => {
   let cr = 'VERSION 69\n"UTF-8";charset\n';
@@ -103,19 +84,22 @@ test('Inselnamen aufräumen: teilen, zusammenfassen, zurücknehmen', async ({
     buffer: Buffer.from(cr),
   });
   await expect(page.locator('aside')).toContainText('insel.cr');
+  await page.locator('#islandtool').click();
 
-  await page.locator('#selecttool').click();
-  await page.locator('#map').click();
-  await page.getByLabel('Zur Insel').fill('Neuland');
-  await page.getByRole('button', { name: 'Als Insel benennen' }).click();
-  await expect(page.locator('#status')).toContainText('1 Hex gehören');
-
-  await page.locator('#selecttool').click();
-  await page.locator('#map').click();
+  // new island: name it, then drag across the land
+  await page.getByLabel('Neue Insel').fill('Neuland');
+  const box = (await page.locator('#map').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x - 60, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 20 });
+  await page.mouse.up();
+  await expect(page.locator('#status')).toContainText('Hex gehören zu Neuland');
   await expect(page.locator('#islandname')).toHaveValue('Neuland');
-  await page.locator('#islandmerge').click();
-  await expect(page.locator('#islandbox')).toContainText('49 Hex');
 
+  await page.locator('#islandmerge').click();
+  await expect(page.locator('#islandpanel')).toContainText('49 Hex');
   await page.locator('#islandunpin').click();
   await expect(page.locator('#islandname')).toHaveValue('');
 });

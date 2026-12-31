@@ -1,6 +1,8 @@
 import { useAtomValue, useSetAtom } from 'jotai';
 import { Save } from 'lucide-react';
-import { type RefObject, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+
+import type { Region } from '../../model.ts';
 
 import { browserStore } from '../../persistence.ts';
 import { partsOfLand, pinCells, unpinCells } from '../../render/island-edit.ts';
@@ -11,10 +13,11 @@ import {
   type Rename,
   renameName,
 } from '../../render/islands.ts';
-import type { MapView } from '../../render/map-view.ts';
 import { saveIslandNames } from '../../settings.ts';
 import {
   islandRenamesAtom,
+  mapViewAtom,
+  overlayToolAtom,
   reportAtom,
   selectedRegionAtom,
   statusAtom,
@@ -27,21 +30,20 @@ import {
   InputGroupText,
 } from './input-group.tsx';
 import { Button } from './primitives.tsx';
-import { SidebarFold } from './SidebarFold.tsx';
 import { SplitLands } from './SplitLands.tsx';
+import { ToolPanel } from './ToolPanel.tsx';
 
-interface IslandEditorProps {
-  viewRef: RefObject<MapView | null>;
-}
-
-/** Rename the landmass of the selected region, not of the hovered one. */
-export function IslandEditor({ viewRef }: IslandEditorProps) {
+/** Insel-Werkzeug (§19): die gewählte Insel benennen, Felder dazumalen,
+ * neue Inseln anlegen. */
+export function IslandPanel() {
   const report = useAtomValue(reportAtom);
   const selected = useAtomValue(selectedRegionAtom);
   const renames = useAtomValue(islandRenamesAtom);
   const setRenames = useSetAtom(islandRenamesAtom);
   const setStatus = useSetAtom(statusAtom);
-  const view = viewRef.current;
+  const view = useAtomValue(mapViewAtom);
+  const active = useAtomValue(overlayToolAtom) === 'island';
+  const [newName, setNewName] = useState('');
   const landmass =
     view && selected && selected.plane === view.currentPlane
       ? view.islandAt(selected)
@@ -130,13 +132,58 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     );
   }
 
+  useEffect(() => {
+    if (!active) setNewName('');
+  }, [active]);
+
+  /** A click picks an island, a drag (or Shift+click) paints hexes to it. */
+  function stroke(regions: Region[], shift: boolean): void {
+    if (!view) return;
+    const first = regions[0]!;
+    const fresh = newName.trim();
+    if (!fresh && regions.length === 1 && !shift) {
+      view.selectRegion(first);
+      return;
+    }
+    const chosen =
+      selected && selected.plane === view.currentPlane ? landmass : undefined;
+    const target = chosen ?? view.islandAt(first);
+    const name = fresh || target?.name;
+    if (!name) {
+      view.selectRegion(first);
+      setStatus('Erst der Insel einen Namen geben, dann Felder malen');
+      return;
+    }
+    const added = fresh
+      ? regions
+      : regions.filter((r) => view.islandAt(r) !== target);
+    if (!chosen || fresh) view.selectRegion(first);
+    if (added.length === 0) return;
+    save(
+      pinCells(renames, view.currentRegions, added, name),
+      `${added.length} Hex gehören zu ${name}`,
+    );
+    setNewName('');
+  }
+
+  useEffect(() => {
+    if (!view) return;
+    view.onIslandStroke = stroke;
+    return () => {
+      view.onIslandStroke = null;
+    };
+  });
+
   const disabled = !report || !landmass;
   const placeholder = selected
     ? 'keine Insel: hier ist Meer oder Feuerwand'
     : 'keine Region gewählt';
 
   return (
-    <SidebarFold id="islandbox" title="Inselname" setting="islandOpen">
+    <ToolPanel id="islandpanel" label="Insel-Werkzeug" active={active}>
+      <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
+        Insel
+      </span>
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -227,7 +274,21 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
           </InputGroupText>
         )}
       </form>
-      <SplitLands viewRef={viewRef} />
-    </SidebarFold>
+      <label htmlFor="islandnew" className="text-[11px] text-muted">
+        Neue Insel
+      </label>
+      <input
+        id="islandnew"
+        className="h-8 min-w-0 rounded-md border border-line bg-control px-2 text-xs"
+        value={newName}
+        placeholder="Name, dann Felder malen"
+        onChange={(event) => setNewName(event.target.value)}
+      />
+      <SplitLands />
+      <p className="text-[11px] leading-snug text-muted text-pretty">
+        Klick: Insel wählen · Ziehen oder Shift+Klick: Felder zur Insel malen ·
+        Esc oder Rechtsklick: beenden
+      </p>
+    </ToolPanel>
   );
 }

@@ -13,6 +13,7 @@ import {
   NotebookText,
   PanelRightClose,
   PanelRightOpen,
+  TreePalm,
   X,
 } from 'lucide-react';
 import { type RefObject, useCallback, useRef } from 'react';
@@ -63,6 +64,7 @@ const TOOLS = [
   { tool: 'zone', id: 'zonetool', label: 'Zonen-Werkzeug', Icon: CircleDashed },
   { tool: 'pin', id: 'pintool', label: 'Pin-Werkzeug', Icon: MapPin },
   { tool: 'area', id: 'areatool', label: 'Gebiete-Werkzeug', Icon: Flag },
+  { tool: 'island', id: 'islandtool', label: 'Insel-Werkzeug', Icon: TreePalm },
 ] as const;
 
 interface TopBarProps {

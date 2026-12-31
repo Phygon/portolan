@@ -7,10 +7,10 @@ test('React-Menüleiste ist linksbündig und der Sidebar-Button bleibt rechts', 
 
   const header = page.locator('#topbar');
   const buttons = header.locator('button');
-  await expect(buttons).toHaveCount(11);
+  await expect(buttons).toHaveCount(12);
 
   let previousRight = 0;
-  for (let index = 0; index < 10; index += 1) {
+  for (let index = 0; index < 11; index += 1) {
     const box = await buttons.nth(index).boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThan(previousRight);

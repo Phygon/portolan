@@ -2,15 +2,10 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import type { ReactNode } from 'react';
 import { viewSettingsAtom } from '../../state.ts';
 
-type FoldSetting =
-  | 'reportOpen'
-  | 'regionOpen'
-  | 'terrainOpen'
-  | 'minimapOpen'
-  | 'islandOpen';
+type FoldSetting = 'reportOpen' | 'regionOpen' | 'terrainOpen' | 'minimapOpen';
 
 interface SidebarFoldProps {
-  id: 'reportbox' | 'regionbox' | 'legendbox' | 'minimapbox' | 'islandbox';
+  id: 'reportbox' | 'regionbox' | 'legendbox' | 'minimapbox';
   title: string;
   setting: FoldSetting;
   action?: ReactNode;

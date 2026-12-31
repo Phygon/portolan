@@ -385,15 +385,14 @@ Hintergrund-Sperre bei Seekarte bleiben erhalten. Die Häkchen des Dialogs sind 
 die Ansicht vorbelegt, auch Regionsnamen und Koordinaten (decided 2026-12-30);
 Ausnahme ist die Kartusche mit eigener, gemerkter Einstellung. `src/persistence.ts` merkt den aktuell
 geladenen Bericht sowie seine Viewport-Session und stellt sie beim nächsten Start
-wieder her. Der Insel-Editor-Slice (2026-12-29) ergänzt `src/ui/react/IslandEditor.tsx`:
-Die Sidebar bearbeitet die Landmasse des ausgewählten Hexes über dessen `islandKey`.
+wieder her. Der Inselname wird im Insel-Werkzeug bearbeitet
+(`src/ui/react/IslandPanel.tsx`, §19): das Panel wirkt auf die Landmasse des
+ausgewählten Hexes über dessen `islandKey`.
 Speichern schreibt den Namen pro Bericht mit `saveIslandName` in den Browser-Speicher;
 das MapView und die CR-/PNG-Exporte verwenden dieselben Umbenennungen. Ein leerer Name
 entfernt nur die Browser-Umbenennung, der eigene `Insel`-Tag des Berichts bleibt Fallback.
 Die Input-Group stammt aus shadcn/ui (`src/ui/react/input-group.tsx`) und verwendet
 `cn` sowie `class-variance-authority`; ihre Farbtöne sind an Portolan angepasst.
-Der Inselname-Editor ist ebenfalls ein `SidebarFold` (`islandbox`) mit
-persistiertem `islandOpen`; der bisherige obere Separator am Formular entfällt.
 Die Kartenbibliothek ist umgesetzt. Der Ansicht-Menü-Slice (2026-12-29)
 ergänzt die sechs fehlenden Referenz-Schalter für Animationen, Koordinatenrand,
 Häfen/Leuchttürme, Schiffe, Anlandbarkeit und Leuchtturm-Radius; ihre Werte bleiben
@@ -1351,9 +1350,11 @@ Flood (§1) fest. Beides lässt sich von Hand korrigieren (`src/render/island-ed
   gehören immer zur Insel ihres Namens, auch bei neuem Bericht.
 - **Ein Name, eine Insel:** Teile derselben Landmasse mit gleichem Namen sind
   eine Insel, egal woher der Name kommt.
-- **Bedienung:** Auswahl → _Als Insel benennen_ (teilen, Grenze verschieben);
-  Inselname → _Ganze Landmasse_ (zusammenfassen), _Aufteilung zurücknehmen_,
-  _Geteilte Landmassen_ (Liste zum Durchklicken).
+- **Bedienung** (decided 2026-12-31): eigenes Insel-Werkzeug mit Panel statt
+  Sidebar-Abschnitt. Klick wählt eine Insel (benennen, _Ganze Landmasse_,
+  _Aufteilung zurücknehmen_); Ziehen oder Shift+Klick malt Felder zur gewählten
+  Insel; _Neue Insel_ gibt den nächsten gemalten Feldern einen Namen;
+  _Geteilte Landmassen_ ist eine Liste zum Durchklicken.
 - **Stücke ohne Tag**, die durch gesetzte Hexe abgeschnitten werden, bleiben
   unbenannt, wenn auf der Landmasse mehrere Namen stehen.
 - **CR-Export:** Auf solchen Landmassen trägt jedes benannte Hex sein

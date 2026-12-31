@@ -107,7 +107,13 @@ import {
 import { wheelScale } from './zoom.ts';
 
 /** The overlay tool the map is in: none, the zone tool (§11), the pin tool (§12), or the selection tool (§14). */
-export type OverlayTool = 'none' | 'zone' | 'pin' | 'select' | 'area';
+export type OverlayTool =
+  | 'none'
+  | 'zone'
+  | 'pin'
+  | 'select'
+  | 'area'
+  | 'island';
 
 /** Selection wash and outline (DESIGN.md §14): the app accent, like the
  *  active tool buttons wear it. */
@@ -364,6 +370,9 @@ export class MapView {
    *  answers by refreshing the panel count, the legend and the PNG scope
    *  (DESIGN.md §14). */
   onSelectionChange: ((count: number) => void) | null = null;
+  /** island tool: the land hexes one press-and-drag crossed (§19) */
+  onIslandStroke: ((regions: Region[], shift: boolean) => void) | null = null;
+  private islandStroke: Map<string, Region> | null = null;
 
   /** csmapfx shows island names at any zoom (Shift-F5 there); this is its switch. */
   showIslands = true;
@@ -821,11 +830,12 @@ export class MapView {
     viewMinY: number,
     viewMaxX: number,
     viewMaxY: number,
+    marked: ReadonlySet<string> = this.selection,
   ): void {
-    if (this.selection.size === 0) return;
+    if (marked.size === 0) return;
     const { ctx } = this;
     const s = this.scale;
-    const cells = selectionCells(this.selection, this.plane);
+    const cells = selectionCells(marked, this.plane);
     const inView = (px: number, py: number): boolean =>
       !(
         px + CELL_W < viewMinX ||
@@ -1119,7 +1129,8 @@ export class MapView {
     if (territory) drawTerritories(ctx, territory, this.scale);
 
     // Island marking is only the coastline, and only where it can be seen.
-    if (this.showHighlight) this.drawHighlight();
+    if (this.showHighlight || this.activeOverlay === 'island')
+      this.drawHighlight();
 
     this.drawShipping(viewMinX, viewMinY, viewMaxX, viewMaxY);
     this.drawPins(viewMinX, viewMinY, viewMaxX, viewMaxY);
@@ -1242,6 +1253,14 @@ export class MapView {
     this.drawUserZones(viewMinX, viewMinY, viewMaxX, viewMaxY);
     // the region selection is a wash too, under the icons (§14)
     this.drawSelection(viewMinX, viewMinY, viewMaxX, viewMaxY);
+    if (this.islandStroke) {
+      const stroke = new Set(
+        [...this.islandStroke.values()].map((r) =>
+          selectionKey(r.x, r.y, r.plane),
+        ),
+      );
+      this.drawSelection(viewMinX, viewMinY, viewMaxX, viewMaxY, stroke);
+    }
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
     if (
       !(
@@ -1381,6 +1400,7 @@ export class MapView {
     this.pinAnchor = null;
     this.selectionDrag = null; // the selection itself survives the tool switch
     this.territoryDrag = null;
+    this.islandStroke = null;
     if (tool !== 'zone') this.selectedZoneId = null;
     if (tool !== 'pin') this.selectedPinId = null;
     // the overlay cursors (grab/grabbing) do not survive the mode change;
@@ -3011,6 +3031,16 @@ export class MapView {
     this.canvas.style.cursor = onTarget ? 'grab' : '';
   }
 
+  /** add the land under the pointer to the island tool's stroke */
+  private strokeIsland({ x, y }: { x: number; y: number }): void {
+    const region = this.byCell.get(this.keyOf(x, y));
+    const key = this.keyOf(x, y);
+    if (!region || this.islandStroke?.has(key)) return;
+    if (!this.islands.landmassOf.has(cellId(x, y))) return;
+    this.islandStroke?.set(key, region);
+    this.draw();
+  }
+
   /** terrain at a cell, or undefined when no region sits there */
   terrainAt(x: number, y: number): Terrain | undefined {
     return this.byCell.get(this.keyOf(x, y))?.terrain;
@@ -3027,7 +3057,9 @@ export class MapView {
 
   /** the pointer wins; a click keeps its island marked while the pointer is elsewhere */
   private highlightId(): number | undefined {
-    if (this.hoverId !== undefined) return this.hoverId;
+    // the island tool works on the selected island: keep that one marked
+    const keep = this.activeOverlay === 'island' && this.selectedRegion;
+    if (!keep && this.hoverId !== undefined) return this.hoverId;
     const selected = this.selectedRegion;
     return selected
       ? this.islands.landmassOf.get(cellId(selected.x, selected.y))
@@ -3163,6 +3195,10 @@ export class MapView {
       this.pinAnchor = { x, y };
       this.updateOverlayCursor(e.clientX, e.clientY);
       this.draw();
+    } else if (e.button === 0 && this.activeOverlay === 'island') {
+      e.preventDefault();
+      this.islandStroke = new Map();
+      this.strokeIsland(this.worldCell(e.clientX, e.clientY));
     } else if (e.button === 0 && this.activeOverlay === 'area') {
       e.preventDefault();
       const { x, y } = this.worldCell(e.clientX, e.clientY);
@@ -3219,6 +3255,10 @@ export class MapView {
         this.pinMove.dx = x - this.pinAnchor.x;
         this.pinMove.dy = y - this.pinAnchor.y;
         this.draw();
+        return;
+      }
+      if (this.islandStroke) {
+        this.strokeIsland({ x, y });
         return;
       }
       if (this.territoryDrag) {
@@ -3290,6 +3330,8 @@ export class MapView {
     this.dragging = false;
     this.canvas.releasePointerCapture(e.pointerId);
     this.territoryDrag = null;
+    const stroke = this.islandStroke;
+    this.islandStroke = null;
     if (this.activeOverlay !== 'none') {
       if (contextMenuPending && e.button === 2 && !this.dragged) {
         this.contextMenuReleaseHandled = true;
@@ -3328,6 +3370,10 @@ export class MapView {
         this.pinAnchor = null;
         if (move.dx !== 0 || move.dy !== 0)
           this.commitPinMove(move.id, move.dx, move.dy);
+        this.draw();
+      } else if (stroke) {
+        if (stroke.size > 0)
+          this.onIslandStroke?.([...stroke.values()], e.shiftKey);
         this.draw();
       } else if (this.selectionDrag) {
         this.selectionDrag = null;

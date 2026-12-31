@@ -1,19 +1,20 @@
 import { useAtomValue } from 'jotai';
-import { type RefObject, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { splitLands } from '../../render/island-edit.ts';
 import { resolveIslands } from '../../render/islands.ts';
-import type { MapView } from '../../render/map-view.ts';
-import { islandRenamesAtom, planeAtom, reportAtom } from '../../state.ts';
+import {
+  islandRenamesAtom,
+  mapViewAtom,
+  planeAtom,
+  reportAtom,
+} from '../../state.ts';
 
 const SHOWN = 30;
 
 /** Durchklickliste der Landmassen mit mehreren Inselnamen (§19). */
-export function SplitLands({
-  viewRef,
-}: {
-  viewRef: RefObject<MapView | null>;
-}) {
+export function SplitLands() {
+  const view = useAtomValue(mapViewAtom);
   const report = useAtomValue(reportAtom);
   const plane = useAtomValue(planeAtom);
   const renames = useAtomValue(islandRenamesAtom);
@@ -27,7 +28,7 @@ export function SplitLands({
   return (
     <details
       id="splitlands"
-      className="mt-2 text-xs"
+      className="text-xs"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
@@ -43,8 +44,8 @@ export function SplitLands({
                 type="button"
                 className="w-full cursor-pointer rounded px-1 py-0.5 text-left hover:bg-control"
                 onClick={() => {
-                  viewRef.current?.selectRegion(first);
-                  viewRef.current?.flyToCell(first.x, first.y);
+                  view?.selectRegion(first);
+                  view?.flyToCell(first.x, first.y);
                 }}
               >
                 {parts.map((part) => part.name).join(' / ')}

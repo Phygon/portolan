@@ -19,7 +19,7 @@ import {
   type CalculatorHandle,
   CalculatorPanel,
 } from './ui/react/CalculatorPanel.tsx';
-import { IslandEditor } from './ui/react/IslandEditor.tsx';
+import { IslandPanel } from './ui/react/IslandPanel.tsx';
 import { TooltipProvider } from './ui/react/index.ts';
 import { MinimapPanel } from './ui/react/MinimapPanel.tsx';
 import { NotesDialog } from './ui/react/NotesDialog.tsx';
@@ -146,6 +146,7 @@ export default function App() {
             <PinPanel />
             <SelectionPanel />
             <TerritoryPanel />
+            <IslandPanel />
           </MapCanvas>
           {settings.sidebarOpen && (
             <aside
@@ -157,7 +158,6 @@ export default function App() {
                 <MinimapPanel />
                 <ReportPanel />
                 <RegionDetails viewRef={mapViewRef} />
-                <IslandEditor viewRef={mapViewRef} />
                 <TerrainLegend viewRef={mapViewRef} />
               </div>
             </aside>

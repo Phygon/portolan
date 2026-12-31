@@ -179,7 +179,7 @@ test('React-PNG-Export verwendet die gewählte Insel', async ({ page }) => {
   await page.locator('#routeinput').fill('/Testheim');
   await expect(page.locator('#promptsearchwrap')).toBeVisible();
   await page.locator('#routeinput').press('Shift+Enter');
-  await expect(page.getByLabel('Inselname')).toBeEnabled();
+  await expect(page.locator('#regionbox')).toContainText('Insel Test');
 
   await openPngDialog(page);
   await page.locator('#pngscope').click();
