@@ -25,7 +25,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from './input-group.tsx';
-import { SidebarFold } from './SidebarPanels.tsx';
+import { SidebarFold } from './SidebarFold.tsx';
 
 interface IslandEditorProps {
   viewRef: RefObject<MapView | null>;

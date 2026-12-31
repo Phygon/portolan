@@ -397,14 +397,14 @@ Die Kartenbibliothek ist umgesetzt. Der Ansicht-Menü-Slice (2026-12-29)
 ergänzt die sechs fehlenden Referenz-Schalter für Animationen, Koordinatenrand,
 Häfen/Leuchttürme, Schiffe, Anlandbarkeit und Leuchtturm-Radius; ihre Werte bleiben
 in den View-Settings persistiert. Der Sidebar-Slice (2026-12-29) ergänzt
-`src/ui/react/SidebarPanels.tsx` mit einklappbaren Regionsdetails und
+`src/ui/react/RegionDetails.tsx` und `TerrainLegend.tsx` mit einklappbaren Regionsdetails und
 Terrain-Legende. Die Details zeigen die modellierten Regionsfelder und Schiffe;
 numerische Roh-Tags werden in diesem Panel noch nicht angezeigt. Die Legende
-verwendet dieselbe Kontextregel wie `src/ui/react/SidebarPanels.tsx`:
+verwendet dieselbe Kontextregel wie die Regionsdetails:
 Regionsauswahl, dann Insel der gewählten Region, sonst der Gesamtbericht.
 `reportOpen`, `terrainOpen` und `regionOpen` bleiben in den View-Settings
 persistiert; der Bericht ist ebenfalls ein Fold und seine Ebenenauswahl verwendet
-das Base-UI-`Select` in `SidebarPanels.tsx`. Die Berichtsdetails stehen im selben
+das Base-UI-`Select` in `ReportPanel.tsx`. Die Berichtsdetails stehen im selben
 zweispaltigen `<dl>`-Grid wie die Regionsdetails (`#report-detail`): Name,
 Regionen, Ebenen, optional Spiel/Runde und Zoom; Speicherhinweis und Ebenenselektor
 bleiben darunter. Die Swatches folgen `flatColor` und

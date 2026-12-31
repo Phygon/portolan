@@ -21,15 +21,13 @@ import {
 } from './ui/react/CalculatorPanel.tsx';
 import { IslandEditor } from './ui/react/IslandEditor.tsx';
 import { TooltipProvider } from './ui/react/index.ts';
+import { MinimapPanel } from './ui/react/MinimapPanel.tsx';
 import { NotesDialog } from './ui/react/NotesDialog.tsx';
 import { PngExportDialog } from './ui/react/PngExportDialog.tsx';
+import { RegionDetails } from './ui/react/RegionDetails.tsx';
+import { ReportPanel } from './ui/react/ReportPanel.tsx';
 import { SelectionPanel } from './ui/react/SelectionPanel.tsx';
-import {
-  MinimapPanel,
-  RegionDetails,
-  ReportPanel,
-  TerrainLegend,
-} from './ui/react/SidebarPanels.tsx';
+import { TerrainLegend } from './ui/react/TerrainLegend.tsx';
 import { TerritoryPanel } from './ui/react/TerritoryPanel.tsx';
 import { TopBar } from './ui/react/TopBar.tsx';
 import { useReports } from './ui/react/useReports.ts';
