@@ -144,3 +144,55 @@ test('Gebiete: Reihenfolge per Farbfeld ziehen', async ({ page }) => {
   expect(await names()).toEqual(['Gebiet 1', 'Gebiet 3', 'Gebiet 2']);
   await expect(page.locator('#areapanel')).toBeVisible();
 });
+
+test('Gebiete: Shift+Ziehen umrandet, im Gebiet begonnen nimmt es weg', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'l.cr', mimeType: 'text/plain', buffer: report() });
+  await expect(page.locator('aside')).toContainText('l.cr');
+  await page.locator('#areatool').click();
+  const book = () =>
+    page.evaluate(() => {
+      const all = JSON.parse(
+        localStorage.getItem('portolan.territories.v1') ?? '{}',
+      ) as { Eressea?: { islands: unknown[]; painted: { group: string }[] } };
+      const t = all.Eressea;
+      return t && [t.islands.length, t.painted.length];
+    });
+  const map = (await page.locator('#map').boundingBox())!;
+  // round the whole map, starting in a corner outside every territory
+  const around = async () => {
+    const [x0, y0] = [map.x + 4, map.y + 4];
+    const [x1, y1] = [map.x + map.width - 4, map.y + map.height - 4];
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (const [x, y] of [
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ] as const)
+      await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+  };
+  await around();
+  await expect.poll(async () => (await book())?.[0]).toBe(1);
+
+  // starting on the territory takes away
+  await page.keyboard.down('Shift');
+  await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  await page.mouse.down();
+  for (const [x, y] of [
+    [map.width - 4, map.height / 2],
+    [map.width - 4, map.height - 4],
+    [map.width / 2, map.height - 4],
+  ] as const)
+    await page.mouse.move(map.x + x, map.y + y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect.poll(async () => (await book())?.[1]).toBeGreaterThan(0);
+});

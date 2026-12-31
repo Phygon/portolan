@@ -78,7 +78,9 @@ import {
 import {
   addGroup,
   emptyTerritories,
+  lassoTerritory,
   paintHex,
+  regionsInside,
   type TerritoryState,
   territoryCells,
   toggleIsland,
@@ -439,6 +441,12 @@ export class MapView {
   private territoryCache: TerritoryLayer | null = null;
   /** the running brush on the sea: the group it sets and the last hex */
   private territoryDrag: { group: string; last: string } | null = null;
+  /** the outline a Shift drag of the territory tool is drawing, in world px */
+  private lasso: {
+    points: { px: number; py: number }[];
+    group: string;
+    remove: boolean;
+  } | null = null;
 
   setTerritories(state: TerritoryState, group: string | null): void {
     this.territories = state;
@@ -524,6 +532,22 @@ export class MapView {
    */
   private pressTerritory(x: number, y: number): void {
     if (!this.byCell.has(this.keyOf(x, y))) return;
+    const { state, group } = this.territoryTarget();
+    if (this.islands.landmassOf.has(cellId(x, y))) {
+      this.changeTerritories(
+        toggleIsland(state, this.islands, this.plane, x, y, group),
+      );
+      return;
+    }
+    const own = this.inTerritory(state, group, x, y);
+    this.territoryDrag = { group: own ? '' : group, last: `${x},${y}` };
+    this.changeTerritories(
+      paintHex(state, this.plane, x, y, this.territoryDrag.group),
+    );
+  }
+
+  /** The chosen group, a new one if there is none yet. */
+  private territoryTarget(): { state: TerritoryState; group: string } {
     let state = this.territories;
     let group = this.territoryGroup;
     if (!state.groups.some((g) => g.id === group)) {
@@ -535,19 +559,68 @@ export class MapView {
       this.territoryGroup = group;
     }
     this.showTerritories = true;
-    if (this.islands.landmassOf.has(cellId(x, y))) {
+    return { state, group: group! };
+  }
+
+  private inTerritory(
+    state: TerritoryState,
+    group: string,
+    x: number,
+    y: number,
+  ): boolean {
+    const cells = territoryCells(state, this.regions, this.islands, this.plane);
+    return cells.get(group)?.some(([cx, cy]) => cx === x && cy === y) ?? false;
+  }
+
+  /** Shift press: starting inside the chosen territory takes away. */
+  private startLasso(clientX: number, clientY: number): void {
+    const { x, y } = this.worldCell(clientX, clientY);
+    const group = this.territoryGroup ?? this.territories.groups[0]?.id ?? '';
+    this.lasso = {
+      points: [this.toWorld(clientX, clientY)],
+      group,
+      remove: this.inTerritory(this.territories, group, x, y),
+    };
+  }
+
+  private commitLasso(): void {
+    const lasso = this.lasso;
+    this.lasso = null;
+    if (!lasso) return;
+    const inside = regionsInside(this.regions, lasso.points);
+    if (inside.length > 0) {
+      const { state, group } = this.territoryTarget();
       this.changeTerritories(
-        toggleIsland(state, this.islands, this.plane, x, y, group!),
+        lassoTerritory(
+          state,
+          this.regions,
+          this.islands,
+          this.plane,
+          inside,
+          group,
+          lasso.remove,
+        ),
       );
-      return;
-    }
-    const own = territoryCells(state, this.regions, this.islands, this.plane)
-      .get(group!)
-      ?.some(([cx, cy]) => cx === x && cy === y);
-    this.territoryDrag = { group: own ? '' : group!, last: `${x},${y}` };
-    this.changeTerritories(
-      paintHex(state, this.plane, x, y, this.territoryDrag.group),
-    );
+    } else this.draw();
+  }
+
+  private drawLasso(): void {
+    if (!this.lasso) return;
+    const { ctx, scale } = this;
+    const path = new Path2D();
+    for (const p of this.lasso.points) path.lineTo(p.px, p.py);
+    path.closePath();
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fill(path, 'evenodd');
+    ctx.setLineDash([6 / scale, 4 / scale]);
+    ctx.lineWidth = 3 / scale;
+    ctx.strokeStyle = '#12161c';
+    ctx.stroke(path);
+    ctx.lineWidth = 1.5 / scale;
+    ctx.strokeStyle = '#f5f7fa';
+    ctx.stroke(path);
+    ctx.restore();
   }
 
   private dragTerritory(x: number, y: number): void {
@@ -710,6 +783,7 @@ export class MapView {
     this.islands = resolveIslands(this.regions, this.renames);
     this.territoryCache = null;
     this.territoryDrag = null;
+    this.lasso = null;
     // Baked paint belongs to a plane: drop it when the plane changes.
     this.chunks.clear();
     this.base = null;
@@ -1178,6 +1252,7 @@ export class MapView {
     this.drawRoute(); // on top of everything: the arrows are the active thing
     this.drawPath();
     this.drawPreview();
+    this.drawLasso();
     this.drawGhost();
     if (this.showRuler) this.drawScreenRuler(dpr);
   }
@@ -1424,6 +1499,7 @@ export class MapView {
     this.pinAnchor = null;
     this.selectionDrag = null; // the selection itself survives the tool switch
     this.territoryDrag = null;
+    this.lasso = null;
     this.islandStroke = null;
     if (tool !== 'zone') this.selectedZoneId = null;
     if (tool !== 'pin') this.selectedPinId = null;
@@ -3226,7 +3302,8 @@ export class MapView {
     } else if (e.button === 0 && this.activeOverlay === 'area') {
       e.preventDefault();
       const { x, y } = this.worldCell(e.clientX, e.clientY);
-      this.pressTerritory(x, y);
+      if (e.shiftKey) this.startLasso(e.clientX, e.clientY);
+      else this.pressTerritory(x, y);
     } else if (e.button === 0 && this.activeOverlay === 'select') {
       // selection tool (§14): the press toggles the hex; the drag then
       // paints in the direction the first hex decided (selected → erase,
@@ -3283,6 +3360,11 @@ export class MapView {
       }
       if (this.islandStroke) {
         this.strokeIsland({ x, y });
+        return;
+      }
+      if (this.lasso) {
+        this.lasso.points.push(this.toWorld(e.clientX, e.clientY));
+        this.draw();
         return;
       }
       if (this.territoryDrag) {
@@ -3365,6 +3447,10 @@ export class MapView {
       // the overlay tools own the whole gesture: the zone tool commits its
       // resize, draw or move drag, the pin tool its move drag, a right-drag
       // just panned the map
+      if (this.lasso) {
+        this.commitLasso();
+        return;
+      }
       const resize = this.zoneResize;
       if (resize !== null) {
         this.zoneResize = null;

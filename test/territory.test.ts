@@ -4,8 +4,10 @@ import { resolveIslands } from '../src/render/islands.ts';
 import {
   addGroup,
   emptyTerritories,
+  lassoTerritory,
   paintHex,
   parseTerritories,
+  regionsInside,
   removeGroup,
   territoryCells,
   toggleIsland,
@@ -81,5 +83,45 @@ describe('territories', () => {
     expect(
       parseTerritories({ groups: [{ id: 1 }], islands: 'x', ring: 9 }),
     ).toEqual({ ...emptyTerritories(), ring: 5 });
+  });
+});
+
+describe('lasso', () => {
+  const one = addGroup(emptyTerritories(), 'a');
+  const lasso = (state: typeof one, xsIn: number[], remove = false) =>
+    lassoTerritory(
+      state,
+      regions,
+      islands,
+      0,
+      regions.filter((r) => xsIn.includes(r.x)),
+      'a',
+      remove,
+    );
+
+  it('finds the hexes whose centre is inside the outline', () => {
+    // centres sit at x * 64 + 32, 32
+    const box = [
+      { px: 60, py: 0 },
+      { px: 200, py: 0 },
+      { px: 200, py: 64 },
+      { px: 60, py: 64 },
+    ];
+    expect(regionsInside(regions, box).map((r) => r.x)).toEqual([1, 2]);
+  });
+
+  it('assigns a whole island as island and sets sea hex by hex', () => {
+    const s = lasso(one, [0, 1, 2, 3, 4]);
+    expect(s.islands).toEqual([{ plane: 0, x: 0, y: 0, group: 'a' }]);
+    expect(s.painted.map((m) => m.x)).toEqual([1, 2, 3, 4]);
+    expect(xs(territoryCells(s, regions, islands, 0).get('a'))).toEqual([
+      0, 1, 2, 3, 4,
+    ]);
+  });
+
+  it('takes the area out again', () => {
+    const s = lasso(lasso(one, [0, 1, 2, 3, 4]), [0, 1, 2, 3, 4, 5], true);
+    expect(s.islands).toEqual([]);
+    expect(territoryCells(s, regions, islands, 0).get('a')).toBeUndefined();
   });
 });

@@ -3,7 +3,7 @@
  * and each group colours its islands and the sea around them. Pure.
  */
 import type { Region } from '../model.ts';
-import { NEIGHBOURS } from './hex.ts';
+import { cellCenter, NEIGHBOURS, type Point } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import { isZoneColorId, ZONE_COLORS, type ZoneColorId } from './zones.ts';
 
@@ -182,6 +182,102 @@ export function paintHex(
     (m) => m.plane !== plane || m.x !== x || m.y !== y,
   );
   return { ...state, painted: [...others, { plane, x, y, group }] };
+}
+
+/** The regions whose hex centre lies inside the outline (world px, closed). */
+export function regionsInside(
+  regions: readonly Region[],
+  outline: readonly Point[],
+): Region[] {
+  return regions.filter((r) => {
+    const { px, py } = cellCenter(r.x, r.y);
+    let inside = false;
+    let a = outline[outline.length - 1];
+    for (const b of outline) {
+      if (
+        a &&
+        a.py > py !== b.py > py &&
+        px < a.px + ((py - a.py) / (b.py - a.py)) * (b.px - a.px)
+      )
+        inside = !inside;
+      a = b;
+    }
+    return inside;
+  });
+}
+
+/**
+ * Give everything inside a lasso to `group`, or take it out of it. Islands
+ * wholly inside are (un)assigned as islands, so newly explored land follows;
+ * sea and cut islands are set hex by hex.
+ */
+export function lassoTerritory(
+  state: TerritoryState,
+  regions: readonly Region[],
+  islands: IslandMap,
+  plane: number,
+  inside: readonly Region[],
+  group: string,
+  remove: boolean,
+): TerritoryState {
+  const caught = new Set(inside.map((r) => cellId(r.x, r.y)));
+  const assigned = landmassGroups(state, islands, plane);
+  const whole = new Map(
+    islands.landmasses
+      .filter(
+        (l) =>
+          l.cells.every((r) => caught.has(cellId(r.x, r.y))) &&
+          (!remove || assigned.get(l.id) === group),
+      )
+      .map((l) => [l.id, l]),
+  );
+  const inWhole = (x: number, y: number): boolean => {
+    const id = islands.landmassOf.get(cellId(x, y));
+    return id !== undefined && whole.has(id);
+  };
+  const anchors = state.islands.filter(
+    (m) => m.plane !== plane || !inWhole(m.x, m.y),
+  );
+  if (!remove)
+    for (const { cells } of whole.values()) {
+      const { x, y } = cells[0]!;
+      anchors.push({ plane, x, y, group });
+    }
+  let next: TerritoryState = {
+    ...state,
+    islands: anchors,
+    painted: state.painted.filter(
+      (m) => m.plane !== plane || !inWhole(m.x, m.y),
+    ),
+  };
+
+  // what is left to set by hand
+  let cells = inside.filter((r) => !inWhole(r.x, r.y));
+  if (remove) {
+    const own = new Set(
+      territoryCells(next, regions, islands, plane)
+        .get(group)
+        ?.map(([x, y]) => cellId(x, y)),
+    );
+    // the whole islands too: their land may have been painted over before
+    cells = inside.filter((r) => own.has(cellId(r.x, r.y)));
+  }
+  const set = new Set(cells.map((r) => cellId(r.x, r.y)));
+  next = {
+    ...next,
+    painted: [
+      ...next.painted.filter(
+        (m) => m.plane !== plane || !set.has(cellId(m.x, m.y)),
+      ),
+      ...cells.map(({ x, y }) => ({
+        plane,
+        x,
+        y,
+        group: remove ? '' : group,
+      })),
+    ],
+  };
+  return next;
 }
 
 /**

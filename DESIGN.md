@@ -1289,6 +1289,10 @@ man selbst **ganze Inseln** benannten Gebieten zu.
 - **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
   ein zweiter Klick nimmt sie heraus. Klick oder Drag auf bekanntem Meer malt
   Felder dazu oder weg. Rechtsklick oder Esc beendet, wie bei Zonen und Pins.
+- **Lasso** (decided 2026-12-31): Shift+Ziehen umrandet eine Fläche, alles mit
+  der Hexmitte darin kommt zum gewählten Gebiet. Ganz umschlossene Inseln
+  werden als Insel zugeordnet, Meer und angeschnittene Inseln hexweise. Beginnt
+  der Zug im gewählten Gebiet, nimmt er die Fläche heraus.
 - **Reihenfolge** (decided 2026-12-31): Ziehen am Farbfeld sortiert die Liste im
   Panel und damit die Legende (`@dnd-kit`; per Tastatur Leertaste, Pfeile,
   Leertaste, Esc bricht ab).

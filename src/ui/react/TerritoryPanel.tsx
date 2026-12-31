@@ -276,9 +276,9 @@ export function TerritoryPanel() {
         />
       </div>
       <p className="text-[11px] leading-snug text-muted text-pretty">
-        Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen · Farbfeld
-        ziehen: Reihenfolge, Doppelklick: hinspringen · Esc oder Rechtsklick:
-        beenden
+        Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen ·
+        Shift+Ziehen: umranden · Farbfeld ziehen: Reihenfolge, Doppelklick:
+        hinspringen · Esc oder Rechtsklick: beenden
       </p>
     </ToolPanel>
   );
