@@ -92,7 +92,10 @@ export function buildNotes(
     }
   if (want.territories) {
     notes.territories = territories;
-    for (const { plane, x, y } of territories.islands) {
+    for (const { plane, x, y } of [
+      ...territories.islands,
+      ...territories.painted,
+    ]) {
       const { landmassOf, landmasses } = islandsOf(plane);
       const id = landmassOf.get(cellId(x, y));
       if (id !== undefined) tell(landmasses[id]!.cells);

@@ -16,6 +16,7 @@ import {
   statusAtom,
 } from '../../state.ts';
 import { Button } from './primitives.tsx';
+import { SelectionTerritory } from './SelectionTerritory.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 /** Flüchtige Regions-Auswahl der aktuellen Ebene (DESIGN.md §14). */
@@ -130,6 +131,7 @@ export function SelectionPanel() {
           In Zone umwandeln
         </Button>
       </div>
+      <SelectionTerritory />
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Klick: Hex umschalten · Drag: malen · Rechts-Drag: Karte verschieben ·
         Esc oder Rechtsklick: beenden

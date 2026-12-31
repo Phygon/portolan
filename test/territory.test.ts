@@ -4,11 +4,12 @@ import { resolveIslands } from '../src/render/islands.ts';
 import {
   addGroup,
   emptyTerritories,
-  paintSea,
+  paintHex,
   parseTerritories,
   removeGroup,
   territoryCells,
   toggleIsland,
+  unpaint,
 } from '../src/render/territory.ts';
 
 // one row: land at 0 and 6, sea between
@@ -43,13 +44,27 @@ describe('territories', () => {
     expect(toggleIsland(a, islands, 0, 0, 0, 'a').islands).toEqual([]);
   });
 
-  it('paints and erases sea by hand, never land', () => {
-    let s = paintSea(a, 0, 4, 0, 'a');
-    s = paintSea(s, 0, 1, 0, '');
-    s = paintSea(s, 0, 6, 0, 'a');
+  it('paints and erases by hand, land too', () => {
+    let s = paintHex(a, 0, 4, 0, 'a');
+    s = paintHex(s, 0, 1, 0, '');
     expect(xs(territoryCells(s, regions, islands, 0).get('a'))).toEqual([
       0, 2, 4,
     ]);
+    s = paintHex(s, 0, 6, 0, 'b');
+    expect(xs(territoryCells(s, regions, islands, 0).get('b'))).toContain(6);
+    expect(unpaint(s, 0, [{ x: 6, y: 0 }]).painted).toHaveLength(2);
+  });
+
+  it('gives the sea around a painted part to its group', () => {
+    const s = paintHex(a, 0, 0, 0, 'b');
+    const cells = territoryCells(s, regions, islands, 0);
+    expect(xs(cells.get('b'))).toEqual([0, 1, 2]);
+    expect(cells.has('a')).toBe(false);
+  });
+
+  it('drops the painted parts when the island is clicked again', () => {
+    const s = paintHex(a, 0, 0, 0, 'b');
+    expect(toggleIsland(s, islands, 0, 0, 0, 'b').painted).toEqual([]);
   });
 
   it('drops a group with its marks, and junk on reading', () => {

@@ -29,7 +29,7 @@ export interface TerritoryState {
   groups: TerritoryGroup[];
   /** one anchor hex per assigned island, so newly explored land stays in */
   islands: TerritoryMark[];
-  /** sea hexes set by hand; an empty group takes the hex out */
+  /** hexes set by hand, sea or land; an empty group takes the hex out */
   painted: TerritoryMark[];
   /** how many hexes of sea around an island belong to it */
   ring: number;
@@ -127,11 +127,32 @@ export function toggleIsland(
   return {
     ...state,
     islands: had === group ? others : [...others, { plane, x, y, group }],
+    // a click on the island speaks of all of it: parts set by hand go
+    painted: state.painted.filter(
+      (m) =>
+        m.plane !== plane ||
+        islands.landmassOf.get(cellId(m.x, m.y)) !== landmass,
+    ),
   };
 }
 
-/** Set one sea hex by hand (`''` takes it out of every group). */
-export function paintSea(
+/** Give hexes back to their island (land) or the nearest one (sea). */
+export function unpaint(
+  state: TerritoryState,
+  plane: number,
+  cells: readonly { x: number; y: number }[],
+): TerritoryState {
+  const gone = new Set(cells.map((c) => cellId(c.x, c.y)));
+  return {
+    ...state,
+    painted: state.painted.filter(
+      (m) => m.plane !== plane || !gone.has(cellId(m.x, m.y)),
+    ),
+  };
+}
+
+/** Set one hex by hand (`''` takes it out of every group). */
+export function paintHex(
   state: TerritoryState,
   plane: number,
   x: number,
@@ -159,13 +180,18 @@ export function territoryCells(
   for (const r of regions) byCell.set(cellId(r.x, r.y), r);
   const assigned = landmassGroups(state, islands, plane);
   const owner = new Map<number, string>();
+  // parts of an island set by hand; the sea around follows them
+  const byHand = new Map<number, string>();
+  for (const mark of state.painted)
+    if (mark.plane === plane) byHand.set(cellId(mark.x, mark.y), mark.group);
 
   let front: [Region, string][] = [];
   for (const landmass of islands.landmasses) {
     const group = assigned.get(landmass.id) ?? '';
     for (const r of landmass.cells) {
-      owner.set(cellId(r.x, r.y), group);
-      front.push([r, group]);
+      const own = byHand.get(cellId(r.x, r.y)) ?? group;
+      owner.set(cellId(r.x, r.y), own);
+      front.push([r, own]);
     }
   }
   // assigned islands first: they win a hex that is as near to them

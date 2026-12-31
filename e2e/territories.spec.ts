@@ -66,6 +66,34 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   expect(errors).toEqual([]);
 });
 
+test('Gebiete: markierte Hexe einem zweiten Gebiet geben', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'a.cr', mimeType: 'text/plain', buffer: report() });
+  await expect(page.locator('aside')).toContainText('a.cr');
+  await page.locator('#areatool').click();
+  await page.locator('#map').click();
+  await page.getByRole('button', { name: /Neues Gebiet/ }).click();
+  const painted = () =>
+    page.evaluate(() => {
+      const all = JSON.parse(
+        localStorage.getItem('portolan.territories.v1') ?? '{}',
+      ) as { Eressea?: { painted: unknown[] } };
+      return all.Eressea?.painted.length;
+    });
+
+  await page.locator('#selecttool').click();
+  await page.locator('#map').click();
+  await page
+    .locator('#select-territory')
+    .getByRole('button', { name: 'Gebiet 2' })
+    .click();
+  await expect.poll(painted).toBe(1);
+  await page.getByRole('button', { name: 'Wie die Insel' }).click();
+  await expect.poll(painted).toBe(0);
+});
+
 test('Gebiete: Reihenfolge per Farbfeld ziehen', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type="file"]').setInputFiles({

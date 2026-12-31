@@ -1275,7 +1275,14 @@ Schriftzug. Der PNG-Export ist davon nicht berührt.
 ## 16. Gebiete (decided 2026-12-30)
 
 Politische Einfärbung: Der Report kennt Bündnisse nicht verlässlich, also ordnet
-man selbst **ganze Inseln** benannten Gebieten zu (Teile einer Insel: später).
+man selbst **ganze Inseln** benannten Gebieten zu.
+
+- **Inselteile** (decided 2026-12-31): Hexe mit dem Auswahl-Werkzeug markieren →
+  _Zum Gebiet_ (oder _Wie die Insel_ zurück). Von Hand gesetzte Felder
+  (`painted`) gelten für Land und Meer und gehen der Insel-Zuordnung vor; das
+  Meer ringsum folgt ihnen. Ein Klick mit dem Gebiete-Werkzeug auf die Insel
+  setzt sie wieder als Ganzes. Gemeinsame Verwaltung mehrerer Parteien ist ein
+  Gebiet mit entsprechendem Namen.
 
 - **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
   ein zweiter Klick nimmt sie heraus. Klick oder Drag auf bekanntem Meer malt

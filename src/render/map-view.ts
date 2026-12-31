@@ -78,7 +78,7 @@ import {
 import {
   addGroup,
   emptyTerritories,
-  paintSea,
+  paintHex,
   type TerritoryState,
   territoryCells,
   toggleIsland,
@@ -513,7 +513,7 @@ export class MapView {
       ?.some(([cx, cy]) => cx === x && cy === y);
     this.territoryDrag = { group: own ? '' : group!, last: `${x},${y}` };
     this.changeTerritories(
-      paintSea(state, this.plane, x, y, this.territoryDrag.group),
+      paintHex(state, this.plane, x, y, this.territoryDrag.group),
     );
   }
 
@@ -527,7 +527,7 @@ export class MapView {
     )
       return;
     this.changeTerritories(
-      paintSea(this.territories, this.plane, x, y, drag.group),
+      paintHex(this.territories, this.plane, x, y, drag.group),
     );
   }
 
