@@ -3,10 +3,14 @@ import type { Region, Terrain } from '../model.ts';
 import { cellCenter } from '../render/hex.ts';
 import type { MapView } from '../render/map-view.ts';
 import { monsterText } from '../render/monsters.ts';
-import { isCompleteHarbor, shippingHover } from '../render/shipping.ts';
+import {
+  isCompleteHarbor,
+  largestShip,
+  shippingHover,
+} from '../render/shipping.ts';
 import { zoneColor } from '../render/zones.ts';
 import type { HexPos } from '../route/astar.ts';
-import { computeRouteCore, type RouteOutcome } from '../route/compute.ts';
+import type { RouteOutcome } from '../route/compute.ts';
 import {
   EXPR_HELP,
   VARIABLES as EXPR_VARIABLES,
@@ -81,10 +85,12 @@ export interface ShipChoice {
 /** The ship as the next leg sees it. */
 export interface ShipState {
   at: string;
+  /** the region meant, for the panel: name and coordinates */
+  place: string;
   /** null = it may leave in any direction */
   coast: number | null;
-  /** the coasts of the ships the CR reports there */
-  offered: number[];
+  /** the coasts of the ships the CR reports there, each with its biggest */
+  offered: { coast: number; typ: string }[];
   boat: boolean;
 }
 
@@ -421,7 +427,38 @@ export function setupCalculatorUI({
   // the route shows as `ROUTE O NO …` tokens (arrows drawn from the selection)
   // and in the hover preview. The selection stays; the chain continues from the
   // last token's hex.
-  function commitTarget(to: Region): boolean {
+  /** Commits run one after the other: each starts where the last one ended. */
+  let commits: Promise<unknown> = Promise.resolve();
+
+  function enqueue(job: () => Promise<unknown>): void {
+    commits = commits.then(job).catch((error) => console.error(error));
+  }
+
+  /** what a search was started for: an answer for anything else is dropped */
+  function lineKey(): string {
+    const start = startCell();
+    return `${view.currentPlane}|${start?.x},${start?.y}|${routeInput.value}`;
+  }
+
+  /** A full search on the worker; null when the line moved on meanwhile. */
+  async function searchRoute(
+    from: HexPos,
+    goal: HexPos,
+    forceSea: boolean,
+  ): Promise<RouteOutcome | null> {
+    const key = lineKey();
+    const slow = window.setTimeout(
+      () => showStatus('Route wird gesucht …', false),
+      300,
+    );
+    const outcome = await computeRouteAsync(from, goal, forceSea);
+    window.clearTimeout(slow);
+    return key === lineKey() ? outcome : null;
+  }
+
+  async function commitTarget(
+    to: Region,
+  ): Promise<'added' | 'refused' | 'stale'> {
     view.clearGhost(); // a pinned failure marker belongs to the previous attempt
     const blocked = blockedBoxMessage(false);
     if (blocked) {
@@ -429,13 +466,13 @@ export function setupCalculatorUI({
       // then does nothing at all — no box write, no marker, no success claim
       flashPromptBox();
       showStatus(blocked, true);
-      return false;
+      return 'refused';
     }
     onRouteStart();
     clearPreview(); // the sketch became part of the line
     const targetName = to.name ?? '(unbenannt)';
     const start = routeStart();
-    if (!start) return false;
+    if (!start) return 'refused';
     const from = regionOn(start.x, start.y);
     // Shift+click on the line's current end — its target — marks a pause there
     // instead of routing: csmapfx's pause token (`P`, any prefix of PAUSE)
@@ -459,11 +496,13 @@ export function setupCalculatorUI({
         remember(before, null);
         added = true;
         showStatus(`Pause bei ${targetName}`, false);
-        scheduleRouteInput();
+        applyRouteInput();
       }
-      return added;
+      return added ? 'added' : 'refused';
     }
-    const res = computeRoute(start, { x: to.x, y: to.y }, altHeld);
+    const forceSea = altHeld;
+    const res = await searchRoute(start, { x: to.x, y: to.y }, forceSea);
+    if (!res) return 'stale';
     if (!res.ok) {
       // the attempt stays visible on the map: the partial path pinned, ending
       // in the red ✕ where the walk stopped
@@ -472,7 +511,7 @@ export function setupCalculatorUI({
       const part = res.partial
         ? ` — Teilpfad ${res.partial.cells.length - 1} Hex markiert`
         : '';
-      const way = altHeld ? 'sea' : getWay().base;
+      const way = forceSea ? 'sea' : getWay().base;
       const missing = {
         auto: 'Kein Land- oder Seeweg',
         land: 'Kein Landweg',
@@ -485,7 +524,7 @@ export function setupCalculatorUI({
           ? ' (dort kann kein Schiff anlegen)'
           : '';
       showStatus(`${missing} nach ${targetName}${ashore}${part}`, true);
-      return false;
+      return 'refused';
     }
     state.routeAnchor = res.path[res.path.length - 1]!;
     const kind = WAY_NAMES[res.mode];
@@ -496,20 +535,20 @@ export function setupCalculatorUI({
     const before = routeInput.value;
     writeCommittedRouteToBox(res.path);
     remember(before, { x: to.x, y: to.y });
-    return true;
+    return 'added';
   }
   view.onShiftCommit = (to) => {
     // without a start and a selection the click only selects
     const start = startCell();
     if (!start) return false;
     if (state.routeOrigin?.plane !== view.currentPlane) setOrigin(start);
-    commitTarget(to);
+    enqueue(() => commitTarget(to));
     return true;
   };
   view.onRouteClick = (region) => {
     // the first click picks the start, every further one the next target
     if (state.routeOrigin?.plane === view.currentPlane) {
-      commitTarget(region);
+      enqueue(() => commitTarget(region));
       return;
     }
     segments.length = 0;
@@ -576,6 +615,10 @@ export function setupCalculatorUI({
   }
 
   function recomputeRoute(): void {
+    enqueue(recomputeLastLeg);
+  }
+
+  async function recomputeLastLeg(): Promise<void> {
     const pause = lastSegment()?.to === null ? segments.at(-1) : undefined;
     const leg = pause ? segments.at(-2) : lastSegment();
     const to = leg?.to;
@@ -586,7 +629,9 @@ export function setupCalculatorUI({
     const kept = routeInput.value;
     const dropped = segments.splice(segments.indexOf(leg));
     setLine(leg.before);
-    if (!commitTarget(target)) {
+    const result = await commitTarget(target);
+    if (result === 'stale') return;
+    if (result === 'refused') {
       segments.push(...dropped);
       routeInput.value = kept;
       applyRouteInput();
@@ -840,11 +885,15 @@ export function setupCalculatorUI({
     const at = `${from.x},${from.y}`;
     const choice = getShipChoice();
     const ships = regionOn(from.x, from.y)?.ships ?? [];
-    const offered = [
+    const coasts = [
       ...new Set(
         ships.flatMap((s) => (s.kueste === undefined ? [] : s.kueste)),
       ),
     ];
+    const offered = coasts.map((coast) => ({
+      coast,
+      typ: largestShip(ships.filter((s) => s.kueste === coast))?.typ ?? '',
+    }));
     const atEnd = route && route.end.x === from.x && route.end.y === from.y;
     const landed = atEnd
       ? landedCoast(route, route.steps.length - 1, terrainAt)
@@ -855,11 +904,12 @@ export function setupCalculatorUI({
     const auto = hasHarbor(from.x, from.y)
       ? null
       : (landed ??
-        (atStart && offered.length === 1 ? (offered[0] ?? null) : null));
+        (atStart && coasts.length === 1 ? (coasts[0] ?? null) : null));
     const start = route?.start ?? from;
     const fleet = regionOn(start.x, start.y)?.ships ?? [];
     return {
       at,
+      place: `${regionOn(from.x, from.y)?.name ?? 'Region'} (${from.x}, ${from.y})`,
       coast: choice.coast?.at === at ? choice.coast.coast : auto,
       offered,
       boat:
@@ -2020,7 +2070,7 @@ export function setupCalculatorUI({
    * from the selected region to the hit — the open half of §7 csmapfx never
    * had (its `scout.cpp` evolves sea-scout walks, it does not route A→B).
    * **The mode follows the start cell** (`routeCost` per mode, see
-   * `computeRoute`): a start on open water tries sea first, a start on land
+   * `computeRouteCore`): a start on open water tries sea first, a start on land
    * tries land first, the other mode is the fallback — island hits route over
    * water automatically, and a land route to open water falls back to the sea
    * instead of cutting across a continent. Alt+Shift+Enter forces the sea
@@ -2031,36 +2081,6 @@ export function setupCalculatorUI({
    * until a plane switch or `Schließen`; a new selection does not
    * re-anchor it.
    */
-  /**
-   * The route search on the main thread — the **box-write** path (Shift+click
-   * chains a route, a popover pick appends a leg). It is a one-shot, not a
-   * per-pointermove preview, so the brief block is fine; the mode choice and A*
-   * live in `route/compute.ts` (`computeRouteCore`). `maxExpand` caps the search
-   * (the interactive previews cap it low — see `computeRouteAsync`).
-   */
-  function computeRoute(
-    from: HexPos,
-    goal: HexPos,
-    forceSea: boolean,
-    maxExpand?: number,
-  ): RouteOutcome {
-    const way = getWay();
-    const ship = shipAt(from, currentRoute());
-    return computeRouteCore(
-      from,
-      goal,
-      forceSea || way.base === 'sea',
-      maxExpand,
-      (x, y) => view.terrainAt(x, y),
-      way.coast,
-      !forceSea && way.base === 'land',
-      {
-        coast: ship.coast,
-        canLandAt: (x, y) =>
-          canLand(terrainAt(x, y), hasHarbor(x, y), ship.boat),
-      },
-    );
-  }
 
   /**
    * The route search **on the route worker** — off the GUI thread, so a
@@ -2166,7 +2186,7 @@ export function setupCalculatorUI({
     else if (isRouteInput(text))
       routeInput.value = `${text.replace(/\s+$/, '')} ${tokens} `;
     else return;
-    scheduleRouteInput();
+    applyRouteInput();
   }
 
   /**
@@ -2228,11 +2248,13 @@ export function setupCalculatorUI({
    * token keeps the remainder as typed (`parseRoute` still stops and pills
    * it); a name that does not resolve reports why.
    */
-  function expandNamedRoute(
+  async function expandNamedRoute(
     text: string,
     targetToken: string | null,
     forcedPlace: Place | null,
-  ): { expanded: true; text: string } | { expanded: false; fail: string } {
+  ): Promise<
+    { expanded: true; text: string } | { expanded: false; fail: string }
+  > {
     const start = startCell();
     if (!start) return { expanded: false, fail: 'Hex wählen' };
     const tokens = text.trim().split(/\s+/);
@@ -2272,7 +2294,8 @@ export function setupCalculatorUI({
             expanded: false,
             fail: `${t}: ${resolved.reason.includes('Ebene') ? 'andere Ebene' : 'kein Weg'}`,
           };
-        const leg = computeRoute({ x, y }, resolved.goal, false);
+        const leg = await searchRoute({ x, y }, resolved.goal, false);
+        if (!leg) return { expanded: false, fail: '' };
         if (!leg.ok) {
           if (leg.partial)
             view.setGhost(leg.partial.cells, leg.partial.mode, leg.partial.end);
@@ -2308,6 +2331,10 @@ export function setupCalculatorUI({
    * instead — selecting a region (or Shift+Enter to jump) comes first.
    */
   function insertHitLeg(place: Place): void {
+    enqueue(() => appendHitLeg(place));
+  }
+
+  async function appendHitLeg(place: Place): Promise<void> {
     const from = routeStart();
     if (!from) {
       // nothing to anchor the leg on: the box flashes instead of jumping —
@@ -2318,7 +2345,11 @@ export function setupCalculatorUI({
     const text = routeInput.value;
     if (!text.startsWith('/')) {
       // mid-line: the walk resolves every name token, the popover's to the pick
-      const expansion = expandNamedRoute(text, routeNameToken(text), place);
+      const expansion = await expandNamedRoute(
+        text,
+        routeNameToken(text),
+        place,
+      );
       if (!expansion.expanded) {
         if (expansion.fail) showStatus(expansion.fail, true);
         return;
@@ -2337,7 +2368,8 @@ export function setupCalculatorUI({
       showStatus(resolved.reason, true);
       return;
     }
-    const res = computeRoute(from, resolved.goal, altHeld);
+    const res = await searchRoute(from, resolved.goal, altHeld);
+    if (!res) return;
     if (!res.ok) {
       if (res.partial)
         view.setGhost(res.partial.cells, res.partial.mode, res.partial.end);

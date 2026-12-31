@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { Trash2, Undo2 } from 'lucide-react';
 
 import { ROUTE_DIRS } from '../../route/route.ts';
@@ -11,7 +11,8 @@ import {
   shipStateAtom,
 } from '../../state.ts';
 import type { RouteWay } from '../calculator.ts';
-import { Button, Checkbox, ToggleGroup, Tooltip } from './primitives.tsx';
+import { CoastPicker } from './CoastPicker.tsx';
+import { Button, ToggleGroup, ToggleSet, Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 const WAYS: { value: RouteWay['base']; label: string }[] = [
@@ -19,9 +20,6 @@ const WAYS: { value: RouteWay['base']; label: string }[] = [
   { value: 'land', label: 'Land' },
   { value: 'sea', label: 'See' },
 ];
-
-/** die sechs Küsten wie auf der Karte, „alle“ in der Mitte */
-const COASTS = [0, null, 1, 5, 'any', 2, 4, null, 3] as const;
 
 /** Panel des Routen-Werkzeugs: Wegart, Schiff und Rückgängig. */
 export function RoutePanel({
@@ -35,7 +33,7 @@ export function RoutePanel({
   const can = useAtomValue(routeUndoAtom);
   const [way, setWay] = useAtom(routeWayAtom);
   const ship = useAtomValue(shipStateAtom);
-  const setChoice = useSetAtom(shipChoiceAtom);
+  const [choice, setChoice] = useAtom(shipChoiceAtom);
 
   return (
     <ToolPanel id="routepanel" label="Routen-Werkzeug" active={active}>
@@ -76,48 +74,46 @@ export function RoutePanel({
           onValueChange={(base) => setWay({ ...way, base })}
         />
       </div>
-      <Checkbox
-        id="routecoast"
-        checked={way.coast}
-        disabled={way.base === 'land'}
-        onChange={(coast) => setWay({ ...way, coast })}
-      >
-        An der Küste
-      </Checkbox>
+      <div className="flex">
+        <ToggleSet
+          label="Schiff und Weg"
+          options={[
+            {
+              label: 'An der Küste',
+              hint: 'Seewege bleiben möglichst an der Küste',
+              pressed: way.coast,
+              disabled: way.base === 'land',
+              onPressedChange: (coast) => setWay({ ...way, coast }),
+            },
+            {
+              label: 'Boot',
+              hint: 'Ein Boot legt überall an',
+              pressed: ship?.boat ?? choice.boat ?? false,
+              disabled: way.base === 'land',
+              onPressedChange: (boat) =>
+                setChoice((current) => ({ ...current, boat })),
+            },
+          ]}
+        />
+      </div>
       {ship && way.base !== 'land' && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-xs text-muted">
-            Schiff liegt an der Küste
+            Schiff in{' '}
+            <strong id="shipplace" className="font-semibold text-text">
+              {ship.place}
+            </strong>
           </legend>
-          <div className="grid grid-cols-3 gap-1">
-            {COASTS.map((entry, index) => {
-              if (entry === null)
-                // biome-ignore lint/suspicious/noArrayIndexKey: feste Lücken im Raster
-                return <span key={index} />;
-              const coast = entry === 'any' ? null : entry;
-              const token =
-                coast === null ? 'alle' : (ROUTE_DIRS[coast]?.token ?? '');
-              const reported = coast !== null && ship.offered.includes(coast);
-              return (
-                <Button
-                  key={token}
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={ship.coast === coast}
-                  aria-description={reported ? 'laut Bericht' : undefined}
-                  className={reported ? 'font-bold underline' : ''}
-                  onClick={() =>
-                    setChoice((current) => ({
-                      ...current,
-                      coast: { at: ship.at, coast },
-                    }))
-                  }
-                >
-                  {token}
-                </Button>
-              );
-            })}
-          </div>
+          <CoastPicker
+            coast={ship.coast}
+            reported={ship.offered}
+            onChange={(coast) =>
+              setChoice((current) => ({
+                ...current,
+                coast: { at: ship.at, coast },
+              }))
+            }
+          />
           <p id="shipdeparture" className="text-[11px] text-muted">
             Ablegen:{' '}
             {ship.coast === null
@@ -126,13 +122,6 @@ export function RoutePanel({
                   .map((dir) => dir.token)
                   .join(', ')}
           </p>
-          <Checkbox
-            id="routeboat"
-            checked={ship.boat}
-            onChange={(boat) => setChoice((current) => ({ ...current, boat }))}
-          >
-            Boot (legt überall an)
-          </Checkbox>
         </fieldset>
       )}
     </ToolPanel>

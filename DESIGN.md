@@ -799,11 +799,10 @@ selbst gezeichnet.
    größeren Schiffe (Karavelle, Galeone, Drachenschiff, …); bei `Anzahl > 1` ein
    kleines „×N“-Badge am Icon (Konvois bis 777 Schiffe im Fixture sonst
    unsichtbar). `Kueste` wird nicht rotiert (Flimmer bei sechs Richtungen) — die
-   Küstenrichtung steht im Hover-Text. Das Icon repräsentiert den größten
-   Konvoi; **bei Gleichstand gewinnt der größere Rumpf** — ein alleiniger Boot
-   vor einer alleinigen Trireme zeigt den `Trireme`-Icon, die Parse-Reihenfolge
-   entscheidet nicht (echte Reports packen viele einzelne Konvois
-   verschiedener Klassen in diesel Küsten-Hex).
+   Küstenrichtung steht im Hover-Text. Das Icon steht für den größten Rumpf
+   (decided 2026-12-31, vorher der größte Konvoi), unter gleichen für den
+   größeren Konvoi; „×N“ zählt diesen Konvoi. Die Küstenwahl im Routen-Panel
+   (§20) wählt je Küste genauso.
 2. **Anlandungs-Ring nur küstennah**: gestrichelte Ozean-Kanten in
    Route-Rot (`#ff6257`) an Landhexes mit Ozean-Nachbar, die Ebene/Wald sind **oder** einen
    fertigen Hafen haben. Der Strich liegt **im Wasser davor** (decided 2026-12-27,
@@ -1436,3 +1435,6 @@ einzige Quelle der Route, das Werkzeug schreibt nur hinein.
   überschreibt sie für das nächste Ziel. Anlanden nur in Ebene, Wald oder an
   einem fertigen Hafen, außer mit Booten. Eine getippte Zeile mit verbotener
   Richtung bekommt nur einen Hinweis.
+- Jede Wegsuche läuft im Worker (`worker/route-worker.ts`). Geklickte Ziele
+  werden nacheinander abgearbeitet; ändert sich die Zeile währenddessen, wird
+  das Ergebnis verworfen.

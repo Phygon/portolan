@@ -113,6 +113,11 @@ export function ButtonGroup({ children }: { children: ReactNode }) {
   );
 }
 
+const segmentClass = cn(
+  buttonVariants({ variant: 'outline', size: 'chip' }),
+  'relative rounded-none first:rounded-l-md last:rounded-r-md not-first:-ml-px aria-pressed:z-10 focus-visible:z-20',
+);
+
 /** Verbundene Knöpfe, von denen genau einer gedrückt ist. */
 export function ToggleGroup<T extends string | number>({
   label,
@@ -141,15 +146,44 @@ export function ToggleGroup<T extends string | number>({
           key={option.value}
           value={String(option.value)}
           aria-label={option.ariaLabel}
-          className={cn(
-            buttonVariants({ variant: 'outline', size: 'chip' }),
-            'relative rounded-none first:rounded-l-md last:rounded-r-md not-first:-ml-px aria-pressed:z-10 focus-visible:z-20',
-          )}
+          className={segmentClass}
         >
           {option.label}
         </BaseToggle>
       ))}
     </BaseToggleGroup>
+  );
+}
+
+/** Verbundene Schalter, jeder für sich an oder aus. */
+export function ToggleSet({
+  label,
+  options,
+}: {
+  label: string;
+  options: readonly {
+    label: string;
+    hint: string;
+    pressed: boolean;
+    disabled?: boolean;
+    onPressedChange: (pressed: boolean) => void;
+  }[];
+}) {
+  return (
+    <fieldset aria-label={label} className="flex min-w-0 flex-1">
+      {options.map((option) => (
+        <Tooltip key={option.label} label={option.hint}>
+          <BaseToggle
+            className={segmentClass}
+            pressed={option.pressed}
+            disabled={option.disabled ?? false}
+            onPressedChange={option.onPressedChange}
+          >
+            {option.label}
+          </BaseToggle>
+        </Tooltip>
+      ))}
+    </fieldset>
   );
 }
 
@@ -645,6 +679,8 @@ export interface TooltipProps {
   side?: 'top' | 'right' | 'bottom' | 'left';
   /** die Taste dazu, sofern es eine gibt */
   shortcut?: string;
+  /** Abstand zum Auslöser */
+  offset?: number;
   children: ReactElement;
 }
 
@@ -652,6 +688,7 @@ export function Tooltip({
   label,
   side = 'top',
   shortcut,
+  offset = 8,
   children,
 }: TooltipProps) {
   return (
@@ -661,7 +698,7 @@ export function Tooltip({
         <BaseTooltip.Positioner
           className="z-50 outline-none"
           side={side}
-          sideOffset={8}
+          sideOffset={offset}
         >
           <BaseTooltip.Popup
             role="tooltip"

@@ -1,9 +1,9 @@
 import { useAtomValue } from 'jotai';
 import { Fragment, type RefObject } from 'react';
-
 import { type Ship, TERRAIN_LABELS } from '../../model.ts';
 import type { MapView } from '../../render/map-view.ts';
 import { monsterText } from '../../render/monsters.ts';
+import { ROUTE_DIRS } from '../../route/route.ts';
 import { selectedRegionAtom } from '../../state.ts';
 import { DetailRow } from './DetailRow.tsx';
 import { SidebarFold } from './SidebarFold.tsx';
@@ -11,7 +11,8 @@ import { SidebarFold } from './SidebarFold.tsx';
 function shipText(ship: Ship): string {
   const parts = [`${ship.typ}${ship.anzahl > 1 ? ` ×${ship.anzahl}` : ''}`];
   if (ship.name) parts.push(`Name: ${ship.name}`);
-  if (ship.kueste !== undefined) parts.push(`Küste: ${ship.kueste}`);
+  if (ship.kueste !== undefined)
+    parts.push(`Küste: ${ROUTE_DIRS[ship.kueste]?.token ?? ship.kueste}`);
   if (ship.schaden !== undefined) parts.push(`Schaden: ${ship.schaden} %`);
   if (ship.groesse !== undefined) parts.push(`Bauholz: ${ship.groesse}`);
   if (ship.capacity !== undefined) parts.push(`Kapazität: ${ship.capacity}`);

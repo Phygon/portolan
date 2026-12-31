@@ -90,7 +90,7 @@ test('Routen-Werkzeug: die Wegart rechnet das letzte Ziel neu', async ({
   await panel.getByRole('button', { name: 'Land', exact: true }).click();
   await expect(page.locator('#routeinput')).toHaveValue('ROUTE O O ');
   await expect(
-    panel.getByRole('checkbox', { name: 'An der Küste' }),
+    panel.getByRole('button', { name: 'An der Küste' }),
   ).toBeDisabled();
 });
 
@@ -134,20 +134,32 @@ test('Routen-Werkzeug: das Schiff legt nur von seiner Küste ab', async ({
   await clickHex(page, 0);
   const departure = page.locator('#shipdeparture');
   await expect(departure).toHaveText('Ablegen: O, SO, SW');
+  await expect(page.locator('#shipplace')).toHaveText('Region (0, 0)');
   await clickHex(page, -2);
   await expect(page.locator('#routeinput')).toHaveValue(/^ROUTE SW /);
 
   await page.locator('#routeundo').click();
+  // Klick ins Feld: die Mitte der Knopffläche gehört „alle“
+  const no = page
+    .locator('#routepanel')
+    .getByRole('button', { name: 'NO', exact: true });
+  const wedge = await no.boundingBox();
+  if (!wedge) throw new Error('Küstenfeld hat keine Bounding Box');
+  await page.mouse.click(
+    wedge.x + wedge.width * 0.68,
+    wedge.y + wedge.height * 0.22,
+  );
+  await expect(departure).toHaveText('Ablegen: NW, NO, O');
   await page
     .locator('#routepanel')
     .getByRole('button', { name: 'alle' })
     .click();
   await expect(departure).toHaveText('Ablegen: jede Richtung');
-  const boat = page.getByRole('checkbox', { name: 'Boot (legt überall an)' });
+  const boat = page.getByRole('button', { name: 'Boot', exact: true });
   await boat.click();
-  await expect(boat).toBeChecked();
+  await expect(boat).toHaveAttribute('aria-pressed', 'true');
   await boat.click();
-  await expect(boat).not.toBeChecked();
+  await expect(boat).toHaveAttribute('aria-pressed', 'false');
   await clickHex(page, -2);
   await expect(page.locator('#routeinput')).toHaveValue('ROUTE W W ');
 });

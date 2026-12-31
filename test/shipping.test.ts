@@ -161,7 +161,7 @@ describe('shipping overlay rules', () => {
     expect(isLandingSpot(region({ terrain: 'plains' }), false)).toBe(false);
   });
 
-  it('the largest convoy represents the region, equal sizes prefer the bigger hull', () => {
+  it('the biggest hull represents the region, among equals the larger convoy', () => {
     const ships: Ship[] = [
       { typ: 'Boot', anzahl: 3 },
       { typ: 'Karavelle', anzahl: 12 },
@@ -192,7 +192,7 @@ describe('shipping overlay rules', () => {
         }),
       )?.typ,
     ).toBe('Langboot');
-    // a bigger convoy beats the class preference
+    // the bigger hull beats a bigger convoy of small ones
     expect(
       representativeShip(
         region({
@@ -202,7 +202,7 @@ describe('shipping overlay rules', () => {
           ],
         }),
       )?.typ,
-    ).toBe('Boot');
+    ).toBe('Trireme');
     expect(representativeShip(region())).toBeNull();
   });
 

@@ -144,30 +144,25 @@ export function isLandingSpot(region: Region, oceanNeighbor: boolean): boolean {
 }
 
 /**
- * The ship a region's icon represents: the largest convoy. Equal sizes prefer
- * the bigger hull class — a region hosting a trireme-class ship gets the
- * trireme icon even when a lone Boot sits in the same hex. Real reports pack
- * many lone convoys of different classes into the same coastal hex, so the
- * parse order must not pick the icon there (a lone Boot ahead of a lone
- * Trireme read as „small boats only”).
+ * The ship an icon stands for: the biggest hull class, among equals the
+ * larger convoy, then the first. Real reports pack many convoys into one
+ * coastal hex, so neither parse order nor a fleet of boats may hide the
+ * big ship.
  */
-export function representativeShip(region: Region): Ship | null {
-  let best: Ship | null = null;
-  for (const ship of region.ships ?? []) {
-    if (best === null) {
-      best = ship;
-      continue;
-    }
-    if (ship.anzahl > best.anzahl) {
-      best = ship;
-    } else if (
-      ship.anzahl === best.anzahl &&
-      iconRank(shipIcon(ship.typ)) > iconRank(shipIcon(best.typ))
-    ) {
-      best = ship;
-    }
+export function largestShip(ships: readonly Ship[]): Ship | undefined {
+  let best: Ship | undefined;
+  for (const ship of ships) {
+    const by = best
+      ? iconRank(shipIcon(ship.typ)) - iconRank(shipIcon(best.typ)) ||
+        ship.anzahl - best.anzahl
+      : 1;
+    if (by > 0) best = ship;
   }
   return best;
+}
+
+export function representativeShip(region: Region): Ship | null {
+  return largestShip(region.ships ?? []) ?? null;
 }
 
 /** Radius formatting for the hover text: 3 stays „3", 6.481 becomes „6.5". */
