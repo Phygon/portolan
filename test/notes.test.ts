@@ -7,6 +7,7 @@ import {
   parseNotes,
 } from '../src/export/notes.ts';
 import type { Region, Terrain } from '../src/model.ts';
+import { renameName } from '../src/render/islands.ts';
 import {
   emptyTerritories,
   type TerritoryState,
@@ -63,7 +64,7 @@ describe('notes file', () => {
       { plane: 0, x: 4, y: 0, name: 'Halmos' },
     ];
     const all = mergeNames(report(), mine, theirs, false);
-    expect([...all.names]).toEqual([
+    expect([...all.names].map(([k, v]) => [k, renameName(v)])).toEqual([
       ['0,0,0', 'Aldoran'],
       ['4,0,0', 'Halmos'],
     ]);

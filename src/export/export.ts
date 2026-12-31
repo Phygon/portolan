@@ -16,6 +16,7 @@ import {
 } from '../render/export-image.ts';
 import { boundsOf, NEIGHBOURS } from '../render/hex.ts';
 import {
+  appliedName,
   type IslandRenames,
   type Landmass,
   parseIslandKey,
@@ -81,11 +82,13 @@ export function patchesForRenames(
     const islands = resolveIslands(planeRegions);
     // in the order of `renames`, the first one on an island wins, as on screen
     const renamed = new Map<Landmass, string>();
-    for (const [key, name] of renames) {
+    for (const [key, rename] of renames) {
       const anchor = parseIslandKey(key);
       if (anchor?.plane !== plane) continue;
       const island = islands.islandAt(anchor.x, anchor.y);
-      if (island && !renamed.has(island)) renamed.set(island, name);
+      if (!island || renamed.has(island)) continue;
+      const name = appliedName(rename, island.reported);
+      if (name !== undefined) renamed.set(island, name);
     }
 
     const parts = new Map<number, number>();

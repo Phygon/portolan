@@ -1,3 +1,4 @@
+import type { Rename } from './render/islands.ts';
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
   emptyTerritories,
@@ -27,7 +28,7 @@ const NAME_KEY = 'portolan.island-names.v4';
 const V3_NAME_KEY = 'portolan.island-names.v3';
 const V2_NAME_KEY = 'portolan.island-names.v2';
 
-type NameBook = Record<string, Record<string, string>>;
+type NameBook = Record<string, Record<string, Rename>>;
 
 function readJson(store: LocalStore | undefined, key: string): unknown {
   try {
@@ -66,7 +67,7 @@ function readNameBook(game: string, store: LocalStore | undefined): NameBook {
   const pages = Object.keys(old);
   if (pages.length === 0) return book;
   const turn = (report: string): number => Number(report.split('#').pop()) || 0;
-  const names: Record<string, string> = {};
+  const names: Record<string, Rename> = {};
   for (const report of pages.sort((a, b) => turn(a) - turn(b)))
     Object.assign(names, old[report]);
   book[game] = { ...names, ...book[game] };
@@ -80,33 +81,48 @@ function readNameBook(game: string, store: LocalStore | undefined): NameBook {
   return book;
 }
 
+/** Drops blank and unreadable entries, trims the names. */
+function cleanRenames(
+  entries: Iterable<[string, unknown]>,
+): [string, Rename][] {
+  const kept: [string, Rename][] = [];
+  for (const [key, value] of entries) {
+    const entry = value as { name?: unknown; was?: unknown } | null;
+    const name = typeof value === 'string' ? value : entry?.name;
+    if (typeof name !== 'string' || name.trim() === '') continue;
+    if (typeof value === 'string') kept.push([key, name.trim()]);
+    else if (Array.isArray(entry?.was))
+      kept.push([
+        key,
+        {
+          name: name.trim(),
+          was: entry.was.filter((w): w is string => typeof w === 'string'),
+        },
+      ]);
+  }
+  return kept;
+}
+
 /** The names typed for this game. */
 export function readIslandNames(
   game: string,
   store: LocalStore | undefined,
-): Map<string, string> {
-  const names = readNameBook(game, store)[game];
-  if (!names) return new Map();
+): Map<string, Rename> {
   return new Map(
-    Object.entries(names).filter(
-      ([, name]) => typeof name === 'string' && name.trim() !== '',
-    ),
+    cleanRenames(Object.entries(readNameBook(game, store)[game] ?? {})),
   );
 }
 
 /** Replace all names of a game; blank ones drop out. */
 export function saveIslandNames(
   game: string,
-  names: ReadonlyMap<string, string>,
+  names: ReadonlyMap<string, Rename>,
   store: LocalStore | undefined,
 ): void {
   const book = readNameBook(game, store);
-  const kept = [...names].filter(([, name]) => name.trim() !== '');
+  const kept = cleanRenames(names);
   if (kept.length === 0) delete book[game];
-  else
-    book[game] = Object.fromEntries(
-      kept.map(([key, name]) => [key, name.trim()]),
-    );
+  else book[game] = Object.fromEntries(kept);
   writeNameBook(book, store);
 }
 

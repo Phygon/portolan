@@ -3,7 +3,13 @@ import { Save } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 
 import { browserStore } from '../../persistence.ts';
-import { islandKey, parseIslandKey } from '../../render/islands.ts';
+import {
+  appliedName,
+  islandKey,
+  parseIslandKey,
+  type Rename,
+  renameName,
+} from '../../render/islands.ts';
 import type { MapView } from '../../render/map-view.ts';
 import { saveIslandNames } from '../../settings.ts';
 import {
@@ -39,6 +45,26 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
       : undefined;
   const key = landmass ? islandKey(landmass.cells) : '';
   const currentName = landmass?.name ?? '';
+  // an island that grew may carry an older anchor: all of them are its names
+  const stored = [...renames].filter(([old]) => {
+    const at = parseIslandKey(old);
+    return (
+      at &&
+      landmass?.cells.some(
+        (r) => r.x === at.x && r.y === at.y && r.plane === at.plane,
+      )
+    );
+  });
+  const reported = landmass?.reported;
+  const renamed = stored.some(
+    ([, rename]) => appliedName(rename, reported) === currentName,
+  );
+  // a typed name the report has since overtaken
+  const former = stored.find(
+    ([, rename]) =>
+      appliedName(rename, reported) === undefined &&
+      renameName(rename) !== currentName,
+  )?.[1];
   const selectionKey = selected
     ? `${selected.x},${selected.y},${selected.plane}`
     : '';
@@ -48,24 +74,12 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     setDraft(selectionKey ? currentName : '');
   }, [currentName, selectionKey]);
 
-  function commit(): void {
+  /** Put `rename` in place of everything stored for this island. */
+  function store(rename: Rename | undefined, status: string): void {
     if (!report || !landmass || !key) return;
-    const name = draft.trim();
-    if (name === currentName) return;
-
     const next = new Map(renames);
-    // an island that grew may carry an older anchor: one name per island
-    for (const old of renames.keys()) {
-      const at = parseIslandKey(old);
-      if (
-        at &&
-        landmass.cells.some(
-          (r) => r.x === at.x && r.y === at.y && r.plane === at.plane,
-        )
-      )
-        next.delete(old);
-    }
-    if (name) next.set(key, name);
+    for (const [old] of stored) next.delete(old);
+    if (rename) next.set(key, rename);
     try {
       saveIslandNames(report.summary.game ?? '', next, browserStore());
     } catch {
@@ -73,10 +87,25 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     }
     view?.setIslandNames(next);
     setRenames(next);
-    setStatus(
+    setStatus(status);
+  }
+
+  function commit(): void {
+    const name = draft.trim();
+    if (name === currentName) return;
+    store(
+      name ? { name, was: [reported ?? ''] } : undefined,
       name
         ? `Insel umbenannt: ${currentName || 'unbenannt'} → ${name}`
         : `Umbenennung zurückgenommen: ${currentName || 'unbenannt'}`,
+    );
+  }
+
+  function takeOver(): void {
+    if (former === undefined || typeof former === 'string') return;
+    store(
+      { name: former.name, was: [...former.was, reported ?? ''] },
+      `Insel umbenannt: ${currentName} → ${former.name}`,
     );
   }
 
@@ -132,7 +161,20 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
         {landmass && (
           <InputGroupText className="text-xs">
             {landmass.cells.length} Hex
-            {renames.has(key) ? ' · im Browser umbenannt' : ''}
+            {renamed ? ' · im Browser umbenannt' : ''}
+          </InputGroupText>
+        )}
+        {former !== undefined && (
+          <InputGroupText className="text-xs">
+            früher: {renameName(former)}
+            <button
+              type="button"
+              id="islandformer"
+              className="cursor-pointer underline"
+              onClick={takeOver}
+            >
+              übernehmen
+            </button>
           </InputGroupText>
         )}
       </form>

@@ -109,8 +109,10 @@ export interface Landmass {
   /** the connected land it lies on; parts of one split landmass share it */
   land: number;
   cells: Region[];
-  /** set when a text `Insel` tag (or a tag adjacent to this landmass) names it */
+  /** the name on screen: a typed one, else the report's */
   name?: string;
+  /** set when a text `Insel` tag (or a tag adjacent to this landmass) names it */
+  reported?: string;
 }
 
 /** One named landmass, with its label anchor and bounding box in world pixels. */
@@ -152,10 +154,33 @@ export function islandLabels(regions: Region[]): IslandLabel[] {
 }
 
 /**
- * A name typed in the viewer, keyed by `islandKey()` of the landmass it belongs
- * to. It wins over the report's own `Insel` tag for that landmass.
+ * A name typed in the viewer. `was` lists the names the report had for the
+ * island when it was typed or taken over (`''` for none): a report that calls
+ * the island something else has the newer name. A plain string is from before
+ * that was recorded and always applies.
  */
-export type IslandRenames = ReadonlyMap<string, string>;
+export type Rename = string | { name: string; was: string[] };
+
+export function renameName(rename: Rename): string {
+  return typeof rename === 'string' ? rename : rename.name;
+}
+
+/**
+ * The typed name, if it holds for an island the report calls `reported`. A
+ * report without a name (server output has no `Insel` tags) never hides it.
+ */
+export function appliedName(
+  rename: Rename,
+  reported: string | undefined,
+): string | undefined {
+  if (typeof rename === 'string') return rename;
+  return reported === undefined || rename.was.includes(reported)
+    ? rename.name
+    : undefined;
+}
+
+/** Keyed by `islandKey()` of the landmass a name belongs to. */
+export type IslandRenames = ReadonlyMap<string, Rename>;
 
 /**
  * The hexes of a connected landmass, one list per `Insel` name on it: a flood
@@ -254,10 +279,39 @@ export function resolveIslands(
   // A tag names its whole landmass; the first tag to reach it wins. A tag on a
   // sea or firewall cell (csmapfx lets you put one there) names the landmasses
   // touching it, which is what its flood would have reached.
+  for (const r of regions) {
+    const tag = r.island;
+    if (!tag || /^\d+$/.test(tag)) continue;
+    const id = landmassOf.get(cellId(r.x, r.y));
+    if (id !== undefined) {
+      landmasses[id]!.reported ??= tag;
+      continue;
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const neighbour = landmassOf.get(cellId(r.x + dx, r.y + dy));
+      if (neighbour !== undefined) landmasses[neighbour]!.reported ??= tag;
+    }
+  }
+
+  // Typed-in names go over the report's, unless the report has renamed since.
+  if (renames) {
+    const plane = regions[0]?.plane;
+    for (const [key, rename] of renames) {
+      const anchor = parseIslandKey(key); // <x>,<y>,<plane>, as islandKey writes it
+      if (!anchor) continue;
+      if (plane !== undefined && anchor.plane !== plane) continue;
+      const id = landmassOf.get(cellId(anchor.x, anchor.y));
+      if (id === undefined) continue;
+      const landmass = landmasses[id]!;
+      const name = appliedName(rename, landmass.reported);
+      if (name !== undefined) landmass.name ??= name;
+    }
+  }
+
   const labels: IslandLabel[] = [];
-  const claim = (id: number, name: string): void => {
-    const landmass = landmasses[id]!;
-    if (landmass.name) return;
+  for (const landmass of landmasses) {
+    const name = landmass.name ?? landmass.reported;
+    if (name === undefined) continue;
     landmass.name = name;
 
     let minX = Infinity;
@@ -273,40 +327,13 @@ export function resolveIslands(
     }
     labels.push({
       name,
-      landmass: id,
+      landmass: landmass.id,
       x: (minX + maxX) / 2,
       y: (minY + maxY) / 2,
       width: maxX - minX,
       height: maxY - minY,
       cells: landmass.cells.length,
     });
-  };
-
-  // Typed-in names first: a landmass the viewer renamed keeps that name even if
-  // the report still carries the old tag.
-  if (renames) {
-    const plane = regions[0]?.plane;
-    for (const [key, name] of renames) {
-      const anchor = parseIslandKey(key); // <x>,<y>,<plane>, as islandKey writes it
-      if (!anchor) continue;
-      if (plane !== undefined && anchor.plane !== plane) continue;
-      const id = landmassOf.get(cellId(anchor.x, anchor.y));
-      if (id !== undefined) claim(id, name);
-    }
-  }
-
-  for (const r of regions) {
-    const tag = r.island;
-    if (!tag || /^\d+$/.test(tag)) continue;
-    const id = landmassOf.get(cellId(r.x, r.y));
-    if (id !== undefined) {
-      claim(id, tag);
-      continue;
-    }
-    for (const [dx, dy] of NEIGHBOURS) {
-      const neighbour = landmassOf.get(cellId(r.x + dx, r.y + dy));
-      if (neighbour !== undefined) claim(neighbour, tag);
-    }
   }
 
   // Big landmasses claim their space first when labels crowd together.

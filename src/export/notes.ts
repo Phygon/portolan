@@ -12,6 +12,8 @@ import {
   type IslandRenames,
   islandKey,
   parseIslandKey,
+  type Rename,
+  renameName,
   resolveIslands,
 } from '../render/islands.ts';
 import {
@@ -106,7 +108,7 @@ export function buildNotes(
   for (const [key, name] of renames) {
     const at = parseIslandKey(key);
     if (at && !islandsOf(at.plane).landmassOf.has(cellId(at.x, at.y)))
-      names.push({ ...at, name });
+      names.push({ ...at, name: renameName(name) });
   }
   notes.names = names;
   return notes;
@@ -203,7 +205,7 @@ export function alignNotes(
 }
 
 export interface MergedNames {
-  names: Map<string, string>;
+  names: Map<string, Rename>;
   /** islands that had no name yet */
   added: number;
   /** islands named differently here, whether or not they were overwritten */
@@ -226,8 +228,9 @@ export function mergeNames(
     if (id === undefined) {
       // land not seen yet: the name waits for it
       const key = `${x},${y},${plane}`;
-      if (names.get(key) === name) continue;
-      if (names.has(key)) {
+      const old = names.get(key);
+      if (old !== undefined && renameName(old) === name) continue;
+      if (old !== undefined) {
         changed++;
         if (onlyUnnamed) continue;
       } else added++;
@@ -249,7 +252,10 @@ export function mergeNames(
       )
         names.delete(key);
     }
-    names.set(islandKey(landmass.cells), name);
+    names.set(islandKey(landmass.cells), {
+      name,
+      was: [landmass.reported ?? ''],
+    });
   }
   return { names, added, changed };
 }

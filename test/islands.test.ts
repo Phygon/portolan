@@ -9,6 +9,7 @@ import {
   islandKey,
   islandLabels,
   landmassEdges,
+  type Rename,
   resolveIslands,
 } from '../src/render/islands.ts';
 
@@ -364,5 +365,28 @@ describe('several Insel names on one landmass', () => {
       'Skorpion',
       'Skorpion',
     ]);
+  });
+});
+
+describe('a typed name and a newer report', () => {
+  const nameAfter = (tag: string | undefined, rename: Rename) =>
+    resolveIslands(
+      regions(cr([tag ? [0, 0, 'Ebene', tag] : [0, 0, 'Ebene']])),
+      new Map([['0,0,0', rename]]),
+    ).nameAt(0, 0);
+
+  it('holds while the report names the island as before, or not at all', () => {
+    const rename = { name: 'Mein', was: ['Alt'] };
+    expect(nameAfter('Alt', rename)).toBe('Mein');
+    expect(nameAfter(undefined, rename)).toBe('Mein');
+    expect(nameAfter('Neu', rename)).toBe('Neu');
+  });
+
+  it('yields to the first name an unnamed island gets', () => {
+    expect(nameAfter('Neu', { name: 'Mein', was: [''] })).toBe('Neu');
+  });
+
+  it('always holds for names stored before the report name was kept', () => {
+    expect(nameAfter('Neu', 'Mein')).toBe('Mein');
   });
 });

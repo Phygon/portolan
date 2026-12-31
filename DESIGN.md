@@ -131,10 +131,18 @@ would keep resetting the field) in a plain text input, and `speichern` or Enter 
 it. A typed-in name is keyed by `islandKey()` — the anchor hex of that landmass (leftmost
 column, lowest row) plus its plane, as `<x>,<y>,<plane>` — so it survives a plane switch
 and finds the same landmass however the report orders its regions; `resolveIslands()` claims those names
-before the tags, so a rename outranks the report for that island and every hex of it
+over the tags, so a rename outranks the report for that island and every hex of it
 reports the new name. Emptying the field drops the override and the report's own name
 comes back. Renames live in `localStorage` under `portolan.island-names.v4`, one page per
-game (§17). Nothing is written back to the `.cr`: the parsed report keeps its tags and
+game (§17).
+
+A rename holds only while the report names the island as it did when the name was
+typed (decided 2026-12-31): the entry is `{name, was}`, `was` listing the report
+names it applies to (`''` for unnamed). A report with another name wins, one with
+no name at all does not (server output has no `Insel` tags). Nothing is deleted,
+so older reports still show the typed name; the editor offers „früher: X ·
+übernehmen“, which adds the new report name to `was`. Plain strings stored before
+this always apply. Nothing is written back to the `.cr`: the parsed report keeps its tags and
 the rename stays in the browser.
 
 Example: `<redacted>.cr` names the 21-hex landmass around (0,0)
