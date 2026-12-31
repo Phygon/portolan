@@ -1,5 +1,5 @@
 import { CELL_W } from './hex.ts';
-import type { StyleTheme } from './map-style.ts';
+import { type StyleTheme, UI_FONT } from './map-style.ts';
 
 /**
  * Region labels (name plus `x:y` coordinates), shared by the map view and the
@@ -74,7 +74,8 @@ export function drawRegionLabels(
 ): void {
   const small = size * COORD_SIZE;
   const nameFont = `600 ${size}px ${theme.font}`;
-  const coordFont = `${small}px ${theme.font}`;
+  // digits always in the interface face: the book face has old-style figures
+  const coordFont = `${small}px ${UI_FONT}`;
   const max = hexWidth * LINE_WIDTH;
 
   ctx.save();

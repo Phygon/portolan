@@ -2,7 +2,9 @@
  * Drawing of the territories and their legend (DESIGN.md §16), shared by the
  * map view and the PNG export.
  */
+
 import { cellToPixel, HEX_VERTICES, NEIGHBOUR_EDGES } from './hex.ts';
+import { CHART_FONT } from './map-style.ts';
 import type { TerritoryGroup, TerritoryMode } from './territory.ts';
 import { zoneColor, zoneOutline, zoneRgba } from './zones.ts';
 
@@ -90,7 +92,7 @@ export function legendSize(
   groups: readonly TerritoryGroup[],
 ): { width: number; height: number } {
   ctx.save();
-  ctx.font = '13px Georgia, serif';
+  ctx.font = `13px ${CHART_FONT}`;
   const text = Math.max(0, ...groups.map((g) => ctx.measureText(g.name).width));
   ctx.restore();
   return {
@@ -116,7 +118,7 @@ export function drawLegend(
   ctx.lineWidth = 1.5;
   ctx.fillRect(0, 0, width, height);
   ctx.strokeRect(0, 0, width, height);
-  ctx.font = '13px Georgia, serif';
+  ctx.font = `13px ${CHART_FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 1;

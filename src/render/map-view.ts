@@ -45,6 +45,7 @@ import {
   type OceanShade,
   type StyleTheme,
   styleTheme,
+  UI_FONT,
 } from './map-style.ts';
 import { monsterKind } from './monsters.ts';
 import { clampPinLabel, type UserPin } from './pins.ts';
@@ -1958,7 +1959,7 @@ export class MapView {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const size = 12;
-    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    ctx.font = `600 ${size}px ${UI_FONT}`;
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const collides = (box: {
       x0: number;

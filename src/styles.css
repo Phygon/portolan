@@ -5,6 +5,8 @@
    (bg-panel, text-muted) and the hand-written CSS below (var(--color-line))
    read the same values. */
 @theme {
+  --font-sans: 'Roboto', system-ui, sans-serif;
+  --font-mono: 'Roboto Mono', ui-monospace, monospace;
   --color-bg: #12161c;
   --color-panel: #1b2129;
   --color-line: #2b333e;
@@ -39,7 +41,7 @@ body {
    (text-sm, gap-1.5, rounded-md, …) assume a 16px root — a 14px html font
    silently shrinks every utility by 12.5% (text-sm would compute to 12.25px). */
 body {
-  font: 14px/1.4 system-ui, sans-serif;
+  font: 14px/1.4 var(--font-sans);
 }
 
 /* Scrollbars, app-wide (sidebar, hit lists, the search popover): thin and
@@ -189,8 +191,7 @@ body {
   min-width: 0;
   /* a calculator wants a fixed grid: mono here, inherited by both the input
      and the highlight layer so their metrics stay identical */
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-family: var(--font-mono);
 }
 #routehl {
   position: absolute;
@@ -540,9 +541,7 @@ body {
 /* the `$` help popover's rows: signature and value read as code, the hint
    stays the muted kind label — mono here, the search rows are prose */
 #prompthelp .name {
-  font-family:
-    ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+  font-family: var(--font-mono);
 }
 
 .hits li.none,

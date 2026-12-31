@@ -2,6 +2,7 @@ import type { Terrain } from '../model.ts';
 import type { HexPos, RouteMode } from '../route/astar.ts';
 import { ROUTE_DIRS, type Route } from '../route/route.ts';
 import { cellCenter } from './hex.ts';
+import { CHART_FONT, UI_FONT } from './map-style.ts';
 
 // Taschenrechner route arrows: red like csmapfx's calculator route.
 const ROUTE_ARROW = '#ff6257';
@@ -364,8 +365,8 @@ export function drawRoute(
     ctx.fillStyle = style === 'chart' ? CHART_ROUTE.land : '#12161c';
     ctx.font =
       style === 'chart'
-        ? `italic 700 ${11 / s}px Georgia, serif`
-        : `700 ${11 / s}px system-ui, sans-serif`;
+        ? `italic 700 ${11 / s}px ${CHART_FONT}`
+        : `700 ${11 / s}px ${UI_FONT}`;
     ctx.fillText(String(++n), bx, by);
   }
   ctx.restore();

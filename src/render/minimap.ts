@@ -6,6 +6,7 @@
  * main map there (`MapView.centerOn`, whose `onView` fires brings the rectangle
  * back in sync).
  */
+import { UI_FONT } from './map-style.ts';
 import type { MapView } from './map-view.ts';
 
 const MIN_H = 96; // px the canvas keeps even for a very wide map
@@ -131,7 +132,7 @@ export class Minimap {
     const m = this.layout(cssW, cssH);
     if (!m) {
       ctx.fillStyle = MUTED;
-      ctx.font = '11px system-ui, sans-serif';
+      ctx.font = `11px ${UI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('keine Karte geladen', cssW / 2, cssH / 2);

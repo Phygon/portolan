@@ -1,4 +1,4 @@
-import type { StyleTheme } from './map-style.ts';
+import { type StyleTheme, UI_FONT } from './map-style.ts';
 
 /**
  * Coordinate ruler and title cartouche (DESIGN.md §15). The ruler is drawn over
@@ -126,7 +126,7 @@ export function drawRuler(
   ctx.fillRect(inner.x - margin, bottom, inner.width + 2 * margin, margin);
   ctx.fillRect(inner.x - margin, inner.y, margin, inner.height);
   ctx.fillRect(right, inner.y, margin, inner.height);
-  ctx.font = `600 ${Math.round(margin * 0.3) + 2}px ${theme.font}`;
+  ctx.font = `600 ${Math.round(margin * 0.3) + 2}px ${UI_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -306,7 +306,7 @@ export function drawCartouche(
       i % 2 === 0,
     );
   ctx.fillStyle = theme.ink;
-  ctx.font = `${13 * f}px ${theme.font}`;
+  ctx.font = `${13 * f}px ${UI_FONT}`;
   for (let i = 0; i <= fields; i++)
     ctx.fillText(String((i * hexes) / fields), left + i * unit, top + 22 * f);
   ctx.restore();

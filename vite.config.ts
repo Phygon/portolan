@@ -56,7 +56,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         // Ohne navigateFallback erzeugt Workbox keinen fetch-Handler — und
         // Chrome verlangt genau einen für die Installierbarkeit. Dazu ist der
         // Fallback der Offline-Navigation (Reload ohne Netz zeigt die App).

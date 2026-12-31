@@ -101,11 +101,14 @@ export interface StyleTheme {
   lighthouse: { fill: string; line: string; width: number; dash: number[] };
 }
 
+/** The face of the interface and of the modern styles, embedded (fonts.ts). */
+export const UI_FONT = 'Roboto, system-ui, sans-serif';
+
 const MODERN: StyleTheme = {
   grid: 'rgba(0,0,0,0.3)',
   overviewGrid: 'rgba(0,0,0,0.35)',
   region: {
-    font: 'system-ui, sans-serif',
+    font: UI_FONT,
     ink: '#14161c',
     halo: 'rgba(255,252,240,0.78)',
     coordInk: 'rgba(20,22,28,0.72)',
@@ -113,7 +116,7 @@ const MODERN: StyleTheme = {
   },
   island: {
     face: '600',
-    font: 'system-ui, sans-serif',
+    font: UI_FONT,
     size: 1,
     ink: '#f4ead6',
     warm: '#ffe9b8',
@@ -126,13 +129,13 @@ const MODERN: StyleTheme = {
     paper: '#1b2028',
     ink: '#e6e9ef',
     accent: '#ffd98a',
-    font: 'system-ui, sans-serif',
+    font: UI_FONT,
   },
   // light cloth: the dark of the frame looks like a hole in the bright sea
   banner: { paper: '#fbf3df', ink: '#2b2a33', accent: '#d9982f' },
   signs: 'icons',
   badge: {
-    font: '700 9px system-ui, sans-serif',
+    font: `700 9px ${UI_FONT}`,
     ink: '#f5f7fa',
     halo: '#12161c',
   },
@@ -146,9 +149,8 @@ const MODERN: StyleTheme = {
   },
 };
 
-/** Installed book faces only: the app loads no web fonts. */
-export const CHART_FONT =
-  "'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', P052, Georgia, serif";
+/** The book face of the sea chart, embedded (fonts.ts). */
+export const CHART_FONT = 'Alegreya, Georgia, serif';
 
 const CHART: StyleTheme = {
   // black outlines would turn the pale sea into gravel

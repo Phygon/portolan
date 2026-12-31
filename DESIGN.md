@@ -407,6 +407,13 @@ Regionsauswahl, dann Insel der gewählten Region, sonst der Gesamtbericht.
 `terrainOpen` und `regionOpen` bleiben in den View-Settings
 persistiert.
 
+**Schriften** (decided 2026-12-31, `src/fonts.ts`): eingebettet über
+`@fontsource`, nur lateinischer Zeichensatz. Oberfläche und die Stile Schlicht
+und Klassisch: Roboto, Rechner und Tasten: Roboto Mono; Seekarte und
+Gebiete-Legende: Alegreya. Koordinaten und Randzahlen stehen auch dort in Roboto,
+weil Alegreyas Mediävalziffern klein kaum lesbar sind. Geladen wird vor dem ersten Zeichnen, weil
+Canvas-Text nicht auf Webfonts wartet; `woff2` liegt im Offline-Cache.
+
 **Tastenkürzel** (decided 2026-12-31): Werkzeuge `A` Auswahl, `Z` Zone, `P` Pin,
 `G` Gebiete, `I` Insel; Ansicht `R` zurück, `0` Ebene, `M` Markiertes, `1`
 100 %. Eine Taste drückt den Knopf mit passendem `aria-keyshortcuts`; in Feldern,
