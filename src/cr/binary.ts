@@ -18,13 +18,14 @@
  *     four bitmaps (name, island, id, terrainRaw), one bit per region
  *     for each set bitmap: the u32 string-table index, in region order
  *     n × u8 shipping flags (bit0 shipTravel, bit1 harbor, bit2 lighthouses,
- *       bit3 ships), then per region in order, only where its flag is set:
+ *       bit3 ships, bit5 monsters), then per region in order, only where its flag is set:
  *       harbor: i32 size · lighthouses: u16 count + count × i32 sizes ·
  *       ships: u16 count + per ship u32 typ string index + i32 anzahl +
  *       u16 presence mask (bit0 name, bit1 kueste, bit2 schaden, bit3 groesse,
  *       bit4 capacity, bit5 cargo, bit6 speed, bit7 kapitaen, bit8 partei) +
  *       the present fields: name/kapitaen/partei as u32 string index,
  *       kueste as u8, schaden/groesse/capacity/cargo/speed as i32
+ *       monsters: u16 count + count × (u32 typ string index + i32 anzahl)   (v4)
  *     then per region in order, only where flag bit4 is set:
  *       tags: u16 count + count × (u16 tag-key index + i32 value)
  *
@@ -56,7 +57,7 @@ import {
 } from '../model.ts';
 import type { CrSummary } from './parse.ts';
 
-export const BINARY_FORMAT_VERSION = 3;
+export const BINARY_FORMAT_VERSION = 4;
 
 const MAGIC = [0x50, 0x4f, 0x52, 0x4d]; // 'PORM'
 
@@ -267,6 +268,9 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
       )
         return null;
     }
+    for (const monster of region.monsters ?? []) {
+      if (!fitsI32(monster.anzahl)) return null;
+    }
     for (const value of Object.values(region.tags ?? {})) {
       if (!fitsI32(value)) return null;
     }
@@ -335,6 +339,10 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
       if (ship.kapitaen !== undefined) intern(ship.kapitaen);
       if (ship.partei !== undefined) intern(ship.partei);
     }
+  }
+
+  for (const region of regions) {
+    for (const monster of region.monsters ?? []) intern(monster.typ);
   }
 
   // calculator tag keys (format v3): distinct keys in first-seen order
@@ -406,6 +414,7 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     if (region.ships !== undefined) flags |= 8;
     if (region.tags !== undefined && Object.keys(region.tags).length > 0)
       flags |= 16;
+    if (region.monsters !== undefined) flags |= 32;
     shipFlags[i] = flags;
   }
   put.bytes(shipFlags);
@@ -419,6 +428,13 @@ export function encodeMap(summary: CrSummary): Uint8Array<ArrayBuffer> | null {
     if (region.ships !== undefined) {
       put.u16(region.ships.length);
       for (const ship of region.ships) writeShip(put, intern, ship);
+    }
+    if (region.monsters !== undefined) {
+      put.u16(region.monsters.length);
+      for (const monster of region.monsters) {
+        put.u32(intern(monster.typ));
+        put.i32(monster.anzahl);
+      }
     }
     const tags = region.tags;
     if (tags !== undefined && Object.keys(tags).length > 0) {
@@ -590,6 +606,15 @@ function read(bytes: Uint8Array): CrSummary {
       const ships: Ship[] = [];
       for (let s = 0; s < count; s++) ships.push(readShip(get, strings));
       region.ships = ships;
+    }
+    if ((flags & 32) !== 0) {
+      const count = get.u16();
+      region.monsters = [];
+      for (let m = 0; m < count; m++) {
+        const typ = strings[get.u32()];
+        if (typ === undefined) throw new RangeError('monster typ index');
+        region.monsters.push({ typ, anzahl: get.i32() });
+      }
     }
     if ((flags & 16) !== 0) {
       const count = get.u16();

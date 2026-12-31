@@ -171,6 +171,33 @@ export function lighthouseIsEffective(size: number): boolean {
   return size >= LIGHTHOUSE_MIN_SIZE;
 }
 
+/** Which sign a monster gets on the map, ordered by priority (DESIGN.md §18). */
+export const MONSTER_KINDS = ['dragon', 'seaserpent', 'undead'] as const;
+export type MonsterKind = (typeof MONSTER_KINDS)[number];
+
+/** The races (`Typ` of an `EINHEIT`) the map shows; csmapfx's lists. */
+export const MONSTER_RACES: ReadonlyMap<string, MonsterKind> = new Map([
+  ['Drachen', 'dragon'],
+  ['Jungdrachen', 'dragon'],
+  ['Wyrme', 'dragon'],
+  ['Seeschlangen', 'seaserpent'],
+  ['Skelette', 'undead'],
+  ['Skelettherren', 'undead'],
+  ['Zombies', 'undead'],
+  ['Juju-Zombies', 'undead'],
+  ['Ghoule', 'undead'],
+  ['Ghaste', 'undead'],
+]);
+
+/** The monster parties: 0 and 666 („ii“). Player-owned units do not count. */
+export const MONSTER_FACTIONS: ReadonlySet<string> = new Set(['0', '666']);
+
+/** All monsters of one race in a region, units summed up. */
+export interface Monster {
+  typ: string;
+  anzahl: number;
+}
+
 /** A region as far as the terrain-only map cares about it. */
 export interface Region {
   x: number;
@@ -192,6 +219,8 @@ export interface Region {
   lighthouses?: { size: number }[];
   /** ships in the region; a convoy is one entry with `anzahl` > 1 */
   ships?: Ship[];
+  /** monsters in the region (CR `EINHEIT` of a monster party), one per race */
+  monsters?: Monster[];
   /** numeric CR tags of the REGION block beyond the modelled fields
    *  (`Bauern`, `Silber`, `Unterh`, …), keys as the report spells them.
    *  The calculator reads them as `REGION.<Attribut>` (DESIGN §6); lookups

@@ -491,6 +491,7 @@ export function MapCanvas({
     view.showCoords = settings.coords;
     view.showHarbors = settings.harbors;
     view.showShips = settings.ships;
+    view.showMonsters = settings.monsters;
     view.showLanding = settings.landing;
     view.showRuler = settings.ruler;
     view.hexRose = settings.hexRose;

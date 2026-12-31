@@ -9,6 +9,12 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2026-12-31
+
+- **Monster auf der Karte:** Drachen, Seeschlangen und Untote haben ein eigenes Zeichen
+  - Die Statuszeile und das Regions-Panel nennen Art und Anzahl
+  - Abschaltbar unter „Ansicht“ → „Monster“
+
 ## 2026-12-30
 
 - **Gebiete:** neues Werkzeug (Fahne), um Inseln zu benannten, farbigen Gebieten zusammenzufassen

@@ -24,7 +24,12 @@ import {
   pixelToCell,
   ROW_STEP_Y,
 } from './hex.ts';
-import { drawFilledIcon, drawIcon, shippingIcons } from './icons.ts';
+import {
+  drawFilledIcon,
+  drawIcon,
+  monsterIcons,
+  shippingIcons,
+} from './icons.ts';
 import {
   cellId,
   type IslandLabel,
@@ -41,6 +46,7 @@ import {
   type StyleTheme,
   styleTheme,
 } from './map-style.ts';
+import { monsterKind } from './monsters.ts';
 import { clampPinLabel, type UserPin } from './pins.ts';
 import {
   drawRegionLabels,
@@ -135,6 +141,14 @@ const SHIP_ICON_PX = 26;
 const SLOT_BUILDING_X = 13;
 const SLOT_BUILDING_Y = -19;
 const SLOT_SHIP_Y = 20;
+const MONSTER_ICON_PX = 24;
+/** half the distance between monster and ship sign in one hex, screen px */
+const SHARED_SLOT_PX = 13;
+const MONSTER_LOOK = {
+  dragon: { color: '#ff7a45', ink: '#b23a24' },
+  seaserpent: { color: '#6ee7a8', ink: '#1f5c46' },
+  undead: { color: '#c9b6ff', ink: '#3a2410' },
+} as const;
 const MAX_SCALE = 8;
 // Below this a hex is a dozen device pixels wide: terrain tiles would be an
 // unreadable smear and a landmass outline costs a 37k-edge stroke nobody sees.
@@ -388,6 +402,8 @@ export class MapView {
   showHarbors = true;
   /** ship icons with the ×N convoy badge (SCHIFF blocks) */
   showShips = true;
+  /** dragon, sea serpent and undead signs (EINHEIT blocks), DESIGN.md §17 */
+  showMonsters = true;
   /** landing rings on shore hexes with plains/forest or a finished harbor */
   showLanding = true;
   /** coordinate ruler along the edges of the screen (DESIGN.md §15) */
@@ -1210,7 +1226,15 @@ export class MapView {
     // the region selection is a wash too, under the icons (§14)
     this.drawSelection(viewMinX, viewMinY, viewMaxX, viewMaxY);
     if (CELL_W * this.scale < SHIPPING_MIN_HEX_PX) return;
-    if (!this.showHarbors && !this.showShips && !this.showLanding) return;
+    if (
+      !(
+        this.showHarbors ||
+        this.showShips ||
+        this.showLanding ||
+        this.showMonsters
+      )
+    )
+      return;
     if (this.showLanding)
       this.drawLanding(viewMinX, viewMinY, viewMaxX, viewMaxY);
     this.drawShippingIcons(viewMinX, viewMinY, viewMaxX, viewMaxY);
@@ -2074,6 +2098,7 @@ export class MapView {
     const { ctx } = this;
     const s = this.scale;
     const icons = shippingIcons();
+    const monsters = monsterIcons();
     const { badge, signs } = this.theme;
     const inkSigns = signs === 'ink';
 
@@ -2112,6 +2137,25 @@ export class MapView {
           drawIcon(ctx, icons.lighthouse, x, y, s, BUILDING_ICON_PX, '#ffd166');
       }
 
+      // monsters: bottom-left; next to a ship the two share the bottom edge,
+      // apart by a screen distance so they never cover each other
+      const kind = this.showMonsters ? monsterKind(region) : null;
+      const shipShown = this.showShips && (region.ships?.length ?? 0) > 0;
+      const apart = kind && shipShown ? SHARED_SLOT_PX / s : 0;
+      if (kind) {
+        const look = MONSTER_LOOK[kind];
+        drawFilledIcon(
+          ctx,
+          monsters[kind],
+          c.px - (apart || SLOT_BUILDING_X),
+          c.py + SLOT_SHIP_Y,
+          s,
+          MONSTER_ICON_PX,
+          inkSigns ? look.ink : look.color,
+          inkSigns ? '#f3e8cb' : undefined,
+        );
+      }
+
       // ships: the largest convoy represents the region; the badge shows its
       // count — a region can hold several convoys, the hover text lists all
       if (
@@ -2122,22 +2166,15 @@ export class MapView {
         const ship = representativeShip(region);
         if (ship) {
           const y = c.py + SLOT_SHIP_Y;
+          const x = c.px + apart;
           const hull = shipIcon(ship.typ);
-          if (inkSigns) drawSign(ctx, hull, c.px, y, s);
+          if (inkSigns) drawSign(ctx, hull, x, y, s);
           else
-            drawFilledIcon(
-              ctx,
-              icons[hull],
-              c.px,
-              y,
-              s,
-              SHIP_ICON_PX,
-              '#eef4f8',
-            );
+            drawFilledIcon(ctx, icons[hull], x, y, s, SHIP_ICON_PX, '#eef4f8');
           if (ship.anzahl > 1) {
             // badge right of the ship icon, in screen space at the icon's slot
             ctx.save();
-            ctx.translate(c.px, c.py + SLOT_SHIP_Y);
+            ctx.translate(x, y);
             ctx.scale(1 / s, 1 / s);
             ctx.font = badge.font;
             ctx.textAlign = 'left';

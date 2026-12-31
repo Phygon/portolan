@@ -64,6 +64,8 @@ export interface ViewSettings {
   harbors: boolean;
   /** ship icons on regions (SCHIFF blocks), with the ×N convoy badge */
   ships: boolean;
+  /** dragon, sea serpent and undead signs on regions (EINHEIT blocks) */
+  monsters: boolean;
   /** landing spots: shore hexes with plains/forest or a finished harbor ringed */
   landing: boolean;
   /** coordinate ruler along the edges of the map */
@@ -134,6 +136,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   coastalHighlight: false,
   harbors: true,
   ships: true,
+  monsters: true,
   landing: true,
   ruler: false,
   cartouche: false,
@@ -189,6 +192,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       ),
       harbors: bool(stored.harbors, DEFAULT_VIEW.harbors),
       ships: bool(stored.ships, DEFAULT_VIEW.ships),
+      monsters: bool(stored.monsters, DEFAULT_VIEW.monsters),
       landing: bool(stored.landing, DEFAULT_VIEW.landing),
       ruler: bool(stored.ruler, DEFAULT_VIEW.ruler),
       cartouche: bool(stored.cartouche, DEFAULT_VIEW.cartouche),

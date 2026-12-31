@@ -20,6 +20,7 @@ import {
 import { flatColor, type MapStyle } from '../../render/map-style.ts';
 import type { MapView } from '../../render/map-view.ts';
 import { Minimap } from '../../render/minimap.ts';
+import { monsterText } from '../../render/monsters.ts';
 import type { TerrainSprites } from '../../render/sprites.ts';
 import {
   hoveredRegionAtom,
@@ -269,6 +270,8 @@ export function RegionDetails({ viewRef }: RegionDetailsProps) {
     ]);
   if (selected?.ships && selected.ships.length > 0)
     rows.push(['Schiffe', selected.ships.map(shipText).join('; ')]);
+  const monsters = selected && monsterText(selected);
+  if (monsters) rows.push(['Monster', monsters]);
   if (selected?.shipTravel) rows.push(['Durchschiffung', 'ja']);
 
   return (

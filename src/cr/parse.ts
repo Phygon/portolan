@@ -1,4 +1,11 @@
-import { type Region, type Ship, type Terrain, terrainOf } from '../model.ts';
+import {
+  MONSTER_FACTIONS,
+  MONSTER_RACES,
+  type Region,
+  type Ship,
+  type Terrain,
+  terrainOf,
+} from '../model.ts';
 
 /**
  * Minimal parser for the Eressea computer report (CR) grammar, ported from
@@ -221,6 +228,23 @@ function applyBuilding(region: Region, block: CrBlock): void {
   }
 }
 
+/** An `EINHEIT` block: only units of the monster parties are kept (§18). */
+function applyUnit(region: Region, block: CrBlock): void {
+  let typ = '';
+  let partei = '';
+  let anzahl = 1;
+  for (const tag of block.tags) {
+    if (tag.key === 'Typ') typ = tag.value;
+    else if (tag.key === 'Partei') partei = tag.value;
+    else if (tag.key === 'Anzahl') anzahl = toInt(tag.value) ?? anzahl;
+  }
+  if (!MONSTER_FACTIONS.has(partei) || !MONSTER_RACES.has(typ)) return;
+  region.monsters ??= [];
+  const known = region.monsters.find((m) => m.typ === typ);
+  if (known) known.anzahl += anzahl;
+  else region.monsters.push({ typ, anzahl });
+}
+
 function regionOf(block: CrBlock): Region {
   let terrain: Terrain = 'unknown';
   let terrainRaw: string | undefined;
@@ -310,6 +334,8 @@ export function parseCr(
         }
       } else if (current.type === 'BURG') {
         applyBuilding(lastRegion, current);
+      } else if (current.type === 'EINHEIT') {
+        applyUnit(lastRegion, current);
       } else if (current.type === 'DURCHSCHIFFUNG') {
         lastRegion.shipTravel = true;
       }

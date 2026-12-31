@@ -6,6 +6,7 @@ const missingViewToggles = [
   { id: 'harbors', label: 'Häfen & Leuchttürme' },
   { id: 'ships', label: 'Schiffe' },
   { id: 'landing', label: 'Anlandbarkeit' },
+  { id: 'monsters', label: 'Monster' },
   { id: 'lhradius', label: 'Leuchtturm-Radius' },
 ] as const;
 

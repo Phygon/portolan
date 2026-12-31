@@ -1291,3 +1291,19 @@ und/oder Gebieten (`src/export/notes.ts`, pure).
 (`portolan.island-names.v4`), nicht mehr je Report. Die alten Seiten wandern
 einmalig in das zuerst geöffnete Spiel, spätere Runden überschreiben frühere.
 „Karte verwerfen“ lässt die Namen stehen.
+
+## 18. Monster-Zeichen (decided 2026-12-31)
+
+Drachen (Drachen, Jungdrachen, Wyrme), Seeschlangen und Untote (Skelette,
+Skelettherren, Zombies, Juju-Zombies, Ghoule, Ghaste) als Zeichen auf der Karte,
+nach csmapfx (`datafile.cpp`, `map.cpp`).
+
+- Nur `EINHEIT`-Blöcke der Parteien `0` und `666`: Vertraute und andere
+  Spieler-Einheiten zählen nicht, Einheiten ohne `Partei` auch nicht.
+- `region.monsters` summiert je Rasse; Binärformat v4.
+- Ein Zeichen pro Hex, Vorrang Drache > Seeschlange > Untote; unten links, neben
+  einem Schiff rückt dieses nach rechts. Sichtbar ab derselben Zoomstufe wie die
+  Schiffe; Schalter „Monster“. In der „Seekarte“ dieselbe Silhouette in Tinte.
+- Silhouetten von game-icons.net (CC BY 3.0); die GIFs aus csmapfx sind GPL.
+- Anders als csmapfx ohne Ents, Bauern, Hirntöter und ohne Sammelzeichen.
+- Wie die Schiffe nicht im PNG-Export.

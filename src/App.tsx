@@ -791,6 +791,13 @@ export default function App() {
                       Kompass mit Hex-Richtungen
                     </MenuCheckboxItem>
                     <MenuCheckboxItem
+                      id="monsters"
+                      checked={settings.monsters}
+                      onChange={(checked) => updateSetting('monsters', checked)}
+                    >
+                      Monster
+                    </MenuCheckboxItem>
+                    <MenuCheckboxItem
                       checked={settings.highlight}
                       onChange={(checked) =>
                         updateSetting('highlight', checked)

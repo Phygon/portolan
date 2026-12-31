@@ -2,6 +2,7 @@ import type { CrSummary } from '../cr/parse.ts';
 import type { Region, Terrain } from '../model.ts';
 import { cellCenter } from '../render/hex.ts';
 import type { MapView } from '../render/map-view.ts';
+import { monsterText } from '../render/monsters.ts';
 import { shippingHover } from '../render/shipping.ts';
 import { zoneColor } from '../render/zones.ts';
 import type { HexPos } from '../route/astar.ts';
@@ -321,8 +322,10 @@ export function setupCalculatorUI({
         : island
           ? ` · unbenannte Insel (${island.cells.length} Hex)`
           : '';
-      const shipping = shippingHover(region);
-      hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}${shipping ? ` · ${shipping}` : ''}`;
+      const signs = [shippingHover(region), monsterText(region)]
+        .filter(Boolean)
+        .join(' · ');
+      hoverStatus = `${region.name ?? '(unbenannt)'} (${region.x},${region.y})${where}${signs ? ` · ${signs}` : ''}`;
     } else if (state.summary)
       hoverStatus = cell
         ? `${state.summary.regions.length} Regionen · Kein Hex (${cell.x},${cell.y})`
