@@ -11,8 +11,10 @@ import {
  * name of the whole landmass: the name floods over neighbouring regions, and
  * only `Ozean`, `Mahlstrom` and `Feuerwand` stop it. Everything else — including
  * `Wand`, `Gang`, `Eisberg` and `Packeis` — counts as land for that flood.
- * The same rule is what makes a landmass here, so a highlighted island and a
- * labelled one are always the same set of hexes.
+ * A landmass with tags of several names is split the way that flood splits it:
+ * every hex takes the name it reaches first over land, and each name is an
+ * island of its own. So a highlighted island and a labelled one are always the
+ * same set of hexes.
  *
  * Numeric `Insel` tags are the older "Magellan-style" ids that need `ISLAND`
  * blocks for their names. Those blocks are not read yet, so such tags are
@@ -101,9 +103,11 @@ export function landmassEdges(
   return edges;
 }
 
-/** One connected landmass on a plane. */
+/** One island: a connected landmass, or the part of it that shares one name. */
 export interface Landmass {
   id: number;
+  /** the connected land it lies on; parts of one split landmass share it */
+  land: number;
   cells: Region[];
   /** set when a text `Insel` tag (or a tag adjacent to this landmass) names it */
   name?: string;
@@ -124,7 +128,7 @@ export interface IslandLabel {
 export interface IslandMap {
   /** named landmasses, biggest first */
   labels: IslandLabel[];
-  /** every landmass on the plane, including the unnamed ones */
+  /** every island on the plane, including the unnamed ones */
   landmasses: Landmass[];
   /** `cellId(x, y)` -> landmass id, for every land cell */
   landmassOf: Map<number, number>;
@@ -154,6 +158,37 @@ export function islandLabels(regions: Region[]): IslandLabel[] {
 export type IslandRenames = ReadonlyMap<string, string>;
 
 /**
+ * The hexes of a connected landmass, one list per `Insel` name on it: a flood
+ * from all tagged hexes at once, so each hex goes to the nearest tag over land.
+ * A tie goes to the tag with the lower (x, y), whatever the report's order.
+ */
+function splitByTags(cells: Region[]): Region[][] {
+  const seeds = cells.filter((r) => r.island && !/^\d+$/.test(r.island));
+  if (new Set(seeds.map((r) => r.island)).size < 2) return [cells];
+
+  seeds.sort((a, b) => a.x - b.x || a.y - b.y);
+  const open = new Map(cells.map((r) => [cellId(r.x, r.y), r]));
+  const parts = new Map<string, Region[]>();
+  const queue: [Region, string][] = [];
+  const take = (r: Region, name: string): void => {
+    open.delete(cellId(r.x, r.y));
+    const part = parts.get(name);
+    if (part) part.push(r);
+    else parts.set(name, [r]);
+    queue.push([r, name]);
+  };
+  for (const r of seeds) take(r, r.island!);
+  for (let i = 0; i < queue.length; i++) {
+    const [r, name] = queue[i]!;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const next = open.get(cellId(r.x + dx, r.y + dy));
+      if (next) take(next, name);
+    }
+  }
+  return [...parts.values()];
+}
+
+/**
  * Split a plane into landmasses and resolve `Insel` tags onto them. One flood
  * pass over the land, then one pass over the tags, so the cost is linear in the
  * number of regions (~40 ms for a 148k-region world map).
@@ -168,14 +203,16 @@ export function resolveIslands(
   const landmassOf = new Map<number, number>();
   const landmasses: Landmass[] = [];
 
+  let lands = 0;
+
   for (const start of regions) {
     const startId = cellId(start.x, start.y);
     if (FLOOD_STOP.has(start.terrain) || landmassOf.has(startId)) continue;
 
-    const id = landmasses.length;
+    const land = lands++;
     const cells: Region[] = [];
     const queue: Region[] = [start];
-    landmassOf.set(startId, id);
+    landmassOf.set(startId, land);
 
     for (let i = 0; i < queue.length; i++) {
       const r = queue[i]!;
@@ -185,12 +222,16 @@ export function resolveIslands(
         const next = byCell.get(key);
         if (!next || FLOOD_STOP.has(next.terrain) || landmassOf.has(key))
           continue;
-        landmassOf.set(key, id);
+        landmassOf.set(key, land);
         queue.push(next);
       }
     }
 
-    landmasses.push({ id, cells });
+    for (const part of splitByTags(cells)) {
+      const id = landmasses.length;
+      for (const r of part) landmassOf.set(cellId(r.x, r.y), id);
+      landmasses.push({ id, land, cells: part });
+    }
   }
 
   // Küstengewässer: ein Ozean-Hex mit mindestens einem Land-Nachbarn — oder

@@ -183,7 +183,7 @@ describe('buildReportExport', () => {
 describe('patchesForRenames', () => {
   const summary = parseCr(tiny, 'utf-8');
 
-  it('finds the landmass a stored key belongs to and patches all of it', () => {
+  it('finds the landmass a stored key belongs to and writes one tag', () => {
     const islands = resolveIslands(summary.regions);
     const land = islands.landmasses[0]!;
     const renames = new Map([[islandKey(land.cells), 'Hulrid']]);
@@ -192,7 +192,7 @@ describe('patchesForRenames', () => {
     expect(patches).toHaveLength(1);
     expect(patches[0]!.name).toBe('Hulrid');
     expect(patches[0]!.plane).toBe(0);
-    expect(patches[0]!.cells).toEqual(land.cells);
+    expect(patches[0]!.cells).toEqual(land.cells.filter((r) => r.island));
   });
 
   it('drops a rename whose anchor hex is not land in this report', () => {

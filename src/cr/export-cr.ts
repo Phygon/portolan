@@ -3,8 +3,8 @@ import { isTagLine, parseHeader, parseTag, trimStart } from './parse.ts';
 /**
  * Writing the report back out with the island names the viewer typed.
  *
- * A typed name is a patch, not a rewrite: only `REGION` blocks whose hex belongs
- * to a renamed landmass get an `Insel` tag, and only that tag is touched. Ids,
+ * A typed name is a patch, not a rewrite: only the `Insel` tags of the `REGION`
+ * blocks a patch names are added, replaced or removed. Ids,
  * names, terrain, borders, units and the order of the file stay as they are, so
  * the result is still the report that was opened plus a handful of lines.
  *
@@ -12,10 +12,12 @@ import { isTagLine, parseHeader, parseTag, trimStart } from './parse.ts';
  * the same map the viewer showed.
  */
 
-/** One renamed landmass: its plane, its hexes, and the name to give them. */
+/** One island: its plane, the hexes to tag with its name, and the name. */
 export interface InselPatch {
   plane: number;
   cells: Iterable<{ x: number; y: number }>;
+  /** hexes of the island whose old `Insel` tag has to go */
+  drop?: Iterable<{ x: number; y: number }>;
   name: string;
 }
 
@@ -36,12 +38,18 @@ export function patchInselNames(
   text: string,
   patches: readonly InselPatch[],
 ): PatchedReport {
-  const wanted = new Map<string, { name: string; patch: number }>();
+  /** `name: null` removes the tag */
+  const wanted = new Map<string, { name: string | null; patch: number }>();
   patches.forEach((patch, index) => {
     const name = sanitizeName(patch.name);
     if (!name) return;
     for (const cell of patch.cells)
       wanted.set(`${cell.x},${cell.y},${patch.plane}`, { name, patch: index });
+    for (const cell of patch.drop ?? [])
+      wanted.set(`${cell.x},${cell.y},${patch.plane}`, {
+        name: null,
+        patch: index,
+      });
   });
 
   if (wanted.size === 0) return { text, written: 0, skipped: patches.length };
@@ -57,6 +65,16 @@ export function patchInselNames(
     const match = wanted.get(`${header.x},${header.y},${header.plane}`);
     if (!match) continue;
     hit.add(match.patch);
+    if (match.name === null) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const line = stripCarriage(lines[j]!);
+        if (line.length === 0) continue;
+        const stripped = trimStart(line);
+        if (!isTagLine(stripped)) break;
+        if (parseTag(stripped).key === 'Insel') lines.splice(j--, 1);
+      }
+      continue;
+    }
     written++;
 
     // Walk the tags that belong to this region: an existing `Insel` is rewritten

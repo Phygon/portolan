@@ -14,10 +14,10 @@ import {
   renderExport,
   renderSlice,
 } from '../render/export-image.ts';
-import { boundsOf } from '../render/hex.ts';
+import { boundsOf, NEIGHBOURS } from '../render/hex.ts';
 import {
-  cellId,
   type IslandRenames,
+  type Landmass,
   parseIslandKey,
   resolveIslands,
 } from '../render/islands.ts';
@@ -53,7 +53,12 @@ export interface ReportExport {
 }
 
 /**
- * Typed island names -> the hexes they stand for.
+ * Typed island names -> the `Insel` tags to write, as few as csmapfx's flood
+ * needs to read the same islands back.
+ *
+ * A whole landmass takes one tag. A split one takes a tag on every hex that
+ * borders another part: any hex further in is closer to its own border than to
+ * a foreign one, so the flood cannot move it, whichever way it breaks ties.
  *
  * The stored key is one anchor cell of a landmass, so the landmass is looked up
  * again in the report it is being written back into. Only the planes with renames
@@ -63,28 +68,53 @@ export function patchesForRenames(
   regions: Region[],
   renames: IslandRenames,
 ): InselPatch[] {
-  const anchors = new Map<
-    number,
-    { x: number; y: number; plane: number; name: string }[]
-  >();
-  for (const [key, name] of renames) {
+  const planes = new Set<number>();
+  for (const key of renames.keys()) {
     const anchor = parseIslandKey(key);
-    if (!anchor) continue;
-    const list = anchors.get(anchor.plane);
-    if (list) list.push({ ...anchor, name });
-    else anchors.set(anchor.plane, [{ ...anchor, name }]);
+    if (anchor) planes.add(anchor.plane);
   }
 
   const patches: InselPatch[] = [];
-  for (const [plane, list] of anchors) {
+  for (const plane of planes) {
     const planeRegions = regions.filter((r) => r.plane === plane);
     if (planeRegions.length === 0) continue;
     const islands = resolveIslands(planeRegions);
-    for (const anchor of list) {
-      const id = islands.landmassOf.get(cellId(anchor.x, anchor.y));
-      const landmass = id === undefined ? undefined : islands.landmasses[id];
-      if (!landmass) continue; // that hex is not land in this report
-      patches.push({ plane, cells: landmass.cells, name: anchor.name });
+    // in the order of `renames`, the first one on an island wins, as on screen
+    const renamed = new Map<Landmass, string>();
+    for (const [key, name] of renames) {
+      const anchor = parseIslandKey(key);
+      if (anchor?.plane !== plane) continue;
+      const island = islands.islandAt(anchor.x, anchor.y);
+      if (island && !renamed.has(island)) renamed.set(island, name);
+    }
+
+    const parts = new Map<number, number>();
+    for (const { land } of islands.landmasses)
+      parts.set(land, (parts.get(land) ?? 0) + 1);
+    const touched = new Set([...renamed.keys()].map((island) => island.land));
+
+    for (const island of islands.landmasses) {
+      if (!touched.has(island.land)) continue;
+      const newName = renamed.get(island);
+      const name = newName ?? island.name;
+      if (!name) continue;
+      const tagged = island.cells.filter(
+        (r) => r.island && !/^\d+$/.test(r.island),
+      );
+      let cells: Region[];
+      if (parts.get(island.land) === 1) cells = [tagged[0] ?? island.cells[0]!];
+      else
+        cells = island.cells.filter((r) =>
+          NEIGHBOURS.some(([dx, dy]) => {
+            const next = islands.islandAt(r.x + dx, r.y + dy);
+            return next !== undefined && next !== island;
+          }),
+        );
+      // other names on the other islands stay as they are
+      const keep = new Set(cells);
+      const drop =
+        newName === undefined ? [] : tagged.filter((r) => !keep.has(r));
+      patches.push({ plane, cells, drop, name });
     }
   }
   return patches;

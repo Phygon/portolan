@@ -11,6 +11,8 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-31
 
+- **Inseln:** Liegen mehrere Inselnamen auf einer Landmasse, hat jeder seinen eigenen Teil
+  - Jedes Feld gehört zum nächstgelegenen Namen; Markieren, Umbenennen und Gebiete gelten je Teil
 - **Monster auf der Karte:** Drachen, Seeschlangen und Untote haben ein eigenes Zeichen
   - Die Statuszeile und das Regions-Panel nennen Art und Anzahl
   - Abschaltbar unter „Ansicht“ → „Monster“

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-
+import { patchInselNames } from '../src/cr/export-cr.ts';
 import { parseCr } from '../src/cr/parse.ts';
+import { patchesForRenames } from '../src/export/export.ts';
 import type { Region } from '../src/model.ts';
 import { cellToPixel, HEX_VERTICES } from '../src/render/hex.ts';
 import {
@@ -157,20 +158,6 @@ describe('island labels', () => {
     expect(islandKey(cells)).toBe('-50,3,1');
     expect(islandKey([])).toBe(''); // no anchor, so no key to match a landmass with
   });
-
-  it('keeps the first name when two tags land on one landmass', () => {
-    const labels = islandLabels(
-      regions(
-        cr([
-          [0, 0, 'Ebene', 'Erster'],
-          [1, 0, 'Ebene', 'Zweiter'],
-        ]),
-      ),
-    );
-
-    expect(labels).toHaveLength(1);
-    expect(labels[0]!.name).toBe('Erster');
-  });
 });
 
 describe('landmasses (what hovering a region marks)', () => {
@@ -319,5 +306,63 @@ describe('Küstengewässer', () => {
         [1, 0, 'Ozean'],
       ]).size,
     ).toBe(0);
+  });
+});
+
+describe('several Insel names on one landmass', () => {
+  const row = (tags: Record<number, string>): string =>
+    Array.from(
+      { length: 6 },
+      (_, x) =>
+        `REGION ${x} 0\n"Ebene";Terrain\n${tags[x] ? `"${tags[x]}";Insel\n` : ''}`,
+    ).join('');
+
+  it('splits it: every hex takes the nearest name', () => {
+    const islands = resolveIslands(regions(row({ 0: 'Sesta', 5: 'Skorpion' })));
+    expect([0, 1, 2, 3, 4, 5].map((x) => islands.nameAt(x, 0))).toEqual([
+      'Sesta',
+      'Sesta',
+      'Sesta',
+      'Skorpion',
+      'Skorpion',
+      'Skorpion',
+    ]);
+    expect(islands.islandAt(0, 0)!.land).toBe(islands.islandAt(5, 0)!.land);
+    expect(islands.islandAt(0, 0)).not.toBe(islands.islandAt(5, 0));
+    expect(islands.labels).toHaveLength(2);
+  });
+
+  it('writes one tag for a whole island and drops the old ones', () => {
+    const text = row({ 1: 'Alt', 4: 'Alt' });
+    const patches = patchesForRenames(
+      regions(text),
+      new Map([['0,0,0', 'Neu']]),
+    );
+    const back = regions(patchInselNames(text, patches).text);
+    expect(back.map((r) => r.island).filter(Boolean)).toEqual(['Neu']);
+  });
+
+  it('writes only the border of a split landmass and reads it back', () => {
+    const text = row({ 0: 'Sesta', 5: 'Skorpion' });
+    const patches = patchesForRenames(
+      regions(text),
+      new Map([['0,0,0', 'Neu']]),
+    );
+    const back = regions(patchInselNames(text, patches).text);
+    expect(back.map((r) => r.island ?? '')).toEqual([
+      '',
+      '',
+      'Neu',
+      'Skorpion',
+      '',
+      'Skorpion',
+    ]);
+    const islands = resolveIslands(back);
+    expect([0, 2, 3, 5].map((x) => islands.nameAt(x, 0))).toEqual([
+      'Neu',
+      'Neu',
+      'Skorpion',
+      'Skorpion',
+    ]);
   });
 });

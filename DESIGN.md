@@ -102,8 +102,19 @@ csmapfx calls the string style "Vorlage-style"; integer `Insel` ids plus separat
 flood, `map-view.ts` draws the labels in screen space (10–24 px, cream with a dark
 outline) behind the `Inseln` checkbox in the header.
 
+**Several names on one landmass** (decided 2026-12-31): the landmass is split the
+way csmapfx's flood splits it — a breadth-first flood from all tagged hexes at
+once, each hex taking the name it reaches first over land; a tie goes to the tag
+with the lower (x, y), not to report order. Each name on a landmass is an island
+of its own for labels, hover, outline, search, renaming and territories; hexes of
+one name stay one island. Renames never move the border (only report tags do).
+The `.cr` export writes as few tags as the flood needs (decided 2026-12-31): one
+for a renamed whole landmass, and on a split landmass one on every hex bordering
+another part, so it reads back the same. Old tags of a renamed island are removed. Stored renames and territory marks of a
+formerly whole landmass stay with the part holding their anchor hex.
+
 Because the flood rule _is_ the landmass rule, `resolveIslands()` does one flood
-pass over the plane and gets both: every land cell mapped to its landmass
+pass over the plane (plus one over each split landmass) and gets both: every land cell mapped to its landmass
 (`islandAt`, `landmassOf`), and one label per named landmass (`labels`, `nameAt`).
 `landmassEdges()` returns the hex edges with no cell of the same island behind
 them, which is what the hover highlight strokes: hovering any region marks its
