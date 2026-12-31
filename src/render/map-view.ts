@@ -640,13 +640,28 @@ export class MapView {
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('contextmenu', this.onContextMenu);
-    canvas.addEventListener('pointerleave', () => {
-      this.hoverId = undefined;
-      this.hoverSea = null;
-      this.draw();
-      if (this.onHover) this.onHover(null, null);
-    });
+    canvas.addEventListener('pointerleave', this.onPointerLeave);
   }
+
+  /** Listener und Animationen abnehmen; das Canvas gehört danach dem
+   * Nachfolger (Effekt-Neustart, z. B. durch HMR). */
+  dispose(): void {
+    this.canvas.removeEventListener('wheel', this.onWheel);
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
+    this.stopAnim();
+    this.ensureOverlayAnim(false);
+  }
+
+  private onPointerLeave = (): void => {
+    this.hoverId = undefined;
+    this.hoverSea = null;
+    this.draw();
+    if (this.onHover) this.onHover(null, null);
+  };
 
   setData(regions: Region[], plane: number): void {
     this.stopAnim();

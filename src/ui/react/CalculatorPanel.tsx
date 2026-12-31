@@ -127,7 +127,7 @@ export const CalculatorPanel = forwardRef<
         element.style.backgroundRepeat = 'no-repeat';
       }
     };
-    controllerRef.current = setupCalculatorUI({
+    const controller = setupCalculatorUI({
       view,
       state,
       promptBox: form,
@@ -137,8 +137,11 @@ export const CalculatorPanel = forwardRef<
       applyTerrainSwatch,
       onHover: (region) => setHovered(region),
     });
-    // Die Legacy-Logik registriert Fenster- und Worker-Listener für die
-    // App-Lebensdauer. MapView und dieses Panel haben denselben Lebenszyklus.
+    controllerRef.current = controller;
+    return () => {
+      controller.dispose();
+      controllerRef.current = null;
+    };
   }, [setHovered, view]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: plane, renames und selected sind die bewussten Atom-Trigger für die synchrone Karten-/Indexaktualisierung.

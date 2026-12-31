@@ -152,6 +152,7 @@ export function MapCanvas({
     return () => {
       active = false;
       observer.disconnect();
+      view.dispose();
       view.onSelect = null;
       view.onHover = null;
       view.onView = null;

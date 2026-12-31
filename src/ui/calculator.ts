@@ -76,6 +76,8 @@ export interface CalculatorUI {
     ansStack: AnswerEntry[] | undefined,
   ): void;
   getPromptSession(): { route: string; ansStack: AnswerEntry[] };
+  /** Listener, Timer, Worker und Renderer-Callbacks wieder abnehmen. */
+  dispose(): void;
 }
 
 export function setupCalculatorUI({
@@ -88,6 +90,8 @@ export function setupCalculatorUI({
   applyTerrainSwatch,
   onHover,
 }: CalculatorUIOptions): CalculatorUI {
+  const listeners = new AbortController();
+  const { signal } = listeners;
   const statusEl = $<HTMLSpanElement>('status');
   const loading = $<HTMLDivElement>('loading');
   const routeInput = $<HTMLInputElement>('routeinput');
@@ -158,10 +162,14 @@ export function setupCalculatorUI({
   }
   // the class must not linger: a stale one would let any state-dependent rule
   // on #promptbox re-run the flash later (hover used to restart it)
-  promptBox.addEventListener('animationend', (e) => {
-    if (e.animationName === 'promptbox-flash')
-      promptBox.classList.remove('flash-error');
-  });
+  promptBox.addEventListener(
+    'animationend',
+    (e) => {
+      if (e.animationName === 'promptbox-flash')
+        promptBox.classList.remove('flash-error');
+    },
+    { signal },
+  );
 
   function showStatus(text: string, warn: boolean): void {
     pinnedStatus = {
@@ -403,31 +411,43 @@ export function setupCalculatorUI({
   // Shift/Alt are tracked globally: the preview reacts to the key, not to the
   // map. Leaving the window (Alt+Tab, app switch) drops both — a keyup we never
   // see must not leave the preview stuck on.
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'Shift' && !shiftHeld) {
-      shiftHeld = true;
-      updateHoverPreview(true);
-    } else if (event.key === 'Alt' && !altHeld) {
-      altHeld = true;
-      if (shiftHeld) updateHoverPreview(true);
-      if (!promptSearchWrap.hidden) updateSearchPreview();
-    }
-  });
-  window.addEventListener('keyup', (event) => {
-    if (event.key === 'Shift') {
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Shift' && !shiftHeld) {
+        shiftHeld = true;
+        updateHoverPreview(true);
+      } else if (event.key === 'Alt' && !altHeld) {
+        altHeld = true;
+        if (shiftHeld) updateHoverPreview(true);
+        if (!promptSearchWrap.hidden) updateSearchPreview();
+      }
+    },
+    { signal },
+  );
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      if (event.key === 'Shift') {
+        shiftHeld = false;
+        updateHoverPreview(); // clears the sketch and the status suffix
+      } else if (event.key === 'Alt') {
+        altHeld = false;
+        if (shiftHeld) updateHoverPreview(true);
+        if (!promptSearchWrap.hidden) updateSearchPreview();
+      }
+    },
+    { signal },
+  );
+  window.addEventListener(
+    'blur',
+    () => {
       shiftHeld = false;
-      updateHoverPreview(); // clears the sketch and the status suffix
-    } else if (event.key === 'Alt') {
       altHeld = false;
-      if (shiftHeld) updateHoverPreview(true);
-      if (!promptSearchWrap.hidden) updateSearchPreview();
-    }
-  });
-  window.addEventListener('blur', () => {
-    shiftHeld = false;
-    altHeld = false;
-    updateHoverPreview();
-  });
+      updateHoverPreview();
+    },
+    { signal },
+  );
 
   /**
    * The Taschenrechner box: routes start at the selected region, equations need
@@ -473,16 +493,22 @@ export function setupCalculatorUI({
   }
 
   // the answer stack: a click on any line puts that committed line back
-  ansLineEl.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest('button[data-ans-index]');
-    if (!(btn instanceof HTMLElement)) return;
-    const entry = answerStack[Number(btn.dataset['ansIndex'])];
-    if (!entry) return;
-    routeInput.value = entry.line;
-    routeInput.focus();
-    histCursor = -1; // editing what the stack put back ends any browsing
-    applyRouteInput();
-  });
+  ansLineEl.addEventListener(
+    'click',
+    (event) => {
+      const btn = (event.target as HTMLElement).closest(
+        'button[data-ans-index]',
+      );
+      if (!(btn instanceof HTMLElement)) return;
+      const entry = answerStack[Number(btn.dataset['ansIndex'])];
+      if (!entry) return;
+      routeInput.value = entry.line;
+      routeInput.focus();
+      histCursor = -1; // editing what the stack put back ends any browsing
+      applyRouteInput();
+    },
+    { signal },
+  );
 
   /** ↑/↓/Esc while the box is not a search line: the browsing is stateless
    *  around the box itself — typing ends it, Esc restores the draft. */
@@ -821,9 +847,13 @@ export function setupCalculatorUI({
   }
 
   // the highlight layer scrolls with the input when the line is wider than the box
-  routeInput.addEventListener('scroll', () => {
-    routeHl.scrollLeft = routeInput.scrollLeft;
-  });
+  routeInput.addEventListener(
+    'scroll',
+    () => {
+      routeHl.scrollLeft = routeInput.scrollLeft;
+    },
+    { signal },
+  );
 
   /** Drop whatever the prompt box put on the map: plane switches and reloads do it. */
   function clearRoutePrompt(): void {
@@ -836,125 +866,133 @@ export function setupCalculatorUI({
     view.setRoute(null);
   }
 
-  routeInput.addEventListener('input', () => {
-    // typing ends the browsing: the edited line becomes the new draft base
-    histCursor = -1;
-    searchPaused = false; // … and resumes the search list
-    // the search mode answers at once (the index scan is a fraction of a
-    // millisecond); route and equation stay debounced
-    if (routeInput.value.startsWith('/')) {
-      scheduleSession();
-      // a former equation's error must not linger over the search ("dagus"
-      // shows its parse error, "/dagus" opens the popover — the label steps aside)
-      closePromptHelp();
-      setRouteLab('');
-      renderRouteHighlight('', []);
-      setPromptMode('search'); // this branch returns before the debounced applyRouteInput
-      renderPromptSearch();
-      return;
-    }
-    // `$` opens the formula cheat sheet at once, like the search does — the
-    // name list is a scan, not a parse, so it needs no debounce either
-    if (!isRouteInput(routeInput.value) && helpToken(routeInput.value)) {
-      scheduleSession();
-      setRouteLab('');
-      renderRouteHighlight('', []);
-      setPromptMode('expr');
-      renderPromptHelp();
-      return;
-    }
-    // `REGION.` opens the attribute list at once too — and only while the word
-    // behind the dot is not yet an attribute: a finished `REGION.Bauern` is a
-    // formula, its Enter is the commit, and the list must not stand in its way
-    if (
-      regionHelpOpen(routeInput.value) &&
-      routeInput.value !== promptHelpDismissed
-    ) {
-      scheduleSession();
-      closePromptSearch(); // the attribute list takes the popover slot
-      setRouteLab('');
-      renderRouteHighlight('', []);
-      setPromptMode('expr');
-      renderPromptHelp();
-      return;
-    }
-    closePromptHelp(); // typing moved the line off `$` or `REGION.`
-    // a `/name` token mid-line opens the list at once too — the index scan is
-    // a fraction of a millisecond, and a debounced open would let Enter pick
-    // from a stale list (the line itself still draws debounced)
-    if (routeNameToken(routeInput.value)) renderPromptSearch();
-    scheduleRouteInput();
-  });
-  promptBox.addEventListener('submit', (event) => {
-    event.preventDefault();
-    window.clearTimeout(routeTimer); // the pending tick must not land after the commit
-    const text = routeInput.value;
-    // search lines keep their Enter (jump); the calculator's and the route
-    // line's Enter are commits: the answer becomes `ans` and the line
-    // clears, so the next formula starts clean
-    if (!text.trim()) {
-      // Enter on the empty line clears the saved answer: the thread goes with
-      // it, and an empty line is no mistake — nothing flashes
-      answerStack.length = 0;
-      updateAnsLine();
-      applyRouteInput(); // chip, highlight and chain reset with the empty line
-      scheduleSession(); // … and the cleared answer is what a reload restores
-      return;
-    }
-    if (text.startsWith('/')) {
-      applyRouteInput();
-      return;
-    }
-    if (!isRouteInput(text) && helpToken(text)) {
-      // `$` is the help token, not a formula: Enter (re)opens the list — with
-      // the popover open the keydown handler took this Enter already
-      renderPromptHelp();
-      return;
-    }
-    if (regionHelpOpen(text) && text !== promptHelpDismissed) {
-      // the `REGION.` list works like the `$` sheet: Enter (re)opens it — and
-      // after an Esc it stays dismissed, so Enter commits the line instead
-      renderPromptHelp();
-      return;
-    }
-    if (isRouteInput(text)) {
-      const route = parseRoute(text, state.selected ?? { x: 0, y: 0 });
-      // a `/`-token is the search, not an error: Enter neither commits nor flashes
-      if (route?.stoppedAt?.token.startsWith('/')) return;
-      if (route?.stoppedAt) {
-        // an unknown token ends the route: Enter refuses to commit a line it
-        // cannot read to the end — nothing clears, the flash says why
-        flashPromptBox();
-        return;
-      }
-      if (route) {
-        // a route's answer is its length: `route o o` commits ans = 2
-        pushAnswer(text, route.steps.length);
-        routeInput.value = '';
-        applyRouteInput(); // the empty line takes the arrows and the chain with it
-        // the chip empties with the line — the answer stack carries the answer
+  routeInput.addEventListener(
+    'input',
+    () => {
+      // typing ends the browsing: the edited line becomes the new draft base
+      histCursor = -1;
+      searchPaused = false; // … and resumes the search list
+      // the search mode answers at once (the index scan is a fraction of a
+      // millisecond); route and equation stay debounced
+      if (routeInput.value.startsWith('/')) {
         scheduleSession();
-        pushHistory(text);
-        histCursor = -1;
-        updateAnsLine();
+        // a former equation's error must not linger over the search ("dagus"
+        // shows its parse error, "/dagus" opens the popover — the label steps aside)
+        closePromptHelp();
+        setRouteLab('');
+        renderRouteHighlight('', []);
+        setPromptMode('search'); // this branch returns before the debounced applyRouteInput
+        renderPromptSearch();
         return;
       }
-    }
-    const expr = evaluateExpression(text, exprVars());
-    if (!expr.ok) {
-      flashPromptBox(); // the chip says why, the flash says where
-      applyRouteInput(); // a typo stays in the box until it is fixed
-      return;
-    }
-    pushAnswer(text, expr.value);
-    routeInput.value = '';
-    applyRouteInput(); // the empty line resets chip, highlight and chain
-    // the chip empties with the line — the answer stack carries the answer
-    scheduleSession(); // … and the empty box is what a reload restores
-    pushHistory(text);
-    histCursor = -1;
-    updateAnsLine();
-  });
+      // `$` opens the formula cheat sheet at once, like the search does — the
+      // name list is a scan, not a parse, so it needs no debounce either
+      if (!isRouteInput(routeInput.value) && helpToken(routeInput.value)) {
+        scheduleSession();
+        setRouteLab('');
+        renderRouteHighlight('', []);
+        setPromptMode('expr');
+        renderPromptHelp();
+        return;
+      }
+      // `REGION.` opens the attribute list at once too — and only while the word
+      // behind the dot is not yet an attribute: a finished `REGION.Bauern` is a
+      // formula, its Enter is the commit, and the list must not stand in its way
+      if (
+        regionHelpOpen(routeInput.value) &&
+        routeInput.value !== promptHelpDismissed
+      ) {
+        scheduleSession();
+        closePromptSearch(); // the attribute list takes the popover slot
+        setRouteLab('');
+        renderRouteHighlight('', []);
+        setPromptMode('expr');
+        renderPromptHelp();
+        return;
+      }
+      closePromptHelp(); // typing moved the line off `$` or `REGION.`
+      // a `/name` token mid-line opens the list at once too — the index scan is
+      // a fraction of a millisecond, and a debounced open would let Enter pick
+      // from a stale list (the line itself still draws debounced)
+      if (routeNameToken(routeInput.value)) renderPromptSearch();
+      scheduleRouteInput();
+    },
+    { signal },
+  );
+  promptBox.addEventListener(
+    'submit',
+    (event) => {
+      event.preventDefault();
+      window.clearTimeout(routeTimer); // the pending tick must not land after the commit
+      const text = routeInput.value;
+      // search lines keep their Enter (jump); the calculator's and the route
+      // line's Enter are commits: the answer becomes `ans` and the line
+      // clears, so the next formula starts clean
+      if (!text.trim()) {
+        // Enter on the empty line clears the saved answer: the thread goes with
+        // it, and an empty line is no mistake — nothing flashes
+        answerStack.length = 0;
+        updateAnsLine();
+        applyRouteInput(); // chip, highlight and chain reset with the empty line
+        scheduleSession(); // … and the cleared answer is what a reload restores
+        return;
+      }
+      if (text.startsWith('/')) {
+        applyRouteInput();
+        return;
+      }
+      if (!isRouteInput(text) && helpToken(text)) {
+        // `$` is the help token, not a formula: Enter (re)opens the list — with
+        // the popover open the keydown handler took this Enter already
+        renderPromptHelp();
+        return;
+      }
+      if (regionHelpOpen(text) && text !== promptHelpDismissed) {
+        // the `REGION.` list works like the `$` sheet: Enter (re)opens it — and
+        // after an Esc it stays dismissed, so Enter commits the line instead
+        renderPromptHelp();
+        return;
+      }
+      if (isRouteInput(text)) {
+        const route = parseRoute(text, state.selected ?? { x: 0, y: 0 });
+        // a `/`-token is the search, not an error: Enter neither commits nor flashes
+        if (route?.stoppedAt?.token.startsWith('/')) return;
+        if (route?.stoppedAt) {
+          // an unknown token ends the route: Enter refuses to commit a line it
+          // cannot read to the end — nothing clears, the flash says why
+          flashPromptBox();
+          return;
+        }
+        if (route) {
+          // a route's answer is its length: `route o o` commits ans = 2
+          pushAnswer(text, route.steps.length);
+          routeInput.value = '';
+          applyRouteInput(); // the empty line takes the arrows and the chain with it
+          // the chip empties with the line — the answer stack carries the answer
+          scheduleSession();
+          pushHistory(text);
+          histCursor = -1;
+          updateAnsLine();
+          return;
+        }
+      }
+      const expr = evaluateExpression(text, exprVars());
+      if (!expr.ok) {
+        flashPromptBox(); // the chip says why, the flash says where
+        applyRouteInput(); // a typo stays in the box until it is fixed
+        return;
+      }
+      pushAnswer(text, expr.value);
+      routeInput.value = '';
+      applyRouteInput(); // the empty line resets chip, highlight and chain
+      // the chip empties with the line — the answer stack carries the answer
+      scheduleSession(); // … and the empty box is what a reload restores
+      pushHistory(text);
+      histCursor = -1;
+      updateAnsLine();
+    },
+    { signal },
+  );
 
   /**
    * The name search index: every named region of the report plus the named
@@ -1289,81 +1327,89 @@ export function setupCalculatorUI({
     }
   }
 
-  routeInput.addEventListener('keydown', (event) => {
-    if (!promptHelpWrap.hidden) {
-      helpKeys(event); // the `$` cheat sheet keeps the arrows and Enter for itself
-      return;
-    }
-    if (promptSearchWrap.hidden) {
-      historyKeys(event); // calculator/route mode: ↑/↓ walk the committed lines
-      return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!promptSearchHits.length) return;
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      promptSearchActive =
-        (promptSearchActive + step + promptSearchHits.length) %
-        promptSearchHits.length;
-      markPromptSearchActive();
-      updateActiveRowDistance();
-      updateSearchPreview();
-    } else if (event.key === 'Enter') {
-      event.preventDefault(); // pick the hit — the form must not submit
-      // a list rendered for an older line must not feed the pick: refresh and
-      // let the next Enter do the work
-      if (routeInput.value !== promptSearchFor) {
-        renderPromptSearch();
+  routeInput.addEventListener(
+    'keydown',
+    (event) => {
+      if (!promptHelpWrap.hidden) {
+        helpKeys(event); // the `$` cheat sheet keeps the arrows and Enter for itself
         return;
       }
-      const place = promptSearchHits[promptSearchActive]?.place;
-      if (event.shiftKey) {
-        // Shift+Enter is the explicit jump to a region — with or without a
-        // selection
-        if (place) jumpToHit(place);
-      } else if (place) {
-        // a plain Enter appends the hit's leg to the line — the box is the
-        // answer; insertHitLeg flashes when no selection anchors the leg
-        insertHitLeg(place);
-      } else if (
-        !state.selected ||
-        state.selected.plane !== view.currentPlane
-      ) {
-        // no hit to pick and no selection to anchor on: the box flashes so
-        // the dead Enter is not silent — jumping is Shift+Enter's job now
-        flashPromptBox();
+      if (promptSearchWrap.hidden) {
+        historyKeys(event); // calculator/route mode: ↑/↓ walk the committed lines
+        return;
       }
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      const text = routeInput.value;
-      if (text.trimStart().startsWith('/')) {
-        routeInput.value = '';
-      } else {
-        // mid-line: drop the name token being typed, keep the route line
-        const tokens = text.trim().split(/\s+/);
-        for (let i = tokens.length - 1; i >= 1; i--)
-          if (tokens[i]!.startsWith('/') && tokens[i]!.length > 1) {
-            tokens.splice(i, 1);
-            break;
-          }
-        routeInput.value = tokens.join(' ');
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!promptSearchHits.length) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        promptSearchActive =
+          (promptSearchActive + step + promptSearchHits.length) %
+          promptSearchHits.length;
+        markPromptSearchActive();
+        updateActiveRowDistance();
+        updateSearchPreview();
+      } else if (event.key === 'Enter') {
+        event.preventDefault(); // pick the hit — the form must not submit
+        // a list rendered for an older line must not feed the pick: refresh and
+        // let the next Enter do the work
+        if (routeInput.value !== promptSearchFor) {
+          renderPromptSearch();
+          return;
+        }
+        const place = promptSearchHits[promptSearchActive]?.place;
+        if (event.shiftKey) {
+          // Shift+Enter is the explicit jump to a region — with or without a
+          // selection
+          if (place) jumpToHit(place);
+        } else if (place) {
+          // a plain Enter appends the hit's leg to the line — the box is the
+          // answer; insertHitLeg flashes when no selection anchors the leg
+          insertHitLeg(place);
+        } else if (
+          !state.selected ||
+          state.selected.plane !== view.currentPlane
+        ) {
+          // no hit to pick and no selection to anchor on: the box flashes so
+          // the dead Enter is not silent — jumping is Shift+Enter's job now
+          flashPromptBox();
+        }
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        const text = routeInput.value;
+        if (text.trimStart().startsWith('/')) {
+          routeInput.value = '';
+        } else {
+          // mid-line: drop the name token being typed, keep the route line
+          const tokens = text.trim().split(/\s+/);
+          for (let i = tokens.length - 1; i >= 1; i--)
+            if (tokens[i]!.startsWith('/') && tokens[i]!.length > 1) {
+              tokens.splice(i, 1);
+              break;
+            }
+          routeInput.value = tokens.join(' ');
+        }
+        renderPromptSearch(); // closes the box (the token is gone)
+        scheduleRouteInput(); // reparse the line without it
+        scheduleSession();
       }
-      renderPromptSearch(); // closes the box (the token is gone)
-      scheduleRouteInput(); // reparse the line without it
-      scheduleSession();
-    }
-  });
+    },
+    { signal },
+  );
 
   // clicking into the map blurs the input: close the popovers shortly after —
   // but late enough that a row click still lands.
-  routeInput.addEventListener('blur', () => {
-    window.setTimeout(() => {
-      if (document.activeElement !== routeInput) {
-        closePromptSearch();
-        closePromptHelp();
-      }
-    }, 150);
-  });
+  routeInput.addEventListener(
+    'blur',
+    () => {
+      window.setTimeout(() => {
+        if (document.activeElement !== routeInput) {
+          closePromptSearch();
+          closePromptHelp();
+        }
+      }, 150);
+    },
+    { signal },
+  );
 
   /**
    * The `$` cheat sheet: a `$` anywhere in a non-route line turns the box into
@@ -1665,12 +1711,14 @@ export function setupCalculatorUI({
   // untouched line (browse mode — the token `$` stays the typed trigger). The
   // glyph only shows in formula mode, where the click cannot collide with the
   // line's own parsing.
-  promptMode
-    .querySelector<HTMLElement>('[data-mode="expr"]')
-    ?.addEventListener('click', () => {
+  promptMode.querySelector<HTMLElement>('[data-mode="expr"]')?.addEventListener(
+    'click',
+    () => {
       routeInput.focus();
       renderPromptHelp();
-    });
+    },
+    { signal },
+  );
 
   /**
    * Auto navigation: a Shift+Enter on a search hit draws the shortest path
@@ -2009,33 +2057,41 @@ export function setupCalculatorUI({
   // the browser's find bar: the map is canvas pixels, not searchable text, so
   // "find" should reach the app's own input. Skipped with no map loaded — the
   // box is hidden, so the browser find is left to do its thing.
-  window.addEventListener('keydown', (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f')
-      return;
-    if (state.summary === null) return;
-    event.preventDefault();
-    routeInput.focus();
-    routeInput.select();
-  });
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f')
+        return;
+      if (state.summary === null) return;
+      event.preventDefault();
+      routeInput.focus();
+      routeInput.select();
+    },
+    { signal },
+  );
 
   // Strg+/ (Cmd+/ on Apple) opens the prompt box's name search, the way Ctrl+F
   // does for the calculator box. Matched by physical key (event.code) so it
   // works on layouts where "/" needs a modifier; skipped with no map loaded —
   // the index would be empty.
-  window.addEventListener('keydown', (event) => {
-    if (
-      !(event.ctrlKey || event.metaKey) ||
-      (event.code !== 'Slash' && event.key !== '/')
-    )
-      return;
-    if (state.summary === null) return;
-    event.preventDefault();
-    routeInput.value = '/';
-    searchPaused = false; // the shortcut opens the list on purpose
-    closePromptHelp(); // the search takes the box — the sheet steps aside
-    renderPromptSearch();
-    routeInput.focus();
-  });
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        (event.code !== 'Slash' && event.key !== '/')
+      )
+        return;
+      if (state.summary === null) return;
+      event.preventDefault();
+      routeInput.value = '/';
+      searchPaused = false; // the shortcut opens the list on purpose
+      closePromptHelp(); // the search takes the box — the sheet steps aside
+      renderPromptSearch();
+      routeInput.focus();
+    },
+    { signal },
+  );
 
   // The badges advertise the shortcut with the platform's modifier: ⌘ on Apple,
   // Strg elsewhere (the handlers accept both). Each field hosts exactly one kbd.
@@ -2069,7 +2125,18 @@ export function setupCalculatorUI({
     return { route: routeInput.value, ansStack: answerStack };
   }
 
+  function dispose(): void {
+    listeners.abort();
+    window.clearTimeout(routeTimer);
+    routeWorker?.terminate();
+    routeWorker = null;
+    routePending.clear();
+    view.onHover = null;
+    view.onShiftCommit = null;
+  }
+
   return {
+    dispose,
     showStatus,
     clearPreview,
     applyRouteInput,
