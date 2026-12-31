@@ -66,7 +66,7 @@ test('React-Kartenmenü ist schmaler und nutzt kompakte Items', async ({
   if (!box) throw new Error('Kartenmenü hat keine Position');
   expect(box.width).toBe(336);
 
-  const openItem = page.getByRole('button', {
+  const openItem = page.getByRole('menuitem', {
     name: 'tiny.cr öffnen',
     exact: true,
   });
@@ -102,10 +102,10 @@ test('React-Kartenbibliothek schaltet um, schließt und bleibt nach Reload', asy
     page.locator('[data-map]').getByText('Runde 43', { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'tiny2.cr ist offen', exact: true }),
+    page.getByRole('menuitem', { name: 'tiny2.cr ist offen', exact: true }),
   ).toBeVisible();
   await page
-    .getByRole('button', { name: 'tiny.cr öffnen', exact: true })
+    .getByRole('menuitem', { name: 'tiny.cr öffnen', exact: true })
     .click();
   await expect(page.locator('#report-detail')).toContainText('tiny.cr');
 
@@ -141,6 +141,31 @@ test('React-Kartenbibliothek schaltet um, schließt und bleibt nach Reload', asy
   expect(errors).toEqual([]);
 });
 
+test('Kartenmenü: die Pfeiltasten erreichen die Karten', async ({ page }) => {
+  await page.goto('/');
+  await upload(page, 'tiny.cr');
+  await upload(page, 'tiny2.cr');
+  // die Bibliothek merkt sich die Karte erst nach dem Öffnen
+  await page.waitForTimeout(800);
+  await page
+    .getByRole('menubar')
+    .getByRole('menuitem', { name: 'Karten', exact: true })
+    .focus();
+  await page.keyboard.press('Enter');
+  const newest = page.getByRole('menuitem', {
+    name: 'tiny2.cr ist offen',
+    exact: true,
+  });
+  await expect(newest).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    page.getByRole('menuitem', { name: 'tiny2.cr löschen', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#report-detail')).toContainText('tiny.cr');
+});
+
 test('React-Kartenbibliothek löscht inaktive und aktive Karten', async ({
   page,
 }) => {
@@ -154,13 +179,13 @@ test('React-Kartenbibliothek löscht inaktive und aktive Karten', async ({
   await expect(page.locator('[data-map]')).toHaveCount(2);
 
   await page
-    .getByRole('button', { name: 'tiny.cr löschen', exact: true })
+    .getByRole('menuitem', { name: 'tiny.cr löschen', exact: true })
     .click();
   await expect(page.locator('[data-map]')).toHaveCount(1);
   await expect(page.locator('#report-detail')).toContainText('tiny2.cr');
 
   await page
-    .getByRole('button', { name: 'tiny2.cr löschen', exact: true })
+    .getByRole('menuitem', { name: 'tiny2.cr löschen', exact: true })
     .click();
   await expect(page.locator('[data-map]')).toHaveCount(0);
   await expect(page.locator('#drop')).toBeVisible();

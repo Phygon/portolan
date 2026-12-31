@@ -28,16 +28,16 @@ test('React-Rechtsklick kopiert Regionsdaten und schließt das Menü', async ({
   await page.locator('#map').click({ button: 'right', position: center });
   const menu = page.locator('#ctxmenu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('button')).toHaveCount(4);
+  await expect(menu.getByRole('menuitem')).toHaveCount(4);
   await expect(
-    menu.locator('button', { hasText: 'Koordinaten' }),
+    menu.getByRole('menuitem').filter({ hasText: 'Koordinaten' }),
   ).toContainText('0,0');
-  await expect(menu.locator('button', { hasText: 'Insel' })).toContainText(
-    'Test',
-  );
+  await expect(
+    menu.getByRole('menuitem').filter({ hasText: 'Insel' }),
+  ).toContainText('Test');
   expect(await page.locator('#detail').textContent()).toBe(detailBefore);
 
-  await menu.locator('button', { hasText: 'Koordinaten' }).click();
+  await menu.getByRole('menuitem').filter({ hasText: 'Koordinaten' }).click();
   await expect(menu).toBeHidden();
   await expect(page.getByRole('status').last()).toContainText(
     'Koordinaten kopiert',
@@ -63,7 +63,10 @@ test('React-Rechtsklick kopiert Regionsdaten und schließt das Menü', async ({
 
   await page.locator('#map').click({ button: 'right', position: center });
   await expect(menu).toBeVisible();
-  await page.locator('#map').hover({ position: center });
+  // neben dem Menü, das am Klickpunkt beginnt
+  await page
+    .locator('#map')
+    .hover({ position: { x: center.x - 20, y: center.y - 20 } });
   await page.mouse.wheel(0, -120);
   await expect(menu).toBeHidden();
 

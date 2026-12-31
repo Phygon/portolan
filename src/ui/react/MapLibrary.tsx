@@ -1,7 +1,8 @@
+import { cn } from 'cn';
 import { Map as MapIcon, Trash2 } from 'lucide-react';
 
 import type { StoredMapMeta } from '../../settings.ts';
-import { Button, Menu, Tooltip } from './primitives.tsx';
+import { Button, Menu, MenuItem, Tooltip } from './primitives.tsx';
 
 interface MapLibraryProps {
   entries: StoredMapMeta[];
@@ -68,17 +69,18 @@ export function MapLibrary({
                     active ? `${entry.name} ist offen` : `${entry.name} öffnen`
                   }
                 >
-                  <button
-                    type="button"
-                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-2 py-1 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
-                      active ? 'bg-control text-accent' : ''
-                    }`}
+                  <MenuItem
+                    className={cn(
+                      'min-w-0 flex-1 px-2',
+                      active && 'bg-control text-accent',
+                    )}
                     aria-label={
                       active
                         ? `${entry.name} ist offen`
                         : `${entry.name} öffnen`
                     }
                     aria-current={active ? 'true' : undefined}
+                    closeOnClick={false}
                     disabled={disabled}
                     onClick={() => onOpen(entry.report)}
                   >
@@ -90,19 +92,18 @@ export function MapLibrary({
                         Runde {entry.turn}
                       </span>
                     )}
-                  </button>
+                  </MenuItem>
                 </Tooltip>
                 <Tooltip label="Karte aus der Bibliothek löschen">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 shrink-0"
+                  <MenuItem
+                    className="size-7 shrink-0 justify-center px-0 text-muted data-[highlighted]:bg-line data-[highlighted]:text-text"
                     aria-label={`${entry.name} löschen`}
+                    closeOnClick={false}
                     disabled={disabled}
                     onClick={() => onDelete(entry.report)}
                   >
                     <Trash2 size={15} aria-hidden="true" />
-                  </Button>
+                  </MenuItem>
                 </Tooltip>
               </div>
             );

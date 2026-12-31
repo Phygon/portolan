@@ -451,23 +451,26 @@ export function Menu({
   );
 }
 
-export interface MenuItemProps {
-  disabled?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
-}
+export type MenuItemProps = Omit<
+  ComponentProps<typeof BaseMenu.Item>,
+  'className'
+> & { className?: string };
 
-export function MenuItem({ disabled, onClick, children }: MenuItemProps) {
-  return (
-    <BaseMenu.Item
-      className="flex cursor-pointer items-center gap-2 rounded px-3 py-1 text-sm outline-none data-[highlighted]:bg-control data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </BaseMenu.Item>
-  );
-}
+/** Reicht Props und Ref durch, damit ein Tooltip den Eintrag umschließen kann. */
+export const MenuItem = forwardRef<HTMLElement, MenuItemProps>(
+  function MenuItem({ className, ...props }, ref) {
+    return (
+      <BaseMenu.Item
+        ref={ref}
+        className={cn(
+          'flex cursor-pointer items-center gap-2 rounded px-3 py-1 text-sm outline-none data-[highlighted]:bg-control data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50',
+          className,
+        )}
+        {...props}
+      />
+    );
+  },
+);
 
 export interface MenuGroupProps {
   title: string;
