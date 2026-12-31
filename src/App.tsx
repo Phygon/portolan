@@ -32,9 +32,11 @@ import { TerritoryPanel } from './ui/react/TerritoryPanel.tsx';
 import { ToolBar } from './ui/react/ToolBar.tsx';
 import { TopBar } from './ui/react/TopBar.tsx';
 import { useReports } from './ui/react/useReports.ts';
+import { useShortcuts } from './ui/react/useShortcuts.ts';
 import { PinPanel, ZonePanel } from './ui/react/ZonePinPanel.tsx';
 
 export default function App() {
+  useShortcuts();
   const report = useAtomValue(reportAtom);
   useEffect(() => {
     const name = report?.name.replace(/\.[^.]+$/, '');

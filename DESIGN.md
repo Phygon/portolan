@@ -407,6 +407,11 @@ Regionsauswahl, dann Insel der gewählten Region, sonst der Gesamtbericht.
 `terrainOpen` und `regionOpen` bleiben in den View-Settings
 persistiert.
 
+**Tastenkürzel** (decided 2026-12-31): Werkzeuge `A` Auswahl, `Z` Zone, `P` Pin,
+`G` Gebiete, `I` Insel; Ansicht `R` zurück, `0` Ebene, `M` Markiertes, `1`
+100 %. Eine Taste drückt den Knopf mit passendem `aria-keyshortcuts`; in Feldern,
+Menüs und bei offenem Dialog wirkt keine. Der Tooltip nennt die Taste.
+
 **Werkzeugspalte und Kartenanzeige** (decided 2026-12-31): Die Werkzeuge stehen
 senkrecht links neben der Karte. Neben _Ansicht_ steht eine Knopfgruppe: zurück
 zur Ansicht vor dem letzten Sprung (Einpassen, Zoomstufe, Suche, Listen,

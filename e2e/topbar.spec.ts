@@ -65,15 +65,15 @@ test('React-Menüleisten-Buttons nutzen einheitliche Tooltips', async ({
         .getByRole('menuitem', { name: 'Ansicht', exact: true }),
       label: 'Kartenansicht und Overlay-Optionen',
     },
-    { button: page.locator('#selecttool'), label: 'Auswahl-Werkzeug' },
-    { button: page.locator('#zonetool'), label: 'Zonen-Werkzeug' },
-    { button: page.locator('#pintool'), label: 'Pin-Werkzeug' },
+    { button: page.locator('#selecttool'), label: 'Auswahl-WerkzeugA' },
+    { button: page.locator('#zonetool'), label: 'Zonen-WerkzeugZ' },
+    { button: page.locator('#pintool'), label: 'Pin-WerkzeugP' },
     {
       button: page.getByRole('button', {
         name: 'Karte einpassen',
         exact: true,
       }),
-      label: 'Ganze Ebene einpassen',
+      label: 'Ganze Ebene einpassen0',
     },
     {
       button: page.getByRole('button', {
@@ -120,4 +120,31 @@ test('Base-UI-Menüleiste navigiert zwischen Datei, Karten und Ansicht', async (
   await expect(view).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(maps).toBeFocused();
+});
+
+test('Tasten wählen Werkzeuge und Zoom, aber nicht beim Tippen', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles('test/fixtures/tiny.cr');
+  await expect(page.locator('#loadedmap')).toBeVisible();
+
+  const zone = page.locator('#zonetool');
+  await page.keyboard.press('z');
+  await expect(zone).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('z');
+  await expect(zone).toHaveAttribute('aria-pressed', 'false');
+
+  await page.locator('#map').click();
+  await page.keyboard.press('1');
+  await expect(page.locator('#zoomlevel')).toHaveText('100 %');
+  await page.keyboard.press('r');
+  await expect(page.locator('#zoomlevel')).not.toHaveText('100 %');
+
+  await page
+    .getByRole('textbox', { name: 'Taschenrechner oder Namenssuche' })
+    .pressSequentially('z1');
+  await expect(zone).toHaveAttribute('aria-pressed', 'false');
 });

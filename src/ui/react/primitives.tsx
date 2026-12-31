@@ -224,6 +224,19 @@ export function CollapsibleContent({ children }: { children: ReactNode }) {
   );
 }
 
+/** Eine Taste, wie bei shadcn; Mono mit durchgestrichener Null. */
+export function Kbd({ className, ...props }: ComponentProps<'kbd'>) {
+  return (
+    <kbd
+      className={cn(
+        'inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-bg/15 px-1 font-mono text-xs font-medium slashed-zero select-none',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 const PANEL_TITLE =
   'text-[10px] font-semibold tracking-[0.08em] text-muted uppercase';
 
@@ -627,10 +640,17 @@ export const TooltipProvider = BaseTooltip.Provider;
 export interface TooltipProps {
   label: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  /** die Taste dazu, sofern es eine gibt */
+  shortcut?: string;
   children: ReactElement;
 }
 
-export function Tooltip({ label, side = 'top', children }: TooltipProps) {
+export function Tooltip({
+  label,
+  side = 'top',
+  shortcut,
+  children,
+}: TooltipProps) {
   return (
     <BaseTooltip.Root>
       <BaseTooltip.Trigger render={children} />
@@ -645,6 +665,7 @@ export function Tooltip({ label, side = 'top', children }: TooltipProps) {
             className="max-w-xs rounded border border-line bg-text px-2 py-1 text-xs break-words text-bg shadow-lg"
           >
             {label}
+            {shortcut && <Kbd className="ml-2">{shortcut}</Kbd>}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>
       </BaseTooltip.Portal>

@@ -13,12 +13,31 @@ const TOOLS = [
     tool: 'select',
     id: 'selecttool',
     label: 'Auswahl-Werkzeug',
+    key: 'A',
     Icon: BoxDashed,
   },
-  { tool: 'zone', id: 'zonetool', label: 'Zonen-Werkzeug', Icon: CircleDashed },
-  { tool: 'pin', id: 'pintool', label: 'Pin-Werkzeug', Icon: MapPin },
-  { tool: 'area', id: 'areatool', label: 'Gebiete-Werkzeug', Icon: Flag },
-  { tool: 'island', id: 'islandtool', label: 'Insel-Werkzeug', Icon: TreePalm },
+  {
+    tool: 'zone',
+    id: 'zonetool',
+    label: 'Zonen-Werkzeug',
+    key: 'Z',
+    Icon: CircleDashed,
+  },
+  { tool: 'pin', id: 'pintool', label: 'Pin-Werkzeug', key: 'P', Icon: MapPin },
+  {
+    tool: 'area',
+    id: 'areatool',
+    label: 'Gebiete-Werkzeug',
+    key: 'G',
+    Icon: Flag,
+  },
+  {
+    tool: 'island',
+    id: 'islandtool',
+    label: 'Insel-Werkzeug',
+    key: 'I',
+    Icon: TreePalm,
+  },
 ] as const;
 
 /** Die Werkzeuge als feste Spalte links neben der Karte. */
@@ -41,12 +60,13 @@ export function ToolBar() {
       aria-label="Werkzeuge"
       className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-panel p-1.5"
     >
-      {TOOLS.map(({ tool, id, label, Icon }) => (
-        <Tooltip key={tool} label={label} side="right">
+      {TOOLS.map(({ tool, id, label, key, Icon }) => (
+        <Tooltip key={tool} label={label} shortcut={key} side="right">
           <Button
             variant="outline"
             id={id}
             aria-label={label}
+            aria-keyshortcuts={key}
             aria-pressed={overlayTool === tool}
             size="icon"
             disabled={!report || exporting}

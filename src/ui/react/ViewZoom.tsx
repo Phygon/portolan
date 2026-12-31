@@ -37,10 +37,11 @@ export function ViewZoom() {
 
   return (
     <ButtonGroup>
-      <Tooltip label="Zurück zur vorigen Ansicht">
+      <Tooltip label="Zurück zur vorigen Ansicht" shortcut="R">
         <Button
           variant="outline"
           aria-label="Vorige Ansicht"
+          aria-keyshortcuts="R"
           size="icon"
           disabled={!report || !view?.canGoBack}
           onClick={() => view?.back()}
@@ -48,10 +49,11 @@ export function ViewZoom() {
           <Undo2 size={16} aria-hidden="true" />
         </Button>
       </Tooltip>
-      <Tooltip label="Ganze Ebene einpassen">
+      <Tooltip label="Ganze Ebene einpassen" shortcut="0">
         <Button
           variant="outline"
           aria-label="Karte einpassen"
+          aria-keyshortcuts="0"
           size="icon"
           disabled={!view || !report}
           onClick={() => {
@@ -64,10 +66,11 @@ export function ViewZoom() {
           <Fullscreen size={16} aria-hidden="true" />
         </Button>
       </Tooltip>
-      <Tooltip label={target.label}>
+      <Tooltip label={target.label} shortcut="M">
         <Button
           variant="outline"
           aria-label={target.label}
+          aria-keyshortcuts="M"
           id="fitmarked"
           size="icon"
           disabled={!target.enabled}
@@ -76,10 +79,11 @@ export function ViewZoom() {
           <target.Icon size={16} aria-hidden="true" />
         </Button>
       </Tooltip>
-      <Tooltip label="Auf 100 % zoomen">
+      <Tooltip label="Auf 100 % zoomen" shortcut="1">
         <Button
           variant="outline"
           aria-label="Auf 100 % zoomen"
+          aria-keyshortcuts="1"
           id="zoomlevel"
           className="w-16 tabular-nums"
           disabled={!view || !report}
