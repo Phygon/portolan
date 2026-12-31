@@ -43,7 +43,6 @@ export const selectedPinAtom = atom<UserPin | null>(null);
 export const zoneColorAtom = atom<ZoneColorId>('red');
 export const pinColorAtom = atom<ZoneColorId>('red');
 export const selectedRegionAtom = atom<Region | null>(null);
-export const hoveredRegionAtom = atom<Region | null>(null);
 export const markedRegionsAtom = atom<Region[]>([]);
 /** ob der Rechner gerade einen Weg auf der Karte zeigt */
 export const hasRouteAtom = atom(false);

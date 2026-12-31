@@ -15,7 +15,6 @@ import {
   exportingAtom,
   exportProgressAtom,
   hasRouteAtom,
-  hoveredRegionAtom,
   islandRenamesAtom,
   loadingAtom,
   mapSettingsAtom,
@@ -71,7 +70,6 @@ export function MapCanvas({
   const restoredViewport = useAtomValue(restoredViewportAtom);
   const renames = useAtomValue(islandRenamesAtom);
   const setSelected = useSetAtom(selectedRegionAtom);
-  const setHovered = useSetAtom(hoveredRegionAtom);
   const setMapView = useSetAtom(mapViewAtom);
   const overlayTool = useAtomValue(overlayToolAtom);
   const setMarkedRegions = useSetAtom(markedRegionsAtom);
@@ -96,7 +94,6 @@ export function MapCanvas({
     viewRef.current = view;
     setView(view);
     view.onSelect = (region) => setSelected(region);
-    view.onHover = (region) => setHovered(region);
     view.onView = (viewport) => {
       setContextMenu(null);
       setViewport(viewport);
@@ -158,7 +155,6 @@ export function MapCanvas({
       observer.disconnect();
       view.dispose();
       view.onSelect = null;
-      view.onHover = null;
       view.onView = null;
       view.onSelectionChange = null;
       view.onContextPick = null;
@@ -169,7 +165,6 @@ export function MapCanvas({
       setView(null);
     };
   }, [
-    setHovered,
     setSelected,
     setMapView,
     setMarkedRegions,
@@ -193,7 +188,6 @@ export function MapCanvas({
     setContextMenu(null);
     if (!view) return;
     setSelected(null);
-    setHovered(null);
     setMarkedRegions([]);
     setSelectedZone(null);
     setSelectedPin(null);
@@ -215,7 +209,6 @@ export function MapCanvas({
     pendingSelectRef,
     plane,
     report,
-    setHovered,
     setSelected,
     setMarkedRegions,
     setSelectedPin,

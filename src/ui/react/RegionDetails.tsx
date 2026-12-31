@@ -4,7 +4,7 @@ import { Fragment, type RefObject } from 'react';
 import { type Ship, TERRAIN_LABELS } from '../../model.ts';
 import type { MapView } from '../../render/map-view.ts';
 import { monsterText } from '../../render/monsters.ts';
-import { hoveredRegionAtom, selectedRegionAtom } from '../../state.ts';
+import { selectedRegionAtom } from '../../state.ts';
 import { DetailRow } from './DetailRow.tsx';
 import { SidebarFold } from './SidebarFold.tsx';
 
@@ -29,7 +29,6 @@ interface RegionDetailsProps {
 /** Alle im Bericht modellierten Regionenangaben. */
 export function RegionDetails({ viewRef }: RegionDetailsProps) {
   const selected = useAtomValue(selectedRegionAtom);
-  const hovered = useAtomValue(hoveredRegionAtom);
   const view = viewRef.current;
   const islandName =
     selected && view && selected.plane === view.currentPlane
@@ -82,11 +81,6 @@ export function RegionDetails({ viewRef }: RegionDetailsProps) {
           </Fragment>
         )}
       </dl>
-      {hovered && (
-        <p className="mt-2 text-xs text-muted">
-          Hover: {hovered.x}, {hovered.y}
-        </p>
-      )}
     </SidebarFold>
   );
 }

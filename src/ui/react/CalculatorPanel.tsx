@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue } from 'jotai';
 import {
   Calculator as CalculatorIcon,
   Route as RouteIcon,
@@ -11,7 +11,6 @@ import { flatColor } from '../../render/map-style.ts';
 import type { MapView } from '../../render/map-view.ts';
 import type { Place } from '../../search/search.ts';
 import {
-  hoveredRegionAtom,
   islandRenamesAtom,
   type LoadedReport,
   mapViewAtom,
@@ -65,7 +64,6 @@ export const CalculatorPanel = forwardRef<
   }>({ report: null, selected: null, view: null });
   const sessionCallbackRef = useRef(onSessionChange);
   const gotoCallbackRef = useRef(onGotoPlace);
-  const setHovered = useSetAtom(hoveredRegionAtom);
 
   const report = useAtomValue(reportAtom);
   const plane = useAtomValue(planeAtom);
@@ -135,14 +133,13 @@ export const CalculatorPanel = forwardRef<
       gotoPlace: (place) => gotoCallbackRef.current(place),
       terrainSwatch,
       applyTerrainSwatch,
-      onHover: (region) => setHovered(region),
     });
     controllerRef.current = controller;
     return () => {
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [setHovered, view]);
+  }, [view]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: plane, renames und selected sind die bewussten Atom-Trigger für die synchrone Karten-/Indexaktualisierung.
   useEffect(() => {
