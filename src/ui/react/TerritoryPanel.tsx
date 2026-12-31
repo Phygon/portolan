@@ -37,6 +37,7 @@ import {
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
 import { Button } from './primitives.tsx';
+import { ToolPanel } from './ToolPanel.tsx';
 
 const MODES: readonly [TerritoryMode, string][] = [
   ['rim', 'Saum'],
@@ -91,7 +92,7 @@ function GroupRow({
 
 /** Gebiete-Werkzeug: Gruppen, Meeresbreite und Darstellung (DESIGN.md §16). */
 export function TerritoryPanel() {
-  const [overlayTool, setOverlayTool] = useAtom(overlayToolAtom);
+  const overlayTool = useAtomValue(overlayToolAtom);
   const [state, setState] = useAtom(territoriesAtom);
   const [picked, setPicked] = useAtom(territoryGroupAtom);
   const report = useAtomValue(reportAtom);
@@ -115,21 +116,7 @@ export function TerritoryPanel() {
   };
 
   return (
-    <section
-      id="areapanel"
-      aria-label="Gebiete-Werkzeug"
-      hidden={!active}
-      className={
-        active
-          ? 'absolute right-3 top-3 z-30 grid w-60 gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]'
-          : 'hidden'
-      }
-      onContextMenu={(event) => {
-        if (!active || event.target instanceof HTMLInputElement) return;
-        event.preventDefault();
-        setOverlayTool('none');
-      }}
-    >
+    <ToolPanel id="areapanel" label="Gebiete-Werkzeug" active={active}>
       <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
         Gebiete
       </span>
@@ -262,6 +249,6 @@ export function TerritoryPanel() {
         ziehen: Reihenfolge · Rechts-Drag: Karte verschieben · Esc oder
         Rechtsklick: beenden
       </p>
-    </section>
+    </ToolPanel>
   );
 }

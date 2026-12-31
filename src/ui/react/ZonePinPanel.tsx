@@ -16,9 +16,7 @@ import {
   zoneColorAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-
-const panelClass =
-  'absolute right-3 top-3 z-30 grid w-60 gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]';
+import { ToolPanel } from './ToolPanel.tsx';
 
 function countText(
   current: number,
@@ -40,7 +38,6 @@ export function ZonePanel() {
   const plane = useAtomValue(planeAtom);
   const color = useAtomValue(zoneColorAtom);
   const active = useAtomValue(overlayToolAtom) === 'zone';
-  const setOverlayTool = useSetAtom(overlayToolAtom);
   const setZoneColor = useSetAtom(zoneColorAtom);
   const labelRef = useRef<HTMLInputElement>(null);
   const current = zones.filter((zone) => zone.plane === plane);
@@ -50,17 +47,7 @@ export function ZonePanel() {
   }, [active, selected]);
 
   return (
-    <section
-      id="zonepanel"
-      aria-label="Zonen-Werkzeug"
-      hidden={!active}
-      className={active ? panelClass : 'hidden'}
-      onContextMenu={(event) => {
-        if (!active || event.target instanceof HTMLInputElement) return;
-        event.preventDefault();
-        setOverlayTool('none');
-      }}
-    >
+    <ToolPanel id="zonepanel" label="Zonen-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
           Zonen
@@ -160,7 +147,7 @@ export function ZonePanel() {
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Drag: Zone zeichnen · Klick: wählen · ENTF: löschen
       </p>
-    </section>
+    </ToolPanel>
   );
 }
 
@@ -172,7 +159,6 @@ export function PinPanel() {
   const plane = useAtomValue(planeAtom);
   const color = useAtomValue(pinColorAtom);
   const active = useAtomValue(overlayToolAtom) === 'pin';
-  const setOverlayTool = useSetAtom(overlayToolAtom);
   const setPinColor = useSetAtom(pinColorAtom);
   const labelRef = useRef<HTMLInputElement>(null);
   const current = pins.filter((pin) => pin.plane === plane);
@@ -182,17 +168,7 @@ export function PinPanel() {
   }, [active, selected]);
 
   return (
-    <section
-      id="pinpanel"
-      aria-label="Pin-Werkzeug"
-      hidden={!active}
-      className={active ? panelClass : 'hidden'}
-      onContextMenu={(event) => {
-        if (!active || event.target instanceof HTMLInputElement) return;
-        event.preventDefault();
-        setOverlayTool('none');
-      }}
-    >
+    <ToolPanel id="pinpanel" label="Pin-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
           Pins
@@ -287,6 +263,6 @@ export function PinPanel() {
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Klick: Pin setzen · Drag: verschieben · ENTF: löschen
       </p>
-    </section>
+    </ToolPanel>
   );
 }

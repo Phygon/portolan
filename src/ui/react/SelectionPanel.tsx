@@ -16,6 +16,7 @@ import {
   statusAtom,
 } from '../../state.ts';
 import { Button } from './primitives.tsx';
+import { ToolPanel } from './ToolPanel.tsx';
 
 /** Flüchtige Regions-Auswahl der aktuellen Ebene (DESIGN.md §14). */
 export function SelectionPanel() {
@@ -37,21 +38,7 @@ export function SelectionPanel() {
   };
 
   return (
-    <section
-      id="selectpanel"
-      aria-label="Auswahl-Werkzeug"
-      hidden={!active}
-      className={
-        active
-          ? 'absolute right-3 top-3 z-30 grid w-60 gap-2 rounded-md border border-line bg-panel p-2.5 shadow-[0_8px_20px_rgb(0_0_0/0.45)]'
-          : 'hidden'
-      }
-      onContextMenu={(event) => {
-        if (!active) return;
-        event.preventDefault();
-        setOverlayTool('none');
-      }}
-    >
+    <ToolPanel id="selectpanel" label="Auswahl-Werkzeug" active={active}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
           Auswahl
@@ -147,6 +134,6 @@ export function SelectionPanel() {
         Klick: Hex umschalten · Drag: malen · Rechts-Drag: Karte verschieben ·
         Esc oder Rechtsklick: beenden
       </p>
-    </section>
+    </ToolPanel>
   );
 }
