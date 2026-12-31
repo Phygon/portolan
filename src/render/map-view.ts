@@ -451,6 +451,30 @@ export class MapView {
    * What to paint, `undefined` when hidden or empty. The PNG export asks too,
    * with its own choice of whether they show.
    */
+  /** Fit a territory of this plane into the window; false if it has none here. */
+  flyToTerritory(group: string): boolean {
+    const cells = territoryCells(
+      this.territories,
+      this.regions,
+      this.islands,
+      this.plane,
+    ).get(group);
+    if (!cells) return false;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of cells) {
+      const { px, py } = cellToPixel(x, y);
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px + CELL_W);
+      maxY = Math.max(maxY, py + CELL_W);
+    }
+    this.flyToBounds(minX, minY, maxX, maxY);
+    return true;
+  }
+
   territoryLayer(show = this.showTerritories): TerritoryLayer | undefined {
     if (!show) return undefined;
     if (!this.territoryCache) {

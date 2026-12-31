@@ -1290,6 +1290,8 @@ man selbst **ganze Inseln** benannten Gebieten zu.
 - **Reihenfolge** (decided 2026-12-31): Ziehen am Farbfeld sortiert die Liste im
   Panel und damit die Legende (`@dnd-kit`; per Tastatur Leertaste, Pfeile,
   Leertaste, Esc bricht ab).
+- **Hinspringen** (decided 2026-12-31): Doppelklick auf das Farbfeld passt das
+  Gebiet der aktuellen Ebene ins Fenster ein.
 - **Fläche** (`src/render/territory.ts`, pure): die Inseln plus 0–5 Felder Meer
   (Vorgabe 2). Jedes Meerfeld gehört der nächsten Insel, auch einer nicht
   zugeordneten (dann bleibt es frei). Gleiche Gebiete verschmelzen.

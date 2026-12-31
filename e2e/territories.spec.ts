@@ -38,6 +38,15 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await page.getByRole('button', { name: 'Fläche' }).click();
   await expect.poll(book).toEqual([1, 'fill']);
 
+  // double click on the swatch brings the territory back into the window
+  const before = await page.locator('#side').textContent();
+  await page.locator('#map').hover();
+  await page.mouse.wheel(0, -600);
+  await expect.poll(() => page.locator('#side').textContent()).not.toBe(before);
+  const zoomed = await page.locator('#side').textContent();
+  await page.getByRole('button', { name: 'Gebiet 1 verschieben' }).dblclick();
+  await expect.poll(() => page.locator('#side').textContent()).not.toBe(zoomed);
+
   await page.locator('#map').click({ button: 'right' });
   await expect(page.locator('#areapanel')).toBeHidden();
   await expect(page.locator('#ctxmenu')).toBeHidden();

@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
@@ -30,8 +30,10 @@ import {
 import { zoneColor } from '../../render/zones.ts';
 import { saveTerritories } from '../../settings.ts';
 import {
+  mapViewAtom,
   overlayToolAtom,
   reportAtom,
+  statusAtom,
   territoriesAtom,
   territoryGroupAtom,
 } from '../../state.ts';
@@ -51,9 +53,11 @@ const restrictToList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 /** One row of the list; its colour swatch is the drag handle. */
 function GroupRow({
   group,
+  onShow,
   children,
 }: {
   group: TerritoryGroup;
+  onShow: () => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
   const {
@@ -81,7 +85,8 @@ function GroupRow({
           ref={setActivatorNodeRef}
           type="button"
           aria-label={`${group.name} verschieben`}
-          title="Ziehen: Reihenfolge ändern"
+          title="Ziehen: Reihenfolge ändern · Doppelklick: hinspringen"
+          onDoubleClick={onShow}
           className="size-3.5 flex-none cursor-grab touch-none rounded-sm border border-line active:cursor-grabbing"
           style={{ backgroundColor: zoneColor(group.color).hex }}
         />,
@@ -96,6 +101,8 @@ export function TerritoryPanel() {
   const [state, setState] = useAtom(territoriesAtom);
   const [picked, setPicked] = useAtom(territoryGroupAtom);
   const report = useAtomValue(reportAtom);
+  const view = useAtomValue(mapViewAtom);
+  const setStatus = useSetAtom(statusAtom);
   const active = overlayTool === 'area';
   const current = state.groups.find((g) => g.id === picked) ?? state.groups[0];
   const change = (next: TerritoryState): void => {
@@ -103,7 +110,8 @@ export function TerritoryPanel() {
     saveTerritories(next, report?.summary.game ?? '', window.localStorage);
   };
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    // a few pixels before it drags, so the double click gets through
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -148,7 +156,15 @@ export function TerritoryPanel() {
             strategy={verticalListSortingStrategy}
           >
             {state.groups.map((group) => (
-              <GroupRow key={group.id} group={group}>
+              <GroupRow
+                key={group.id}
+                group={group}
+                onShow={() => {
+                  setPicked(group.id);
+                  if (view && !view.flyToTerritory(group.id))
+                    setStatus(`${group.name}: nichts auf dieser Ebene`);
+                }}
+              >
                 {(handle) => (
                   <>
                     <input

@@ -12,6 +12,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 ## 2026-12-31
 
 - **Insel-Werkzeug:** Inseln benennen, Grenzen durch Malen verschieben, ganze Landmassen zusammenfassen und geteilte in einer Liste finden
+- **Zum Gebiet springen:** Doppelklick auf das Farbfeld im Gebiete-Werkzeug
 - **Gebiete auf Inselteilen:** Markierte Felder lassen sich einem Gebiet zuordnen, etwa wenn sich eine Allianz eine Insel teilt
 - **Gebiete:** Die Reihenfolge in Liste und Legende lässt sich durch Ziehen am Farbfeld ändern
 - **Inseln:**
