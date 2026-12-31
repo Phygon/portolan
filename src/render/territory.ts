@@ -189,8 +189,18 @@ export function regionsInside(
   regions: readonly Region[],
   outline: readonly Point[],
 ): Region[] {
+  const [minX, maxX, minY, maxY] = outline.reduce(
+    ([a, b, c, d], p) => [
+      Math.min(a, p.px),
+      Math.max(b, p.px),
+      Math.min(c, p.py),
+      Math.max(d, p.py),
+    ],
+    [Infinity, -Infinity, Infinity, -Infinity] as const,
+  );
   return regions.filter((r) => {
     const { px, py } = cellCenter(r.x, r.y);
+    if (px < minX || px > maxX || py < minY || py > maxY) return false;
     let inside = false;
     let a = outline[outline.length - 1];
     for (const b of outline) {
@@ -280,6 +290,18 @@ export function lassoTerritory(
   return next;
 }
 
+const indexes = new WeakMap<readonly Region[], Map<number, Region>>();
+
+/** Regions by cell, built once per region list. */
+function indexOf(regions: readonly Region[]): Map<number, Region> {
+  let index = indexes.get(regions);
+  if (!index) {
+    index = new Map(regions.map((r) => [cellId(r.x, r.y), r]));
+    indexes.set(regions, index);
+  }
+  return index;
+}
+
 /**
  * The hexes of every group on a plane, keyed by group id. Sea goes to the
  * nearest island within `ring` steps, also an unassigned one, which keeps it
@@ -291,8 +313,7 @@ export function territoryCells(
   islands: IslandMap,
   plane: number,
 ): Map<string, [number, number][]> {
-  const byCell = new Map<number, Region>();
-  for (const r of regions) byCell.set(cellId(r.x, r.y), r);
+  const byCell = indexOf(regions);
   const assigned = landmassGroups(state, islands, plane);
   const owner = new Map<number, string>();
   // parts of an island set by hand; the sea around follows them
@@ -300,15 +321,51 @@ export function territoryCells(
   for (const mark of state.painted)
     if (mark.plane === plane) byHand.set(cellId(mark.x, mark.y), mark.group);
 
-  let front: [Region, string][] = [];
-  for (const landmass of islands.landmasses) {
-    const group = assigned.get(landmass.id) ?? '';
-    for (const r of landmass.cells) {
-      const own = byHand.get(cellId(r.x, r.y)) ?? group;
-      owner.set(cellId(r.x, r.y), own);
-      front.push([r, own]);
+  const land = (id: number): Region | undefined =>
+    islands.landmassOf.has(id) ? byCell.get(id) : undefined;
+  const groupOf = (id: number): string =>
+    byHand.get(id) ?? assigned.get(islands.landmassOf.get(id)!) ?? '';
+
+  // Only land that can matter floods: the taken one, and whatever lies close
+  // enough to compete for its sea. The rest of a big map is left alone.
+  const taken = new Set<number>();
+  for (const id of assigned.keys())
+    for (const r of islands.landmasses[id]!.cells) {
+      const cell = cellId(r.x, r.y);
+      if (groupOf(cell)) taken.add(cell);
     }
+  for (const [id, group] of byHand) if (group && land(id)) taken.add(id);
+  const near = new Set(taken);
+  let edge = [...taken].map((id) => byCell.get(id)!);
+  for (let step = 0; step < 2 * state.ring; step++) {
+    const next: Region[] = [];
+    for (const r of edge)
+      for (const [dx, dy] of NEIGHBOURS) {
+        const id = cellId(r.x + dx, r.y + dy);
+        const to = byCell.get(id);
+        if (!to || near.has(id)) continue;
+        near.add(id);
+        next.push(to);
+      }
+    edge = next;
   }
+
+  let front: [Region, string][] = [];
+  for (const id of near) {
+    const r = land(id);
+    if (!r) continue;
+    const own = groupOf(id);
+    owner.set(id, own);
+    front.push([r, own]);
+  }
+  // in map order, so the outcome does not depend on where the search started
+  front.sort(
+    ([a], [b]) =>
+      islands.landmassOf.get(cellId(a.x, a.y))! -
+        islands.landmassOf.get(cellId(b.x, b.y))! ||
+      a.y - b.y ||
+      a.x - b.x,
+  );
   // assigned islands first: they win a hex that is as near to them
   front.sort((a, b) => Number(!a[1]) - Number(!b[1]));
   for (let step = 0; step < state.ring; step++) {

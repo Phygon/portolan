@@ -448,7 +448,13 @@ export class MapView {
     remove: boolean;
   } | null = null;
 
+  /** states this view reported itself: they come back late and outdated */
+  private readonly ownTerritories = new WeakSet<TerritoryState>();
+
   setTerritories(state: TerritoryState, group: string | null): void {
+    if (state === this.territories && group === this.territoryGroup) return;
+    // the echo of an earlier brush step must not undo the later ones
+    if (state !== this.territories && this.ownTerritories.has(state)) return;
     this.territories = state;
     this.territoryGroup = group;
     this.territoryCache = null;
@@ -522,6 +528,7 @@ export class MapView {
   private changeTerritories(state: TerritoryState): void {
     this.territories = state;
     this.territoryCache = null;
+    this.ownTerritories.add(state);
     this.draw();
     this.onTerritoriesChange?.(state, this.territoryGroup);
   }
