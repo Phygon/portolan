@@ -159,7 +159,14 @@ export function islandLabels(regions: Region[]): IslandLabel[] {
  * the island something else has the newer name. A plain string is from before
  * that was recorded and always applies.
  */
-export type Rename = string | { name: string; was: string[] };
+export type Rename =
+  | string
+  /** `pin`: this very hex belongs to the island of that name, tags or not */
+  | { name: string; was: string[]; pin?: true };
+
+export function isPin(rename: Rename): boolean {
+  return typeof rename !== 'string' && rename.pin === true;
+}
 
 export function renameName(rename: Rename): string {
   return typeof rename === 'string' ? rename : rename.name;
@@ -210,6 +217,8 @@ function splitByTags(cells: Region[]): Region[][] {
       if (next) take(next, name);
     }
   }
+  // hexes set by hand can cut land off from every tag: an unnamed rest
+  if (open.size > 0) return [...parts.values(), [...open.values()]];
   return [...parts.values()];
 }
 
@@ -226,7 +235,17 @@ export function resolveIslands(
   for (const r of regions) byCell.set(cellId(r.x, r.y), r);
 
   const landmassOf = new Map<number, number>();
-  const landmasses: Landmass[] = [];
+  let landmasses: Landmass[] = [];
+
+  // hexes given an island by hand: they leave the tag flood
+  const pins = new Map<number, string>();
+  const plane = regions[0]?.plane;
+  for (const [key, rename] of renames ?? []) {
+    if (!isPin(rename)) continue;
+    const at = parseIslandKey(key);
+    if (at && at.plane === plane)
+      pins.set(cellId(at.x, at.y), renameName(rename));
+  }
 
   let lands = 0;
 
@@ -252,11 +271,27 @@ export function resolveIslands(
       }
     }
 
-    for (const part of splitByTags(cells)) {
+    const byHand = new Map<string, Region[]>();
+    let rest = cells;
+    if (pins.size > 0) {
+      rest = [];
+      for (const r of cells) {
+        const name = pins.get(cellId(r.x, r.y));
+        if (name === undefined) rest.push(r);
+        else {
+          const part = byHand.get(name);
+          if (part) part.push(r);
+          else byHand.set(name, [r]);
+        }
+      }
+    }
+    const add = (part: Region[], name?: string): void => {
       const id = landmasses.length;
       for (const r of part) landmassOf.set(cellId(r.x, r.y), id);
-      landmasses.push({ id, land, cells: part });
-    }
+      landmasses.push({ id, land, cells: part, ...(name ? { name } : {}) });
+    };
+    if (rest.length > 0) for (const part of splitByTags(rest)) add(part);
+    for (const [name, part] of byHand) add(part, name);
   }
 
   // Küstengewässer: ein Ozean-Hex mit mindestens einem Land-Nachbarn — oder
@@ -281,7 +316,7 @@ export function resolveIslands(
   // touching it, which is what its flood would have reached.
   for (const r of regions) {
     const tag = r.island;
-    if (!tag || /^\d+$/.test(tag)) continue;
+    if (!tag || /^\d+$/.test(tag) || pins.has(cellId(r.x, r.y))) continue;
     const id = landmassOf.get(cellId(r.x, r.y));
     if (id !== undefined) {
       landmasses[id]!.reported ??= tag;
@@ -295,8 +330,8 @@ export function resolveIslands(
 
   // Typed-in names go over the report's, unless the report has renamed since.
   if (renames) {
-    const plane = regions[0]?.plane;
     for (const [key, rename] of renames) {
+      if (isPin(rename)) continue;
       const anchor = parseIslandKey(key); // <x>,<y>,<plane>, as islandKey writes it
       if (!anchor) continue;
       if (plane !== undefined && anchor.plane !== plane) continue;
@@ -305,6 +340,29 @@ export function resolveIslands(
       const landmass = landmasses[id]!;
       const name = appliedName(rename, landmass.reported);
       if (name !== undefined) landmass.name ??= name;
+    }
+  }
+
+  // one name on one stretch of land is one island
+  const byName = new Map<string, Landmass>();
+  const merged: Landmass[] = [];
+  for (const landmass of landmasses) {
+    const name = landmass.name ?? landmass.reported;
+    const key = name === undefined ? undefined : `${landmass.land}|${name}`;
+    const into = key === undefined ? undefined : byName.get(key);
+    if (into) {
+      for (const r of landmass.cells) into.cells.push(r);
+      if (landmass.reported !== undefined) into.reported ??= landmass.reported;
+    } else {
+      if (key !== undefined) byName.set(key, landmass);
+      merged.push(landmass);
+    }
+  }
+  if (merged.length < landmasses.length) {
+    landmasses = merged;
+    for (const [id, landmass] of landmasses.entries()) {
+      landmass.id = id;
+      for (const r of landmass.cells) landmassOf.set(cellId(r.x, r.y), id);
     }
   }
 

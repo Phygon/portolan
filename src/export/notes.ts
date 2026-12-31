@@ -11,6 +11,7 @@ import {
   type IslandMap,
   type IslandRenames,
   islandKey,
+  isPin,
   parseIslandKey,
   type Rename,
   renameName,
@@ -30,6 +31,8 @@ export interface NotedName {
   x: number;
   y: number;
   name: string;
+  /** this very hex was given to the island by hand */
+  pin?: boolean;
 }
 
 export interface Notes {
@@ -107,10 +110,12 @@ export function buildNotes(
     .map((r) => [String(r.id), r.x, r.y, r.plane]);
   if (!want.names) return notes;
 
-  // names typed for land this report does not show travel along
+  // hexes set by hand, and names typed for land this report does not show
   for (const [key, name] of renames) {
     const at = parseIslandKey(key);
-    if (at && !islandsOf(at.plane).landmassOf.has(cellId(at.x, at.y)))
+    if (!at) continue;
+    if (isPin(name)) names.push({ ...at, name: renameName(name), pin: true });
+    else if (!islandsOf(at.plane).landmassOf.has(cellId(at.x, at.y)))
       names.push({ ...at, name: renameName(name) });
   }
   notes.names = names;
@@ -221,11 +226,27 @@ export function mergeNames(
   imported: readonly NotedName[],
   onlyUnnamed: boolean,
 ): MergedNames {
-  const islandsOf = planes(regions, renames);
   const names = new Map(renames);
   let added = 0;
   let changed = 0;
-  for (const { plane, x, y, name } of imported) {
+  // hexes set by hand first: they shape the islands the names go on
+  const newParts = new Set<string>();
+  const changedParts = new Set<string>();
+  for (const { plane, x, y, name, pin } of imported) {
+    if (!pin) continue;
+    const key = `${x},${y},${plane}`;
+    const old = names.get(key);
+    const mine = old !== undefined && isPin(old);
+    if (mine && renameName(old) === name) continue;
+    (mine ? changedParts : newParts).add(`${plane}|${name}`);
+    if (mine && onlyUnnamed) continue;
+    names.set(key, { name, was: [], pin: true });
+  }
+  added += newParts.size;
+  changed += changedParts.size;
+  const islandsOf = planes(regions, names);
+  for (const { plane, x, y, name, pin } of imported) {
+    if (pin) continue;
     const islands = islandsOf(plane);
     const id = islands.landmassOf.get(cellId(x, y));
     if (id === undefined) {
@@ -247,9 +268,10 @@ export function mergeNames(
       if (onlyUnnamed) continue;
     } else added++;
     // one name per island: older anchors on it would win over the new one
-    for (const key of names.keys()) {
+    for (const [key, rename] of names) {
       const at = parseIslandKey(key);
       if (
+        !isPin(rename) &&
         at?.plane === plane &&
         islands.landmassOf.get(cellId(at.x, at.y)) === id
       )

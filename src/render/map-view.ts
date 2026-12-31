@@ -714,12 +714,14 @@ export class MapView {
   }
 
   /**
-   * Swap in typed-in island names without re-indexing the plane. Landmass ids and
-   * their outlines do not depend on names, so the highlight cache stays valid.
+   * Swap in typed-in island names without re-indexing the plane. Names can join
+   * and split islands (§19), so whatever is cached per landmass goes.
    */
   setIslandNames(renames: IslandRenames): void {
     this.renames = renames;
     this.islands = resolveIslands(this.regions, renames);
+    this.highlights.clear();
+    this.territoryCache = null;
     this.draw();
   }
 

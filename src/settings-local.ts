@@ -97,6 +97,7 @@ function cleanRenames(
         {
           name: name.trim(),
           was: entry.was.filter((w): w is string => typeof w === 'string'),
+          ...((entry as { pin?: unknown }).pin === true ? { pin: true } : {}),
         },
       ]);
   }

@@ -3,10 +3,11 @@ import { Save } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 
 import { browserStore } from '../../persistence.ts';
+import { partsOfLand, pinCells, unpinCells } from '../../render/island-edit.ts';
 import {
   appliedName,
   islandKey,
-  parseIslandKey,
+  isPin,
   type Rename,
   renameName,
 } from '../../render/islands.ts';
@@ -25,7 +26,9 @@ import {
   InputGroupInput,
   InputGroupText,
 } from './input-group.tsx';
+import { Button } from './primitives.tsx';
 import { SidebarFold } from './SidebarFold.tsx';
+import { SplitLands } from './SplitLands.tsx';
 
 interface IslandEditorProps {
   viewRef: RefObject<MapView | null>;
@@ -46,15 +49,10 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
   const key = landmass ? islandKey(landmass.cells) : '';
   const currentName = landmass?.name ?? '';
   // an island that grew may carry an older anchor: all of them are its names
-  const stored = [...renames].filter(([old]) => {
-    const at = parseIslandKey(old);
-    return (
-      at &&
-      landmass?.cells.some(
-        (r) => r.x === at.x && r.y === at.y && r.plane === at.plane,
-      )
-    );
-  });
+  const own = new Set(
+    landmass?.cells.map((r) => `${r.x},${r.y},${r.plane}`) ?? [],
+  );
+  const stored = [...renames].filter(([old]) => own.has(old));
   const reported = landmass?.reported;
   const renamed = stored.some(
     ([, rename]) => appliedName(rename, reported) === currentName,
@@ -74,12 +72,16 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     setDraft(selectionKey ? currentName : '');
   }, [currentName, selectionKey]);
 
-  /** Put `rename` in place of everything stored for this island. */
-  function store(rename: Rename | undefined, status: string): void {
-    if (!report || !landmass || !key) return;
-    const next = new Map(renames);
-    for (const [old] of stored) next.delete(old);
-    if (rename) next.set(key, rename);
+  const parts = view && landmass ? partsOfLand(view.islandMap, landmass) : [];
+  const landCells = parts.flatMap((part) => part.cells);
+  const landPinned = landCells.some((r) => {
+    const rename = renames.get(`${r.x},${r.y},${r.plane}`);
+    return rename !== undefined && isPin(rename);
+  });
+  const mergedName = draft.trim() || currentName;
+
+  function save(next: Map<string, Rename>, status: string): void {
+    if (!report) return;
     try {
       saveIslandNames(report.summary.game ?? '', next, browserStore());
     } catch {
@@ -90,9 +92,28 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
     setStatus(status);
   }
 
+  /** Put `rename` in place of everything stored for this island. */
+  function store(rename: Rename | undefined, status: string): void {
+    if (!report || !landmass || !key) return;
+    const next = new Map(renames);
+    for (const [old] of stored) next.delete(old);
+    if (rename) next.set(key, rename);
+    save(next, status);
+  }
+
+  const pinned = stored.some(([, rename]) => isPin(rename));
+
   function commit(): void {
     const name = draft.trim();
     if (name === currentName) return;
+    // hand-set hexes carry their name themselves: rename them all
+    if (pinned && name && view && landmass) {
+      save(
+        pinCells(renames, view.currentRegions, landmass.cells, name),
+        `Insel umbenannt: ${currentName || 'unbenannt'} → ${name}`,
+      );
+      return;
+    }
     store(
       name ? { name, was: [reported ?? ''] } : undefined,
       name
@@ -164,6 +185,34 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
             {renamed ? ' · im Browser umbenannt' : ''}
           </InputGroupText>
         )}
+        {parts.length > 1 && mergedName && (
+          <Button
+            id="islandmerge"
+            size="row"
+            className="w-full"
+            onClick={() => {
+              if (!view) return;
+              save(
+                pinCells(renames, view.currentRegions, landCells, mergedName),
+                `Ganze Landmasse heißt ${mergedName}`,
+              );
+            }}
+          >
+            Ganze Landmasse: {mergedName}
+          </Button>
+        )}
+        {landPinned && (
+          <Button
+            id="islandunpin"
+            size="row"
+            className="w-full"
+            onClick={() =>
+              save(unpinCells(renames, landCells), 'Aufteilung zurückgenommen')
+            }
+          >
+            Aufteilung zurücknehmen
+          </Button>
+        )}
         {former !== undefined && (
           <InputGroupText className="text-xs">
             früher: {renameName(former)}
@@ -178,6 +227,7 @@ export function IslandEditor({ viewRef }: IslandEditorProps) {
           </InputGroupText>
         )}
       </form>
+      <SplitLands viewRef={viewRef} />
     </SidebarFold>
   );
 }

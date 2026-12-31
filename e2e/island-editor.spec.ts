@@ -88,3 +88,34 @@ test('React-Inselname-Panel faltet sich ohne Separator', async ({ page }) => {
   await page.reload();
   await expect(page.locator('#islandbox')).toHaveJSProperty('open', false);
 });
+
+test('Inselnamen aufräumen: teilen, zusammenfassen, zurücknehmen', async ({
+  page,
+}) => {
+  let cr = 'VERSION 69\n"UTF-8";charset\n';
+  for (let y = -3; y <= 3; y++)
+    for (let x = -3; x <= 3; x++)
+      cr += `REGION ${x - Math.floor(y / 2)} ${y}\n"Ebene";Terrain\n`;
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'insel.cr',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(cr),
+  });
+  await expect(page.locator('aside')).toContainText('insel.cr');
+
+  await page.locator('#selecttool').click();
+  await page.locator('#map').click();
+  await page.getByLabel('Zur Insel').fill('Neuland');
+  await page.getByRole('button', { name: 'Als Insel benennen' }).click();
+  await expect(page.locator('#status')).toContainText('1 Hex gehören');
+
+  await page.locator('#selecttool').click();
+  await page.locator('#map').click();
+  await expect(page.locator('#islandname')).toHaveValue('Neuland');
+  await page.locator('#islandmerge').click();
+  await expect(page.locator('#islandbox')).toContainText('49 Hex');
+
+  await page.locator('#islandunpin').click();
+  await expect(page.locator('#islandname')).toHaveValue('');
+});

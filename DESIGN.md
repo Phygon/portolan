@@ -1340,3 +1340,23 @@ nach csmapfx (`datafile.cpp`, `map.cpp`).
 - Silhouetten von game-icons.net (CC BY 3.0); die GIFs aus csmapfx sind GPL.
 - Anders als csmapfx ohne Ents, Bauern, Hirntöter und ohne Sammelzeichen.
 - Wie die Schiffe nicht im PNG-Export.
+
+## 19. Inselnamen aufräumen (decided 2026-12-31)
+
+Widersprüchliche `Insel`-Tags spalten eine Landmasse, und die Grenze legt der
+Flood (§1) fest. Beides lässt sich von Hand korrigieren (`src/render/island-edit.ts`):
+
+- **Von Hand gesetzte Hexe:** ein Eintrag je Hex in den Umbenennungen
+  (`{ name, was: [], pin: true }`). Sie nehmen am Tag-Flood nicht teil und
+  gehören immer zur Insel ihres Namens, auch bei neuem Bericht.
+- **Ein Name, eine Insel:** Teile derselben Landmasse mit gleichem Namen sind
+  eine Insel, egal woher der Name kommt.
+- **Bedienung:** Auswahl → _Als Insel benennen_ (teilen, Grenze verschieben);
+  Inselname → _Ganze Landmasse_ (zusammenfassen), _Aufteilung zurücknehmen_,
+  _Geteilte Landmassen_ (Liste zum Durchklicken).
+- **Stücke ohne Tag**, die durch gesetzte Hexe abgeschnitten werden, bleiben
+  unbenannt, wenn auf der Landmasse mehrere Namen stehen.
+- **CR-Export:** Auf solchen Landmassen trägt jedes benannte Hex sein
+  `Insel`-Tag. Unbenannte Stücke kann ein CR nicht ausdrücken; beim erneuten
+  Lesen fallen sie an den nächsten Namen. Die Notizen-Datei (§17) behält die
+  gesetzten Hexe.

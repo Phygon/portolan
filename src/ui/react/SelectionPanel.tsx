@@ -16,6 +16,7 @@ import {
   statusAtom,
 } from '../../state.ts';
 import { Button } from './primitives.tsx';
+import { SelectionIsland } from './SelectionIsland.tsx';
 import { SelectionTerritory } from './SelectionTerritory.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
@@ -131,6 +132,7 @@ export function SelectionPanel() {
           In Zone umwandeln
         </Button>
       </div>
+      <SelectionIsland />
       <SelectionTerritory />
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Klick: Hex umschalten · Drag: malen · Rechts-Drag: Karte verschieben ·

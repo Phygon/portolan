@@ -18,6 +18,7 @@ import { boundsOf, NEIGHBOURS } from '../render/hex.ts';
 import {
   appliedName,
   type IslandRenames,
+  isPin,
   type Landmass,
   parseIslandKey,
   resolveIslands,
@@ -80,13 +81,25 @@ export function patchesForRenames(
     const planeRegions = regions.filter((r) => r.plane === plane);
     if (planeRegions.length === 0) continue;
     const islands = resolveIslands(planeRegions);
+    // land with hexes set by hand: tag every hex, so the border reads back
+    const cleaned = resolveIslands(planeRegions, renames);
+    const byHand = new Set<number>();
+    for (const [key, rename] of renames) {
+      const at = parseIslandKey(key);
+      if (!isPin(rename) || at?.plane !== plane) continue;
+      const part = cleaned.islandAt(at.x, at.y);
+      if (part) byHand.add(part.land);
+    }
+    for (const { land, name, cells } of cleaned.landmasses)
+      if (name && byHand.has(land))
+        patches.push({ plane, cells, drop: [], name });
     // in the order of `renames`, the first one on an island wins, as on screen
     const renamed = new Map<Landmass, string>();
     for (const [key, rename] of renames) {
       const anchor = parseIslandKey(key);
-      if (anchor?.plane !== plane) continue;
+      if (anchor?.plane !== plane || isPin(rename)) continue;
       const island = islands.islandAt(anchor.x, anchor.y);
-      if (!island || renamed.has(island)) continue;
+      if (!island || byHand.has(island.land) || renamed.has(island)) continue;
       const name = appliedName(rename, island.reported);
       if (name !== undefined) renamed.set(island, name);
     }
