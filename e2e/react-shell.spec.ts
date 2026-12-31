@@ -98,12 +98,7 @@ test('React-Shell lädt einen CR-Bericht und rendert die Karte', async ({
   await expect(
     viewPopover.getByText('Kartenansicht', { exact: true }),
   ).toHaveCount(0);
-  for (const category of [
-    'Karte',
-    'Beschriftung & Marker',
-    'Schifffahrt',
-    'Eigene Overlays',
-  ]) {
+  for (const category of ['Karte', 'Beschriftung & Marker', 'Schifffahrt']) {
     await expect(
       viewPopover.getByRole('group', { name: category, exact: true }),
     ).toBeVisible();

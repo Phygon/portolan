@@ -19,12 +19,18 @@ export function useShortcuts(): void {
       // hinter einem offenen Dialog passiert nichts
       if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
         return;
+      const combo = event.shiftKey ? `Shift+${key}` : key;
       const button = document.querySelector<HTMLButtonElement>(
-        `button[aria-keyshortcuts="${key}" i]`,
+        `button[aria-keyshortcuts~="${combo}" i]`,
       );
       if (!button) return;
       event.preventDefault();
-      button.click();
+      // mit Shift der Zweitbefehl des Knopfs, wie beim Rechtsklick
+      if (event.shiftKey)
+        button.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+        );
+      else button.click();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

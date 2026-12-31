@@ -332,7 +332,10 @@ angebunden. `src/cr/`, `src/route/` und `src/render/hex.ts` bleiben pure und ohn
 DOM-Abhängigkeiten. Die ältere DOM-UI wird schrittweise ersetzt.
 Die Menüs von Karten und Ansicht haben keinen eigenen Titel, da der jeweilige
 Topbar-Button direkt darüber steht. Das Ansicht-Menü ist in die Kategorien
-„Karte“, „Beschriftung & Marker“, „Schifffahrt“ und „Eigene Overlays“ gegliedert.
+„Karte“, „Beschriftung & Marker“ und „Schifffahrt“ gegliedert. Zonen, Pins und
+Gebiete schaltet man seit 2026-12-31 am Werkzeugknopf: Rechtsklick, langes
+Drücken oder Shift+Taste; ein durchgestrichenes Auge zeigt „aus“. Ein
+ausgeblendetes Werkzeug wird verlassen, ein gewähltes blendet ein.
 Beim Ausblenden der Sidebar entfällt auch die zweite Grid-Spalte; die Karte füllt
 das gesamte `main`. Der Portolan-Brand-Card bleibt per Hover und Tastaturfokus
 verfügbar; der zusätzliche Menüleisten-Text „Eressea-Kartenansicht“ entfällt,
@@ -986,8 +989,8 @@ kein Kopiermenü; Panel mit Farbstreifen und Zonenliste):
   Centroid der Zellmitten. Er folgt dem Verschiebe- und dem Zeichen-Preview.
 - Keine Kollision mit Shift+click (Route): der Modus ist sichtbar gewechselt,
   die Route steht währenddessen still.
-- Global ausblendbar (Entscheidung 2026-12-14): der Schalter _Zonen_ im
-  Ansicht-Menü (Abschnitt _Eigene Overlays_, `ViewSettings.userZones`) —
+- Global ausblendbar (Entscheidung 2026-12-14): der Schalter am
+  Zonen-Werkzeug (§8, `ViewSettings.userZones`) —
   ausgeblendet ist die Zone weg gezeichnet und nicht wählbar (wie der Augen-
   Schalter pro Zone: kein Hover-Name, kein Greif-Cursor); die Liste behält
   sie bei, Ausblenden löscht nichts.
@@ -1094,7 +1097,7 @@ nach `drawShipping`), nur auf der aktuellen Ebene; der gewählte Pin trägt
 einen weißen Ring um den Kopf. Beschriften zeichnen zuletzt
 (`drawOverlayLabels` nach `drawIslandNames`; der geteilte Pass mit den
 Zonen-Beschriften stammt aus der Zonen-Beschriftung, Entscheidung
-2026-12-14). Ein globaler Schalter (_Pins_, Ansicht-Menü _Eigene Overlays_,
+2026-12-14). Ein globaler Schalter (am Pin-Werkzeug,
 `ViewSettings.userPins`, Entscheidung 2026-12-14) blendet alle Pins aller
 Ebenen aus — wie bei den Zonen (§11): weg gezeichnet und nicht wählbar, die
 Liste behält sie.

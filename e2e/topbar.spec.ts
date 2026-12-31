@@ -66,8 +66,14 @@ test('React-Menüleisten-Buttons nutzen einheitliche Tooltips', async ({
       label: 'Kartenansicht und Overlay-Optionen',
     },
     { button: page.locator('#selecttool'), label: 'Auswahl-WerkzeugA' },
-    { button: page.locator('#zonetool'), label: 'Zonen-WerkzeugZ' },
-    { button: page.locator('#pintool'), label: 'Pin-WerkzeugP' },
+    {
+      button: page.locator('#zonetool'),
+      label: 'Zonen-Werkzeug · Rechtsklick: ausblendenZ',
+    },
+    {
+      button: page.locator('#pintool'),
+      label: 'Pin-Werkzeug · Rechtsklick: ausblendenP',
+    },
     {
       button: page.getByRole('button', {
         name: 'Karte einpassen',

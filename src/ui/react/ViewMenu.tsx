@@ -149,29 +149,6 @@ export function ViewMenu() {
             Leuchtturm-Radius
           </MenuCheckboxItem>
         </MenuGroup>
-        <MenuGroup title="Eigene Overlays">
-          <MenuCheckboxItem
-            id="userzones"
-            checked={settings.userZones}
-            onChange={(checked) => updateSetting('userZones', checked)}
-          >
-            Zonen
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            id="userpins"
-            checked={settings.userPins}
-            onChange={(checked) => updateSetting('userPins', checked)}
-          >
-            Pins
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            id="territories"
-            checked={settings.territories}
-            onChange={(checked) => updateSetting('territories', checked)}
-          >
-            Gebiete
-          </MenuCheckboxItem>
-        </MenuGroup>
       </div>
     </Menu>
   );

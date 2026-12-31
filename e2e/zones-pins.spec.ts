@@ -186,7 +186,7 @@ test('React-Auswahl-zu-Zone bleibt nach einem Reload erhalten', async ({
   expect(errors).toEqual([]);
 });
 
-test('React-Ansicht blendet Zonen und Pins aus, ohne ihre Listen zu löschen', async ({
+test('Rechtsklick aufs Werkzeug blendet Zonen und Pins aus, ohne ihre Listen zu löschen', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -195,9 +195,9 @@ test('React-Ansicht blendet Zonen und Pins aus, ohne ihre Listen zu löschen', a
   const { x, y } = await center(page);
   const cursorOf = () =>
     page.locator('#map').evaluate((element) => element.style.cursor);
-  const viewButton = page
-    .getByRole('menubar')
-    .getByRole('menuitem', { name: 'Ansicht', exact: true });
+  const toggle = (tool: string) =>
+    page.locator(tool).click({ button: 'right' });
+  const off = (tool: string) => page.locator(`${tool} [data-hidden-overlay]`);
 
   await page.locator('#zonetool').click();
   await page.mouse.move(x, y);
@@ -209,25 +209,19 @@ test('React-Ansicht blendet Zonen und Pins aus, ohne ihre Listen zu löschen', a
   await expect.poll(cursorOf).toBe('grab');
 
   // Zonen aus: weder Zeichnen noch Cursor-Affordanz bleiben sichtbar.
-  await viewButton.click();
-  await page.locator('#userzones').click();
-  await expect(page.locator('#userzones')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  await viewButton.click();
+  await toggle('#zonetool');
+  await expect(off('#zonetool')).toBeVisible();
   await page.mouse.move(x + 240, y + 120);
   await page.mouse.move(x + 2, y + 2);
   await expect.poll(cursorOf).toBe('');
 
-  // Wieder an: der Cursor folgt sofort, ohne einen neuen Zone-Drag zu brauchen.
-  await viewButton.click();
-  await page.locator('#userzones').click();
-  await expect(page.locator('#userzones')).toHaveAttribute(
-    'aria-checked',
-    'true',
+  // Das Werkzeug wurde dabei verlassen; es zu wählen blendet wieder ein.
+  await expect(page.locator('#zonetool')).toHaveAttribute(
+    'aria-pressed',
+    'false',
   );
-  await viewButton.click();
+  await page.locator('#zonetool').click();
+  await expect(off('#zonetool')).toHaveCount(0);
   await page.mouse.move(x + 240, y + 120);
   await page.mouse.move(x + 2, y + 2);
   await expect.poll(cursorOf).toBe('grab');
@@ -240,40 +234,29 @@ test('React-Ansicht blendet Zonen und Pins aus, ohne ihre Listen zu löschen', a
   await expect.poll(cursorOf).toBe('grab');
 
   // Pins analog aus und sofort ohne Grab-Cursor.
-  await viewButton.click();
-  await page.locator('#userpins').click();
-  await expect(page.locator('#userpins')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  await viewButton.click();
+  await toggle('#pintool');
+  await expect(off('#pintool')).toBeVisible();
   await page.mouse.move(x + 240, y + 120);
   await page.mouse.move(x + 120, y + 60);
   await expect.poll(cursorOf).toBe('');
 
   // Beide Schalter bleiben nach dem Reload aus; die Bücher bleiben unverändert.
-  await viewButton.click();
-  await page.locator('#userzones').click();
-  await expect(page.locator('#userzones')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  await viewButton.click();
+  await toggle('#zonetool');
+  await expect(off('#zonetool')).toBeVisible();
   await page.waitForTimeout(600);
   await page.reload();
   await expect(page.locator('#report-detail')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
-  await viewButton.click();
-  await expect(page.locator('#userzones')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  await expect(page.locator('#userpins')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-  await viewButton.click();
+  await expect(off('#zonetool')).toBeVisible();
+  await expect(off('#pintool')).toBeVisible();
+
+  // Shift+Taste tut dasselbe; ein gewähltes Werkzeug blendet wieder ein
+  await page.locator('#map').hover();
+  await page.keyboard.press('Shift+Z');
+  await expect(off('#zonetool')).toHaveCount(0);
+  await page.keyboard.press('Shift+Z');
+  await expect(off('#zonetool')).toBeVisible();
 
   await page.locator('#zonetool').click();
   await expect(page.locator('#zonecount')).toHaveText('1 Zone');
