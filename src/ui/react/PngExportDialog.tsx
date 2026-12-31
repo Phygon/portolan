@@ -219,7 +219,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
         <BaseDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <BaseDialog.Popup
             id="pngdlg"
-            className="max-h-[90dvh] w-[min(380px,calc(100vw-24px))] overflow-auto rounded-md border border-line bg-panel text-text shadow-xl"
+            className="flex max-h-full w-[min(380px,calc(100vw-24px))] flex-col rounded-md border border-line bg-panel text-text shadow-xl"
           >
             <BaseDialog.Title
               id="pngdlgtitle"
@@ -230,7 +230,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
             <BaseDialog.Description className="sr-only">
               Bereich, Zoom und Bildoptionen für den PNG-Export wählen.
             </BaseDialog.Description>
-            <div className="grid gap-2.5 px-4 py-3">
+            <div className="grid min-h-0 gap-2.5 overflow-y-auto px-4 py-3">
               <Select<ImageScope>
                 id="pngscope"
                 label="Bereich"
@@ -297,47 +297,40 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                   onValueChange={setBackground}
                 />
                 <div className="grid gap-1.5 text-sm">
-                  <PanelTitle className="block">Karte</PanelTitle>
-                  <Checkbox
-                    id="pngcoast"
-                    checked={coastal}
-                    onChange={setCoastal}
-                  >
-                    Küstengewässer hervorheben
-                  </Checkbox>
-                  <Checkbox id="pngdeep" checked={deep} onChange={setDeep}>
-                    Tiefsee abdunkeln
-                  </Checkbox>
-                  <Checkbox
-                    id="pngterritories"
-                    checked={territories}
-                    onChange={setTerritories}
-                  >
-                    Gebiete mit Legende
-                  </Checkbox>
-                </div>
-                <div className="grid gap-1.5 text-sm">
                   <PanelTitle className="block">Beschriftung</PanelTitle>
                   <Checkbox
                     id="pngislands"
                     checked={islandNames}
                     onChange={setIslandNames}
                   >
-                    Inselnamen anzeigen
+                    Inselnamen
                   </Checkbox>
                   <Checkbox
                     id="pngnames"
                     checked={showNames}
                     onChange={setShowNames}
                   >
-                    Regionsnamen anzeigen
+                    Regionsnamen
                   </Checkbox>
                   <Checkbox
                     id="pngcoords"
                     checked={showCoords}
                     onChange={setShowCoords}
                   >
-                    Koordinaten anzeigen
+                    Koordinaten
+                  </Checkbox>
+                </div>
+                <div className="grid gap-1.5 text-sm">
+                  <PanelTitle className="block">Darstellung</PanelTitle>
+                  <Checkbox
+                    id="pngcoast"
+                    checked={coastal}
+                    onChange={setCoastal}
+                  >
+                    Küstenwasser hervorheben
+                  </Checkbox>
+                  <Checkbox id="pngdeep" checked={deep} onChange={setDeep}>
+                    Tiefsee abdunkeln
                   </Checkbox>
                   <Checkbox id="pngruler" checked={ruler} onChange={setRuler}>
                     Koordinatenrand
@@ -353,6 +346,13 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
                     }
                   >
                     Kartusche mit Maßstab
+                  </Checkbox>
+                  <Checkbox
+                    id="pngterritories"
+                    checked={territories}
+                    onChange={setTerritories}
+                  >
+                    Gebiete mit Legende
                   </Checkbox>
                 </div>
               </div>

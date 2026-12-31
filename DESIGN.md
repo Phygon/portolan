@@ -332,7 +332,8 @@ angebunden. `src/cr/`, `src/route/` und `src/render/hex.ts` bleiben pure und ohn
 DOM-Abhängigkeiten. Die ältere DOM-UI wird schrittweise ersetzt.
 Die Menüs von Karten und Ansicht haben keinen eigenen Titel, da der jeweilige
 Topbar-Button direkt darüber steht. Das Ansicht-Menü ist in die Kategorien
-„Karte“, „Beschriftung & Marker“ und „Schifffahrt“ gegliedert. Zonen, Pins und
+„Stil“, „Beschriftung“, „Marker“ und „Darstellung“ gegliedert; der PNG-Dialog
+verwendet dieselben Namen (2026-12-31). Zonen, Pins und
 Gebiete schaltet man seit 2026-12-31 am Werkzeugknopf: Rechtsklick, langes
 Drücken oder Shift+Taste; ein durchgestrichenes Auge zeigt „aus“. Ein
 ausgeblendetes Werkzeug wird verlassen, ein gewähltes blendet ein.

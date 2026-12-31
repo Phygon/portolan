@@ -37,7 +37,7 @@ export function ViewMenu() {
       }
     >
       <div className="flex min-h-0 w-56 flex-col gap-1 overflow-y-auto">
-        <MenuGroup title="Karte">
+        <MenuGroup title="Stil">
           <MenuRadioGroup
             label="Kartenstil"
             value={settings.style}
@@ -51,27 +51,8 @@ export function ViewMenu() {
             <MenuRadioItem value="classic">Klassisch</MenuRadioItem>
             <MenuRadioItem value="chart">Seekarte</MenuRadioItem>
           </MenuRadioGroup>
-          <MenuCheckboxItem
-            id="whirls"
-            checked={settings.whirls}
-            onChange={(checked) => updateSetting('whirls', checked)}
-          >
-            Animationen anzeigen
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={settings.coastalHighlight}
-            onChange={(checked) => updateSetting('coastalHighlight', checked)}
-          >
-            Küstenwasser hervorheben
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={settings.deepOcean}
-            onChange={(checked) => updateSetting('deepOcean', checked)}
-          >
-            Tiefsee abdunkeln
-          </MenuCheckboxItem>
         </MenuGroup>
-        <MenuGroup title="Beschriftung & Marker">
+        <MenuGroup title="Beschriftung">
           <MenuCheckboxItem
             checked={settings.islands}
             onChange={(checked) => updateSetting('islands', checked)}
@@ -90,6 +71,63 @@ export function ViewMenu() {
           >
             Koordinaten
           </MenuCheckboxItem>
+        </MenuGroup>
+        <MenuGroup title="Marker">
+          <MenuCheckboxItem
+            id="harbors"
+            checked={settings.harbors}
+            onChange={(checked) => updateSetting('harbors', checked)}
+          >
+            Häfen &amp; Leuchttürme
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            id="lhradius"
+            checked={settings.lighthouseRadius}
+            onChange={(checked) => updateSetting('lighthouseRadius', checked)}
+          >
+            Leuchtturm-Radius
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            id="ships"
+            checked={settings.ships}
+            onChange={(checked) => updateSetting('ships', checked)}
+          >
+            Schiffe
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            id="monsters"
+            checked={settings.monsters}
+            onChange={(checked) => updateSetting('monsters', checked)}
+          >
+            Monster
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            id="landing"
+            checked={settings.landing}
+            onChange={(checked) => updateSetting('landing', checked)}
+          >
+            Anlandbarkeit
+          </MenuCheckboxItem>
+        </MenuGroup>
+        <MenuGroup title="Darstellung">
+          <MenuCheckboxItem
+            checked={settings.coastalHighlight}
+            onChange={(checked) => updateSetting('coastalHighlight', checked)}
+          >
+            Küstenwasser hervorheben
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            checked={settings.deepOcean}
+            onChange={(checked) => updateSetting('deepOcean', checked)}
+          >
+            Tiefsee abdunkeln
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            checked={settings.highlight}
+            onChange={(checked) => updateSetting('highlight', checked)}
+          >
+            Insel hervorheben
+          </MenuCheckboxItem>
           <MenuCheckboxItem
             id="ruler"
             checked={settings.ruler}
@@ -106,47 +144,11 @@ export function ViewMenu() {
             Kompass mit Hex-Richtungen
           </MenuCheckboxItem>
           <MenuCheckboxItem
-            id="monsters"
-            checked={settings.monsters}
-            onChange={(checked) => updateSetting('monsters', checked)}
+            id="whirls"
+            checked={settings.whirls}
+            onChange={(checked) => updateSetting('whirls', checked)}
           >
-            Monster
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            checked={settings.highlight}
-            onChange={(checked) => updateSetting('highlight', checked)}
-          >
-            Insel markieren
-          </MenuCheckboxItem>
-        </MenuGroup>
-        <MenuGroup title="Schifffahrt">
-          <MenuCheckboxItem
-            id="harbors"
-            checked={settings.harbors}
-            onChange={(checked) => updateSetting('harbors', checked)}
-          >
-            Häfen &amp; Leuchttürme
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            id="ships"
-            checked={settings.ships}
-            onChange={(checked) => updateSetting('ships', checked)}
-          >
-            Schiffe
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            id="landing"
-            checked={settings.landing}
-            onChange={(checked) => updateSetting('landing', checked)}
-          >
-            Anlandbarkeit
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            id="lhradius"
-            checked={settings.lighthouseRadius}
-            onChange={(checked) => updateSetting('lighthouseRadius', checked)}
-          >
-            Leuchtturm-Radius
+            Animationen anzeigen
           </MenuCheckboxItem>
         </MenuGroup>
       </div>
