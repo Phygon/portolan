@@ -642,7 +642,7 @@ export function Tooltip({ label, side = 'top', children }: TooltipProps) {
         >
           <BaseTooltip.Popup
             role="tooltip"
-            className="rounded border border-line bg-text px-2 py-1 text-xs text-bg shadow-lg"
+            className="max-w-xs rounded border border-line bg-text px-2 py-1 text-xs break-words text-bg shadow-lg"
           >
             {label}
           </BaseTooltip.Popup>

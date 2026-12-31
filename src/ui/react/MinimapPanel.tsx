@@ -11,7 +11,7 @@ import {
   statusAtom,
   viewportAtom,
 } from '../../state.ts';
-import { Button } from './primitives.tsx';
+import { Button, Tooltip } from './primitives.tsx';
 
 import { SidebarFold } from './SidebarFold.tsx';
 
@@ -137,31 +137,33 @@ export function MinimapPanel() {
       title="Übersicht"
       setting="minimapOpen"
       action={
-        <Button
-          variant="outline"
-          size="icon-xs"
-          id="minimappop"
-          type="button"
-          className="size-6 text-muted"
-          title="Als schwebendes Fenster öffnen (Document Picture-in-Picture)"
-          aria-label="Minimap ausklappern"
-          hidden={!canDetach || popoutOpen}
-          disabled={!view || popoutBusy}
-          onClick={() => void openPopout()}
-        >
-          <PictureInPicture2 size={13} aria-hidden="true" />
-        </Button>
+        <Tooltip label="Als schwebendes Fenster öffnen (Document Picture-in-Picture)">
+          <Button
+            variant="outline"
+            size="icon-xs"
+            id="minimappop"
+            type="button"
+            className="size-6 text-muted"
+            aria-label="Minimap ausklappern"
+            hidden={!canDetach || popoutOpen}
+            disabled={!view || popoutBusy}
+            onClick={() => void openPopout()}
+          >
+            <PictureInPicture2 size={13} aria-hidden="true" />
+          </Button>
+        </Tooltip>
       }
     >
-      <canvas
-        ref={canvasRef}
-        id="minimap"
-        aria-label="Übersichtskarte"
-        title="Klick oder Drag zentriert die Hauptkarte"
-        className="mt-1.5 block w-full cursor-pointer rounded border border-line"
-        style={{ touchAction: 'none' }}
-        hidden={popoutOpen}
-      />
+      <Tooltip label="Klick oder Drag zentriert die Hauptkarte" side="left">
+        <canvas
+          ref={canvasRef}
+          id="minimap"
+          aria-label="Übersichtskarte"
+          className="mt-1.5 block w-full cursor-pointer rounded border border-line"
+          style={{ touchAction: 'none' }}
+          hidden={popoutOpen}
+        />
+      </Tooltip>
       <div
         id="minimappipped"
         className="mt-1.5 text-[11px] text-muted"

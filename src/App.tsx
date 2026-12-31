@@ -21,7 +21,7 @@ import {
   CalculatorPanel,
 } from './ui/react/CalculatorPanel.tsx';
 import { IslandPanel } from './ui/react/IslandPanel.tsx';
-import { TooltipProvider } from './ui/react/index.ts';
+import { Tooltip, TooltipProvider } from './ui/react/index.ts';
 import { MinimapPanel } from './ui/react/MinimapPanel.tsx';
 import { NotesDialog } from './ui/react/NotesDialog.tsx';
 import { PngExportDialog } from './ui/react/PngExportDialog.tsx';
@@ -167,13 +167,14 @@ export default function App() {
         </main>
 
         <footer className="flex gap-3 border-t border-line bg-panel px-3 py-1.5 text-muted">
-          <div
-            ref={statusRef}
-            id="status"
-            role="status"
-            className="min-w-0 flex-1 truncate"
-            title={status}
-          />
+          <Tooltip label={status}>
+            <div
+              ref={statusRef}
+              id="status"
+              role="status"
+              className="min-w-0 flex-1 truncate"
+            />
+          </Tooltip>
           {storageNote && <p className="text-red-400">{storageNote}</p>}
         </footer>
         <PngExportDialog viewRef={mapViewRef} />

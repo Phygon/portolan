@@ -44,7 +44,6 @@ export function SidebarFold({
       }
     >
       <CollapsibleTrigger
-        title={`${title} ein- und ausklappen`}
         className={cn(
           FOLD_TRIGGER,
           id === 'minimapbox' && 'mt-0',

@@ -37,7 +37,7 @@ export function LoadedMap() {
           id="report-detail"
           className="absolute right-0 top-full z-50 hidden w-60 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 rounded-md border border-line bg-panel p-3 text-sm shadow-xl group-focus-within:grid group-hover:grid"
         >
-          <DetailRow label="Name" value={report.name} title={report.name} />
+          <DetailRow label="Name" value={report.name} />
           <DetailRow label="Regionen" value={String(regions.length)} />
           <DetailRow label="Ebenen" value={String(planes.length)} />
           {game && <DetailRow label="Spiel" value={game} />}

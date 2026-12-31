@@ -1,7 +1,7 @@
 import { Map as MapIcon, Trash2 } from 'lucide-react';
 
 import type { StoredMapMeta } from '../../settings.ts';
-import { Button, Menu } from './primitives.tsx';
+import { Button, Menu, Tooltip } from './primitives.tsx';
 
 interface MapLibraryProps {
   entries: StoredMapMeta[];
@@ -63,44 +63,47 @@ export function MapLibrary({
                 data-map={entry.report}
                 className="flex items-center gap-1 rounded hover:bg-control"
               >
-                <button
-                  type="button"
-                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-2 py-1 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
-                    active ? 'bg-control text-accent' : ''
-                  }`}
-                  aria-label={
+                <Tooltip
+                  label={
                     active ? `${entry.name} ist offen` : `${entry.name} öffnen`
                   }
-                  aria-current={active ? 'true' : undefined}
-                  title={
-                    active ? `${entry.name} ist offen` : `${entry.name} öffnen`
-                  }
-                  disabled={disabled}
-                  onClick={() => onOpen(entry.report)}
                 >
-                  <span
-                    className="min-w-0 flex-1 break-words"
-                    title={entry.name}
+                  <button
+                    type="button"
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-2 py-1 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
+                      active ? 'bg-control text-accent' : ''
+                    }`}
+                    aria-label={
+                      active
+                        ? `${entry.name} ist offen`
+                        : `${entry.name} öffnen`
+                    }
+                    aria-current={active ? 'true' : undefined}
+                    disabled={disabled}
+                    onClick={() => onOpen(entry.report)}
                   >
-                    {displayName(entry.name)}
-                  </span>
-                  {entry.turn != null && (
-                    <span className="shrink-0 text-xs tabular-nums text-muted">
-                      Runde {entry.turn}
+                    <span className="min-w-0 flex-1 break-words">
+                      {displayName(entry.name)}
                     </span>
-                  )}
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7 shrink-0"
-                  aria-label={`${entry.name} löschen`}
-                  title="Karte aus der Bibliothek löschen"
-                  disabled={disabled}
-                  onClick={() => onDelete(entry.report)}
-                >
-                  <Trash2 size={15} aria-hidden="true" />
-                </Button>
+                    {entry.turn != null && (
+                      <span className="shrink-0 text-xs tabular-nums text-muted">
+                        Runde {entry.turn}
+                      </span>
+                    )}
+                  </button>
+                </Tooltip>
+                <Tooltip label="Karte aus der Bibliothek löschen">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 shrink-0"
+                    aria-label={`${entry.name} löschen`}
+                    disabled={disabled}
+                    onClick={() => onDelete(entry.report)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
               </div>
             );
           })
