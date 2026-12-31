@@ -67,6 +67,14 @@ describe('territories', () => {
     expect(toggleIsland(s, islands, 0, 0, 0, 'b').painted).toEqual([]);
   });
 
+  it('closes the holes in the sea when the island is assigned again', () => {
+    let s = paintHex(a, 0, 1, 0, '');
+    s = paintHex(s, 0, 4, 0, '');
+    s = toggleIsland(s, islands, 0, 0, 0, 'b');
+    // the far one lies beyond this island's ring
+    expect(s.painted.map((m) => m.x)).toEqual([4]);
+  });
+
   it('drops a group with its marks, and junk on reading', () => {
     expect(removeGroup(a, 'a').islands).toEqual([]);
     expect(parseTerritories(JSON.parse(JSON.stringify(a)))).toEqual(a);

@@ -124,6 +124,24 @@ export function toggleIsland(
       m.plane !== plane ||
       islands.landmassOf.get(cellId(m.x, m.y)) !== landmass,
   );
+  // assigning also closes the holes cut into the sea around the island
+  const reach = new Set<number>();
+  if (had !== group) {
+    let front = islands.landmasses[landmass]!.cells.map(
+      (r) => [r.x, r.y] as [number, number],
+    );
+    for (let step = 0; step < state.ring; step++) {
+      const next: [number, number][] = [];
+      for (const [cx, cy] of front)
+        for (const [dx, dy] of NEIGHBOURS) {
+          const id = cellId(cx + dx, cy + dy);
+          if (reach.has(id) || islands.landmassOf.has(id)) continue;
+          reach.add(id);
+          next.push([cx + dx, cy + dy]);
+        }
+      front = next;
+    }
+  }
   return {
     ...state,
     islands: had === group ? others : [...others, { plane, x, y, group }],
@@ -131,7 +149,8 @@ export function toggleIsland(
     painted: state.painted.filter(
       (m) =>
         m.plane !== plane ||
-        islands.landmassOf.get(cellId(m.x, m.y)) !== landmass,
+        (islands.landmassOf.get(cellId(m.x, m.y)) !== landmass &&
+          !(m.group === '' && reach.has(cellId(m.x, m.y)))),
     ),
   };
 }

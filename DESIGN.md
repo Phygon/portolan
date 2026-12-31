@@ -1280,7 +1280,8 @@ man selbst **ganze Inseln** benannten Gebieten zu.
   _Zum Gebiet_ (oder _Wie die Insel_ zurück). Von Hand gesetzte Felder
   (`painted`) gelten für Land und Meer und gehen der Insel-Zuordnung vor; das
   Meer ringsum folgt ihnen. Ein Klick mit dem Gebiete-Werkzeug auf die Insel
-  setzt sie wieder als Ganzes. Gemeinsame Verwaltung mehrerer Parteien ist ein
+  setzt sie wieder als Ganzes. Beim Zuordnen verschwinden auch die
+  Aussparungen auf See innerhalb ihres Meeresrings. Gemeinsame Verwaltung mehrerer Parteien ist ein
   Gebiet mit entsprechendem Namen.
 
 - **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
