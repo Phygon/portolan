@@ -382,7 +382,8 @@ export function MapCanvas({
         if (!deleteEmptyCaption) return;
         event.preventDefault();
       }
-      if (event.key === 'Escape') {
+      // already handled: Esc cancels a drag in a tool panel
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         setOverlayTool('none');
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (tool === 'zone' && view.deleteSelectedZone()) {

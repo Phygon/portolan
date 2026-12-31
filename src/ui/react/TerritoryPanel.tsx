@@ -1,9 +1,29 @@
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  type Modifier,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useAtom, useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   addGroup,
   MAX_RING,
+  moveGroup,
   removeGroup,
+  type TerritoryGroup,
   type TerritoryMode,
   type TerritoryState,
 } from '../../render/territory.ts';
@@ -26,6 +46,51 @@ const RINGS = [...Array(MAX_RING + 1).keys()];
 const choice = (on: boolean): string =>
   `h-7 min-h-0 min-w-0 flex-1 justify-center px-0! py-0 text-xs ${on ? 'border-accent! text-accent!' : ''}`;
 
+/** The list is narrow: a row only moves up and down. */
+const restrictToList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+
+/** One row of the list; its colour swatch is the drag handle. */
+function GroupRow({
+  group,
+  children,
+}: {
+  group: TerritoryGroup;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: group.id,
+    attributes: { roleDescription: 'verschiebbar' },
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`relative flex items-center gap-1.5 ${isDragging ? 'z-10 bg-panel' : ''}`}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      {children(
+        <button
+          {...attributes}
+          {...listeners}
+          ref={setActivatorNodeRef}
+          type="button"
+          aria-label={`${group.name} verschieben`}
+          title="Ziehen: Reihenfolge ändern"
+          className="size-3.5 flex-none cursor-grab touch-none rounded-sm border border-line active:cursor-grabbing"
+          style={{ backgroundColor: zoneColor(group.color).hex }}
+        />,
+      )}
+    </div>
+  );
+}
+
 /** Gebiete-Werkzeug: Gruppen, Meeresbreite und Darstellung (DESIGN.md §16). */
 export function TerritoryPanel() {
   const [overlayTool, setOverlayTool] = useAtom(overlayToolAtom);
@@ -37,6 +102,18 @@ export function TerritoryPanel() {
   const change = (next: TerritoryState): void => {
     setState(next);
     saveTerritories(next, report?.summary.game ?? '', window.localStorage);
+  };
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+  const nameOf = (id: string | number): string =>
+    state.groups.find((g) => g.id === id)?.name ?? '';
+  const dragEnd = ({ active, over }: DragEndEvent): void => {
+    const to = state.groups.findIndex((g) => g.id === over?.id);
+    if (to >= 0) change(moveGroup(state, String(active.id), to));
   };
 
   return (
@@ -59,44 +136,75 @@ export function TerritoryPanel() {
         Gebiete
       </span>
       <div id="arealist" className="max-h-44 space-y-1 overflow-y-auto">
-        {state.groups.map((group) => (
-          <div key={group.id} className="flex items-center gap-1.5">
-            <input
-              type="radio"
-              name="areagroup"
-              aria-label={`${group.name} wählen`}
-              checked={group.id === current?.id}
-              onChange={() => setPicked(group.id)}
-            />
-            <span
-              className="size-3.5 flex-none rounded-sm border border-line"
-              style={{ backgroundColor: zoneColor(group.color).hex }}
-            />
-            <input
-              aria-label="Gebietsname"
-              className="h-7 min-w-0 flex-1 rounded-md border border-line bg-control px-2 text-sm text-text outline-none focus:border-accent"
-              maxLength={60}
-              value={group.name}
-              onFocus={() => setPicked(group.id)}
-              onChange={(event) =>
-                change({
-                  ...state,
-                  groups: state.groups.map((g) =>
-                    g.id === group.id ? { ...g, name: event.target.value } : g,
-                  ),
-                })
-              }
-            />
-            <button
-              type="button"
-              aria-label={`${group.name} löschen`}
-              className="cursor-pointer text-muted hover:text-text"
-              onClick={() => change(removeGroup(state, group.id))}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToList]}
+          onDragEnd={dragEnd}
+          accessibility={{
+            screenReaderInstructions: {
+              draggable:
+                'Leertaste nimmt das Gebiet auf, Pfeiltasten verschieben es, Leertaste legt es ab, Esc bricht ab.',
+            },
+            announcements: {
+              onDragStart: ({ active }) => `${nameOf(active.id)} aufgenommen`,
+              onDragOver: ({ active, over }) =>
+                over
+                  ? `${nameOf(active.id)} an der Stelle von ${nameOf(over.id)}`
+                  : undefined,
+              onDragEnd: ({ active }) => `${nameOf(active.id)} abgelegt`,
+              onDragCancel: ({ active }) =>
+                `Verschieben von ${nameOf(active.id)} abgebrochen`,
+            },
+          }}
+        >
+          <SortableContext
+            items={state.groups}
+            strategy={verticalListSortingStrategy}
+          >
+            {state.groups.map((group) => (
+              <GroupRow key={group.id} group={group}>
+                {(handle) => (
+                  <>
+                    <input
+                      type="radio"
+                      name="areagroup"
+                      aria-label={`${group.name} wählen`}
+                      checked={group.id === current?.id}
+                      onChange={() => setPicked(group.id)}
+                    />
+                    {handle}
+                    <input
+                      aria-label="Gebietsname"
+                      className="h-7 min-w-0 flex-1 rounded-md border border-line bg-control px-2 text-sm text-text outline-none focus:border-accent"
+                      maxLength={60}
+                      value={group.name}
+                      onFocus={() => setPicked(group.id)}
+                      onChange={(event) =>
+                        change({
+                          ...state,
+                          groups: state.groups.map((g) =>
+                            g.id === group.id
+                              ? { ...g, name: event.target.value }
+                              : g,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={`${group.name} löschen`}
+                      className="cursor-pointer text-muted hover:text-text"
+                      onClick={() => change(removeGroup(state, group.id))}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </GroupRow>
+            ))}
+          </SortableContext>
+        </DndContext>
       </div>
       {current && (
         <ColorStrip
@@ -152,8 +260,9 @@ export function TerritoryPanel() {
         ))}
       </div>
       <p className="text-[11px] leading-snug text-muted text-pretty">
-        Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen ·
-        Rechts-Drag: verschieben · Esc oder Rechtsklick: beenden
+        Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen · Farbfeld
+        ziehen: Reihenfolge · Rechts-Drag: Karte verschieben · Esc oder
+        Rechtsklick: beenden
       </p>
     </section>
   );

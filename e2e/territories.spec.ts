@@ -65,3 +65,45 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await expect.poll(book).toEqual([1, 'fill']);
   expect(errors).toEqual([]);
 });
+
+test('Gebiete: Reihenfolge per Farbfeld ziehen', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'karte.cr',
+    mimeType: 'text/plain',
+    buffer: report(),
+  });
+  await expect(page.locator('aside')).toContainText('karte.cr');
+  await page.locator('#areatool').click();
+  for (let i = 0; i < 3; i++) await page.locator('#area-add').click();
+  const names = () =>
+    page
+      .getByLabel('Gebietsname')
+      .evaluateAll((inputs) =>
+        inputs.map((input) => (input as HTMLInputElement).value),
+      );
+  const handle = (n: number) =>
+    page.getByRole('button', { name: `Gebiet ${n} verschieben` });
+
+  const from = (await handle(3).boundingBox())!;
+  const to = (await handle(1).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect.poll(names).toEqual(['Gebiet 3', 'Gebiet 1', 'Gebiet 2']);
+
+  // the keyboard: pick up, move, drop; Esc cancels and keeps the tool open
+  const step = async (key: string) => {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(250); // dnd-kit measures between the steps
+  };
+  await handle(3).focus();
+  for (const key of ['Space', 'ArrowDown', 'Space']) await step(key);
+  await expect.poll(names).toEqual(['Gebiet 1', 'Gebiet 3', 'Gebiet 2']);
+  for (const key of ['Space', 'ArrowDown', 'Escape']) await step(key);
+  expect(await names()).toEqual(['Gebiet 1', 'Gebiet 3', 'Gebiet 2']);
+  await expect(page.locator('#areapanel')).toBeVisible();
+});

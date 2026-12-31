@@ -69,6 +69,20 @@ export function addGroup(state: TerritoryState, id: string): TerritoryState {
   return { ...state, groups: [...state.groups, { id, name, color }] };
 }
 
+/** Put a group at another place in the list and legend. */
+export function moveGroup(
+  state: TerritoryState,
+  id: string,
+  to: number,
+): TerritoryState {
+  const from = state.groups.findIndex((g) => g.id === id);
+  const at = Math.max(0, Math.min(state.groups.length - 1, to));
+  if (from < 0 || from === at) return state;
+  const groups = [...state.groups];
+  groups.splice(at, 0, ...groups.splice(from, 1));
+  return { ...state, groups };
+}
+
 export function removeGroup(state: TerritoryState, id: string): TerritoryState {
   return {
     ...state,

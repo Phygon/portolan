@@ -11,6 +11,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2026-12-31
 
+- **Gebiete:** Die Reihenfolge in Liste und Legende lässt sich durch Ziehen am Farbfeld ändern
 - **Inseln:**
   - Liegen mehrere Inselnamen auf einer Landmasse, hat jeder seinen eigenen Teil
   - Jedes Feld gehört zum nächstgelegenen Namen; Markieren, Umbenennen und Gebiete gelten je Teil

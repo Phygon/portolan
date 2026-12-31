@@ -1276,6 +1276,9 @@ man selbst **ganze Inseln** benannten Gebieten zu (Teile einer Insel: später).
 - **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
   ein zweiter Klick nimmt sie heraus. Klick oder Drag auf bekanntem Meer malt
   Felder dazu oder weg. Rechtsklick oder Esc beendet, wie bei Zonen und Pins.
+- **Reihenfolge** (decided 2026-12-31): Ziehen am Farbfeld sortiert die Liste im
+  Panel und damit die Legende (`@dnd-kit`; per Tastatur Leertaste, Pfeile,
+  Leertaste, Esc bricht ab).
 - **Fläche** (`src/render/territory.ts`, pure): die Inseln plus 0–5 Felder Meer
   (Vorgabe 2). Jedes Meerfeld gehört der nächsten Insel, auch einer nicht
   zugeordneten (dann bleibt es frei). Gleiche Gebiete verschmelzen.
