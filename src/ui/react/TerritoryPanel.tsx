@@ -38,14 +38,26 @@ import {
   territoryGroupAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-import { Button, Input, PanelTitle, Tooltip } from './primitives.tsx';
+import {
+  Button,
+  Input,
+  PanelTitle,
+  RadioGroup,
+  RadioGroupItem,
+  ToggleGroup,
+  Tooltip,
+} from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
-const MODES: readonly [TerritoryMode, string][] = [
-  ['rim', 'Saum'],
-  ['fill', 'Fläche'],
+const MODES: readonly { value: TerritoryMode; label: string }[] = [
+  { value: 'rim', label: 'Saum' },
+  { value: 'fill', label: 'Fläche' },
 ];
-const RINGS = [...Array(MAX_RING + 1).keys()];
+const RINGS = [...Array(MAX_RING + 1).keys()].map((ring) => ({
+  value: ring,
+  label: String(ring),
+  ariaLabel: `${ring} Felder Meer`,
+}));
 
 /** The list is narrow: a row only moves up and down. */
 const restrictToList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -127,7 +139,20 @@ export function TerritoryPanel() {
   return (
     <ToolPanel id="areapanel" label="Gebiete-Werkzeug" active={active}>
       <PanelTitle>Gebiete</PanelTitle>
-      <div id="arealist" className="max-h-44 space-y-1 overflow-y-auto">
+      <RadioGroup
+        id="arealist"
+        aria-label="Gewähltes Gebiet"
+        className="-m-1 max-h-44 space-y-1 overflow-y-auto p-1"
+        value={current?.id ?? ''}
+        onValueChange={(id) => setPicked(id as string)}
+        onKeyDown={(event) => {
+          // Pfeile wandern nur zwischen den Radios: Namensfeld und
+          // Ziehgriff stehen auch in der Gruppe und brauchen sie selbst
+          const target = event.target as HTMLElement;
+          if (target.getAttribute('role') !== 'radio')
+            event.preventBaseUIHandler();
+        }}
+      >
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -166,12 +191,9 @@ export function TerritoryPanel() {
               >
                 {(handle) => (
                   <>
-                    <input
-                      type="radio"
-                      name="areagroup"
+                    <RadioGroupItem
+                      value={group.id}
                       aria-label={`${group.name} wählen`}
-                      checked={group.id === current?.id}
-                      onChange={() => setPicked(group.id)}
                     />
                     {handle}
                     <Input
@@ -207,7 +229,7 @@ export function TerritoryPanel() {
             ))}
           </SortableContext>
         </DndContext>
-      </div>
+      </RadioGroup>
       {current && (
         <ColorStrip
           id="areacolors"
@@ -237,32 +259,21 @@ export function TerritoryPanel() {
       </Button>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <span className="w-10">Meer</span>
-        {RINGS.map((ring) => (
-          <Button
-            variant="outline"
-            key={ring}
-            aria-label={`${ring} Felder Meer`}
-            aria-pressed={state.ring === ring}
-            size="chip"
-            onClick={() => change({ ...state, ring })}
-          >
-            {ring}
-          </Button>
-        ))}
+        <ToggleGroup
+          label="Meer"
+          value={state.ring}
+          options={RINGS}
+          onValueChange={(ring) => change({ ...state, ring })}
+        />
       </div>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <span className="w-10">Farbe</span>
-        {MODES.map(([mode, label]) => (
-          <Button
-            variant="outline"
-            key={mode}
-            aria-pressed={state.mode === mode}
-            size="chip"
-            onClick={() => change({ ...state, mode })}
-          >
-            {label}
-          </Button>
-        ))}
+        <ToggleGroup
+          label="Farbe"
+          value={state.mode}
+          options={MODES}
+          onValueChange={(mode) => change({ ...state, mode })}
+        />
       </div>
       <p className="text-[11px] leading-snug text-muted text-pretty">
         Klick auf Insel: zuordnen · auf Meer: malen oder wegnehmen · Farbfeld

@@ -1,4 +1,5 @@
 import { atom } from 'jotai';
+import { selectAtom } from 'jotai/utils';
 
 import type { CrSummary } from './cr/parse.ts';
 import type { Region } from './model.ts';
@@ -68,3 +69,12 @@ function initialViewSettings(): ViewSettings {
 
 /** Sicht- und Sidebar-Einstellungen; die vorhandene localStorage-Form bleibt nutzbar. */
 export const viewSettingsAtom = atom<ViewSettings>(initialViewSettings());
+
+/** Die Settings ohne die Auf/Zu-Zustände der Seitenleiste: wer Karten
+    zeichnet, soll beim Falten nicht neu rechnen. */
+export const mapSettingsAtom = selectAtom(
+  viewSettingsAtom,
+  ({ reportOpen, regionOpen, terrainOpen, minimapOpen, ...rest }) => rest,
+  (a, b) =>
+    (Object.keys(a) as (keyof typeof a)[]).every((key) => a[key] === b[key]),
+);

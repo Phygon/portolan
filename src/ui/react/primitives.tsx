@@ -1,13 +1,24 @@
 import { Button as BaseButton } from '@base-ui/react/button';
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox';
+import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Menubar as BaseMenubar } from '@base-ui/react/menubar';
 import { Popover as BasePopover } from '@base-ui/react/popover';
+import { Radio as BaseRadio } from '@base-ui/react/radio';
+import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { Select as BaseSelect } from '@base-ui/react/select';
+import { Toggle as BaseToggle } from '@base-ui/react/toggle';
+import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
-import { Check, ChevronsUpDown, Circle, CircleDot } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  ChevronsUpDown,
+  Circle,
+  CircleDot,
+} from 'lucide-react';
 import {
   type ComponentProps,
   type ComponentPropsWithoutRef,
@@ -29,8 +40,11 @@ export const buttonVariants = cva(
           'border-line bg-control text-text hover:bg-line aria-pressed:border-accent aria-pressed:text-accent',
         ghost:
           'cursor-pointer border-transparent text-muted hover:bg-line hover:text-text',
+        plain: 'cursor-pointer border-transparent',
+        link: 'cursor-pointer border-transparent underline hover:text-text',
       },
       size: {
+        inline: 'h-auto border-0 p-0 text-left text-xs',
         default: 'h-8 justify-center px-2.5 text-sm',
         sm: 'h-8 justify-center px-2.5 text-xs',
         icon: 'size-8 justify-center',
@@ -61,6 +75,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   },
 );
 
+/** Runder Farbknopf: Farbwahl und Zeigen/Verstecken. */
+export const swatchClass =
+  'flex size-5 flex-none cursor-pointer items-center justify-center rounded-full border border-line focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2';
+
+export const Swatch = forwardRef<
+  HTMLButtonElement,
+  Omit<ButtonProps, 'variant' | 'size'>
+>(function Swatch({ className, ...props }, ref) {
+  return (
+    <BaseButton ref={ref} className={cn(swatchClass, className)} {...props} />
+  );
+});
+
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return (
     <input
@@ -83,6 +110,117 @@ export function ButtonGroup({ children }: { children: ReactNode }) {
     >
       {children}
     </div>
+  );
+}
+
+/** Verbundene Knöpfe, von denen genau einer gedrückt ist. */
+export function ToggleGroup<T extends string | number>({
+  label,
+  value,
+  options,
+  onValueChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; ariaLabel?: string }[];
+  onValueChange: (value: T) => void;
+}) {
+  return (
+    <BaseToggleGroup
+      aria-label={label}
+      className="flex min-w-0 flex-1"
+      value={[String(value)]}
+      onValueChange={(next) => {
+        // erneutes Klicken auf den gedrückten Knopf ändert nichts
+        const picked = options.find((o) => String(o.value) === next[0]);
+        if (picked) onValueChange(picked.value);
+      }}
+    >
+      {options.map((option) => (
+        <BaseToggle
+          key={option.value}
+          value={String(option.value)}
+          aria-label={option.ariaLabel}
+          className={cn(
+            buttonVariants({ variant: 'outline', size: 'chip' }),
+            'relative rounded-none first:rounded-l-md last:rounded-r-md not-first:-ml-px aria-pressed:z-10 focus-visible:z-20',
+          )}
+        >
+          {option.label}
+        </BaseToggle>
+      ))}
+    </BaseToggleGroup>
+  );
+}
+
+export const RadioGroup = BaseRadioGroup;
+
+/** Dieselben Kreise wie die Radio-Einträge im Menü, nur größer. */
+export function RadioGroupItem({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof BaseRadio.Root>, 'className'> & {
+  className?: string;
+}) {
+  return (
+    <BaseRadio.Root
+      nativeButton
+      render={<button type="button" />}
+      className={cn(
+        'flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 data-[checked]:text-accent',
+        className,
+      )}
+      {...props}
+    >
+      <BaseRadio.Indicator
+        keepMounted
+        className="data-[checked]:hidden"
+        render={<Circle size={16} aria-hidden="true" />}
+      />
+      <BaseRadio.Indicator className="relative flex">
+        <Circle size={16} aria-hidden="true" />
+        <span className="absolute inset-0 m-auto size-1 rounded-full bg-current" />
+      </BaseRadio.Indicator>
+    </BaseRadio.Root>
+  );
+}
+
+export const Collapsible = BaseCollapsible.Root;
+
+export function CollapsibleTrigger({
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof BaseCollapsible.Trigger>, 'className'> & {
+  className?: string;
+}) {
+  return (
+    <BaseCollapsible.Trigger
+      className={cn(
+        'group flex w-full cursor-pointer items-center gap-1.5 text-left focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2',
+        className,
+      )}
+      {...props}
+    >
+      <ChevronRight
+        size={14}
+        aria-hidden="true"
+        className="flex-none transition-transform group-data-[panel-open]:rotate-90 motion-reduce:transition-none"
+      />
+      {children}
+    </BaseCollapsible.Trigger>
+  );
+}
+
+/** Bleibt eingehängt, damit Canvas und Listen zugeklappt weiterleben. */
+export function CollapsibleContent({ children }: { children: ReactNode }) {
+  return (
+    <BaseCollapsible.Panel
+      keepMounted
+      className="h-[var(--collapsible-panel-height)] overflow-clip [overflow-clip-margin:4px] transition-[height] duration-150 ease-out data-[ending-style]:h-0 data-[starting-style]:h-0 motion-reduce:transition-none"
+    >
+      {children}
+    </BaseCollapsible.Panel>
   );
 }
 

@@ -16,7 +16,7 @@ import {
   zoneColorAtom,
 } from '../../state.ts';
 import { ColorStrip } from './ColorStrip.tsx';
-import { Button, Input, PanelTitle, Tooltip } from './primitives.tsx';
+import { Button, Input, PanelTitle, Swatch, Tooltip } from './primitives.tsx';
 import { ToolPanel } from './ToolPanel.tsx';
 
 function countText(
@@ -99,10 +99,9 @@ export function ZonePanel() {
               }`}
             >
               <Tooltip label={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}>
-                <button
-                  type="button"
+                <Swatch
                   aria-label={zone.hidden ? 'Zone zeigen' : 'Zone verstecken'}
-                  className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
+                  className="size-4"
                   style={{
                     borderColor: colorInfo.hex,
                     backgroundColor: zone.hidden
@@ -116,12 +115,13 @@ export function ZonePanel() {
                   ) : (
                     <Eye size={10} aria-hidden="true" />
                   )}
-                </button>
+                </Swatch>
               </Tooltip>
               <Tooltip label="Klick zentriert die Karte auf die Zone">
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
+                <Button
+                  variant="plain"
+                  size="inline"
+                  className="min-w-0 flex-1 tabular-nums"
                   onClick={() => {
                     if (!view) return;
                     view.selectZone(zone.id);
@@ -130,8 +130,8 @@ export function ZonePanel() {
                     view.centerOn(px, py);
                   }}
                 >
-                  {label}
-                </button>
+                  <span className="truncate">{label}</span>
+                </Button>
               </Tooltip>
               <Tooltip label="Zone löschen">
                 <Button
@@ -218,10 +218,9 @@ export function PinPanel() {
               }`}
             >
               <Tooltip label={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}>
-                <button
-                  type="button"
+                <Swatch
                   aria-label={pin.hidden ? 'Pin zeigen' : 'Pin verstecken'}
-                  className="flex size-4 flex-none cursor-pointer items-center justify-center rounded-full border"
+                  className="size-4"
                   style={{
                     borderColor: colorInfo.hex,
                     backgroundColor: pin.hidden ? 'transparent' : colorInfo.hex,
@@ -233,12 +232,13 @@ export function PinPanel() {
                   ) : (
                     <Eye size={10} aria-hidden="true" />
                   )}
-                </button>
+                </Swatch>
               </Tooltip>
               <Tooltip label="Klick zentriert die Karte auf den Pin">
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs tabular-nums"
+                <Button
+                  variant="plain"
+                  size="inline"
+                  className="min-w-0 flex-1 tabular-nums"
                   onClick={() => {
                     if (!view) return;
                     view.selectPin(pin.id);
@@ -246,8 +246,8 @@ export function PinPanel() {
                     view.centerOn(px, py);
                   }}
                 >
-                  {label}
-                </button>
+                  <span className="truncate">{label}</span>
+                </Button>
               </Tooltip>
               <Tooltip label="Pin löschen">
                 <Button

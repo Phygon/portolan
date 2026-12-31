@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Minimap } from '../../render/minimap.ts';
 import {
+  mapSettingsAtom,
   mapViewAtom,
   planeAtom,
   reportAtom,
   statusAtom,
   viewportAtom,
-  viewSettingsAtom,
 } from '../../state.ts';
 import { Button } from './primitives.tsx';
 
@@ -28,7 +28,7 @@ export function MinimapPanel() {
   const report = useAtomValue(reportAtom);
   const plane = useAtomValue(planeAtom);
   const viewport = useAtomValue(viewportAtom);
-  const settings = useAtomValue(viewSettingsAtom);
+  const settings = useAtomValue(mapSettingsAtom);
   const setStatus = useSetAtom(statusAtom);
   const canDetach =
     typeof window.documentPictureInPicture?.requestWindow === 'function';

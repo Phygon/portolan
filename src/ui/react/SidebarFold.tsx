@@ -1,6 +1,12 @@
+import { cn } from 'cn';
 import { useAtomValue, useSetAtom } from 'jotai';
 import type { ReactNode } from 'react';
 import { viewSettingsAtom } from '../../state.ts';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './primitives.tsx';
 
 type FoldSetting = 'reportOpen' | 'regionOpen' | 'terrainOpen' | 'minimapOpen';
 
@@ -12,13 +18,12 @@ interface SidebarFoldProps {
   children: ReactNode;
 }
 
-/* Kleine Großbuchstaben-Label mit Dreieck, das beim Aufklappen kippt. Der
-   erste Fold der Seitenleiste braucht keinen Top-Margin: das p-3 des <aside>
-   ist schon der Abstand. */
-const FOLD_SUMMARY =
-  "mt-3 mb-1.5 flex cursor-pointer list-none items-center gap-1.5 text-[12px] tracking-[0.08em] text-muted uppercase [&::-webkit-details-marker]:hidden before:size-0 before:border-4 before:border-transparent before:border-l-current before:transition-transform before:duration-[120ms] before:ease-[ease] before:content-[''] [details[open]>&]:before:rotate-90 [#side>div>details:first-of-type>&]:mt-0";
+/* Kleine Großbuchstaben-Label. Der Bericht sitzt direkt unter der Minimap
+   und braucht keinen Top-Margin. */
+const FOLD_TRIGGER =
+  'mt-3 mb-1.5 text-[12px] tracking-[0.08em] text-muted uppercase';
 
-/** Die Legacy-Folds bleiben nativ semantic und speichern ihren Zustand. */
+/** Die Abschnitte der Seitenleiste speichern ihren Zustand. */
 export function SidebarFold({
   id,
   title,
@@ -31,23 +36,25 @@ export function SidebarFold({
   const open = settings[setting];
 
   const fold = (
-    <details
+    <Collapsible
       id={id}
       open={open}
-      onToggle={(event) => {
-        const next = event.currentTarget.open;
-        if (next === open) return;
-        setSettings((current) => ({ ...current, [setting]: next }));
-      }}
+      onOpenChange={(next) =>
+        setSettings((current) => ({ ...current, [setting]: next }))
+      }
     >
-      <summary
+      <CollapsibleTrigger
         title={`${title} ein- und ausklappen`}
-        className={`${FOLD_SUMMARY} ${action ? 'pr-8' : ''}`}
+        className={cn(
+          FOLD_TRIGGER,
+          id === 'reportbox' && 'mt-0',
+          action && 'pr-8',
+        )}
       >
         {title}
-      </summary>
-      {children}
-    </details>
+      </CollapsibleTrigger>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
   );
 
   if (!action) return fold;

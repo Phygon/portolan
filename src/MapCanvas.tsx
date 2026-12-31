@@ -17,6 +17,7 @@ import {
   hoveredRegionAtom,
   islandRenamesAtom,
   loadingAtom,
+  mapSettingsAtom,
   mapViewAtom,
   markedRegionsAtom,
   overlayToolAtom,
@@ -29,7 +30,6 @@ import {
   statusAtom,
   terrainSpritesAtom,
   viewportAtom,
-  viewSettingsAtom,
 } from './state.ts';
 import { ContextMenu, type ContextMenuState } from './ui/react/ContextMenu.tsx';
 import { useFileDrop } from './ui/react/useFileDrop.ts';
@@ -63,7 +63,7 @@ export function MapCanvas({
   const [view, setView] = useState<MapView | null>(null);
   const report = useAtomValue(reportAtom);
   const plane = useAtomValue(planeAtom);
-  const settings = useAtomValue(viewSettingsAtom);
+  const settings = useAtomValue(mapSettingsAtom);
   const loading = useAtomValue(loadingAtom);
   const exporting = useAtomValue(exportingAtom);
   const exportProgress = useAtomValue(exportProgressAtom);

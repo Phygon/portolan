@@ -7,11 +7,11 @@ import type { MapView } from '../../render/map-view.ts';
 import type { TerrainSprites } from '../../render/sprites.ts';
 import {
   islandRenamesAtom,
+  mapSettingsAtom,
   markedRegionsAtom,
   reportAtom,
   selectedRegionAtom,
   terrainSpritesAtom,
-  viewSettingsAtom,
 } from '../../state.ts';
 
 import { SidebarFold } from './SidebarFold.tsx';
@@ -50,7 +50,7 @@ interface TerrainLegendProps {
 export function TerrainLegend({ viewRef }: TerrainLegendProps) {
   const report = useAtomValue(reportAtom);
   const selected = useAtomValue(selectedRegionAtom);
-  const settings = useAtomValue(viewSettingsAtom);
+  const settings = useAtomValue(mapSettingsAtom);
   const sprites = useAtomValue(terrainSpritesAtom);
   const marked = useAtomValue(markedRegionsAtom);
   // Renames must refresh the island name in the fold title as well.

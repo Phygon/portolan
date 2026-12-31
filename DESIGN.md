@@ -416,9 +416,10 @@ Overview-Bake, und `minimapOpen` bleibt persistiert. Der Popout-Slice (2026-12-2
 öffnet die Minimap per Document Picture-in-Picture in einem frischen Canvas mit
 `{ fill: true }`. Sidebar und Popout teilen dieselbe `MapView`; Refresh-Hooks
 aktualisieren beide, Resize und `pagehide` werden behandelt. Ohne API ist der
-Button ausgeblendet. Die Minimap-Aktion liegt außerhalb des `<summary>`, damit
-kein interaktives Element im nativen Fold-Header steht; sie ist vertikal am
-Fold-Header zentriert und bleibt auch bei geschlossenem Fold sichtbar. Der
+Button ausgeblendet. Die Minimap-Aktion liegt außerhalb des Fold-Triggers,
+damit nicht zwei Knöpfe ineinander stecken; sie ist vertikal am Fold-Header
+zentriert und bleibt auch bei geschlossenem Fold sichtbar. Folds sind Base-UI-
+`Collapsible` (2026-12-31): animiert, der Inhalt bleibt zugeklappt eingehängt. Der
 Versionshistorie-Dialog ist als
 `src/ui/react/ChangelogDialog.tsx` mit Base UI in der React-Shell umgesetzt;
 `src/changelog.ts` bleibt der Pure-Parser für den `?raw`-Import. Der

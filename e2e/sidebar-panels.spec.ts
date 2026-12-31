@@ -41,7 +41,7 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
   await expect(page.locator('#detail')).toContainText('(0, 0) · Ebene 0');
   await expect(page.locator('#detail')).toContainText('Insel Zwei');
   await expect(page.locator('#region-tags')).toHaveCount(0);
-  await expect(page.locator('#legendbox > summary')).toHaveText(
+  await expect(page.locator('#legendbox > button')).toHaveText(
     'Terrain · Insel Zwei',
   );
   await expect(page.locator('#legend li')).toHaveCount(2);
@@ -52,18 +52,30 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
     '1',
   );
 
-  await page.locator('#regionbox > summary').click();
-  await expect(page.locator('#regionbox')).toHaveJSProperty('open', false);
-  await page.locator('#legendbox > summary').click();
-  await expect(page.locator('#legendbox')).toHaveJSProperty('open', false);
+  await page.locator('#regionbox > button').click();
+  await expect(page.locator('#regionbox > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await page.locator('#legendbox > button').click();
+  await expect(page.locator('#legendbox > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
 
   await page.waitForTimeout(600);
   await page.reload();
   await expect(page.locator('aside')).toContainText('tiny2.cr', {
     timeout: 15_000,
   });
-  await expect(page.locator('#regionbox')).toHaveJSProperty('open', false);
-  await expect(page.locator('#legendbox')).toHaveJSProperty('open', false);
+  await expect(page.locator('#regionbox > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(page.locator('#legendbox > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   expect(errors).toEqual([]);
 });
 
@@ -78,7 +90,10 @@ test('React-Bericht faltet sich und die Ebenenauswahl ist ein Base-UI-Select', a
 
   const reportFold = page.locator('#reportbox');
   const planeSelect = page.locator('#plane-select');
-  await expect(reportFold).toHaveJSProperty('open', true);
+  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(planeSelect).toHaveText('Ebene 0');
 
   const reportDetails = page.locator('#report-detail');
@@ -100,18 +115,27 @@ test('React-Bericht faltet sich und die Ebenenauswahl ist ein Base-UI-Select', a
   await page.getByRole('option', { name: 'Ebene 1', exact: true }).click();
   await expect(planeSelect).toHaveText('Ebene 1');
 
-  await reportFold.locator('summary').click();
-  await expect(reportFold).toHaveJSProperty('open', false);
+  await reportFold.locator(':scope > button').click();
+  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await expect(planeSelect).toBeHidden();
   await page.waitForTimeout(600);
   await page.reload();
   await expect(page.locator('aside')).toContainText('tiny.cr', {
     timeout: 15_000,
   });
-  await expect(reportFold).toHaveJSProperty('open', false);
+  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
 
-  await reportFold.locator('summary').click();
-  await expect(reportFold).toHaveJSProperty('open', true);
+  await reportFold.locator(':scope > button').click();
+  await expect(reportFold.locator(':scope > button')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(planeSelect).toHaveText('Ebene 1');
   await planeSelect.focus();
   await page.keyboard.press('Enter');

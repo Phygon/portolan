@@ -259,14 +259,14 @@ export function IslandPanel() {
         {former !== undefined && (
           <p className="flex items-center gap-2 text-xs text-muted">
             früher: {renameName(former)}
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="inline"
               id="islandformer"
-              className="cursor-pointer underline"
               onClick={takeOver}
             >
               übernehmen
-            </button>
+            </Button>
           </p>
         )}
       </form>

@@ -45,7 +45,7 @@ test('React-Auswahl: Panel, Drag, Ebenen und PNG-Bereich', async ({ page }) => {
   if (!selectedButtonBox) throw new Error('Auswahl-Schaltfläche nicht messbar');
   expect(selectedButtonBox.y).toBe(firstButtonBox.y);
   await expect(page.locator('#select-to-zone')).toBeEnabled();
-  await expect(page.locator('#legendbox > summary')).toHaveText(
+  await expect(page.locator('#legendbox > button')).toHaveText(
     'Terrain · Auswahl (6 Hex)',
   );
   await page.locator('#select-invert').click();
