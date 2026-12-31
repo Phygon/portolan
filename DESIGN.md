@@ -1277,6 +1277,9 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
   Spirale des Mahlstroms dreht sich, über dem aktiven Vulkan steigen
   Rauchkringel auf (`drawChartMotion`). _Animationen anzeigen_ gilt wie in
   „Klassisch“; Export und Minimap zeigen das Standbild.
+- **Schaukelnde Zeichen** (decided 2026-12-31, beide Stile): Schiffe auf
+  Ozean (auch an der Küste) wiegen sich, Seeschlangen und Drachen heben und
+  senken sich; Untote, Häfen und Schiffe in Landregionen stehen still.
 - **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
   (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
   Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.

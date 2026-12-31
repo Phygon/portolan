@@ -54,12 +54,11 @@ test('Menüitems sind kompakt', async ({ page }) => {
     visibleMenu.getByRole('group', { name: 'Kartenstil', exact: true }),
   ).toHaveCSS('row-gap', 'normal');
   await expect(
-    visibleMenu.getByRole('group', { name: 'Karte', exact: true }),
+    visibleMenu.getByRole('group', { name: 'Beschriftung', exact: true }),
   ).toHaveCSS('row-gap', 'normal');
-  await expect(visibleMenu.getByText('Karte', { exact: true })).toHaveCSS(
-    'padding-bottom',
-    '4px',
-  );
+  await expect(
+    visibleMenu.getByText('Beschriftung', { exact: true }),
+  ).toHaveCSS('padding-bottom', '4px');
   await expect(visibleMenu.locator('.overflow-y-auto')).toHaveCSS(
     'row-gap',
     '4px',

@@ -159,6 +159,12 @@ const MONSTER_LOOK = {
   seaserpent: { color: '#6ee7a8', ink: '#1f5c46' },
   undead: { color: '#c9b6ff', ink: '#3a2410' },
 } as const;
+/** Sway of the ship and monster signs: screen px up/down, tilt in radians. */
+const SWAY = {
+  ship: { lift: 1.2, tilt: 0.09, ms: 3_600 },
+  seaserpent: { lift: 3, tilt: 0.05, ms: 5_200 },
+  dragon: { lift: 2.5, tilt: 0, ms: 4_400 },
+} as const;
 const MAX_SCALE = 8;
 // Below this a hex is a dozen device pixels wide: terrain tiles would be an
 // unreadable smear and a landmass outline costs a 37k-edge stroke nobody sees.
@@ -2351,6 +2357,34 @@ export class MapView {
     const monsters = monsterIcons();
     const { badge, signs } = this.theme;
     const inkSigns = signs === 'ink';
+    const animate = this.showWhirls && CELL_W * s >= DETAIL_MIN_PX;
+    const now = performance.now();
+    let moved = false;
+    /** Draws the sign at `(x, y)`, swaying around that point. */
+    const sway = (
+      kind: keyof typeof SWAY | null,
+      region: Region,
+      x: number,
+      y: number,
+      paint: () => void,
+    ): void => {
+      if (!animate || kind === null) {
+        paint();
+        return;
+      }
+      const { lift, tilt, ms } = SWAY[kind];
+      // per-hex offset so a fleet does not move in lockstep
+      const offset =
+        (((region.x * 73856093) ^ (region.y * 19349663)) >>> 0) % 97;
+      const a = (now / ms + offset / 97) * 2 * Math.PI;
+      ctx.save();
+      ctx.translate(x, y + (Math.sin(a) * lift) / s);
+      ctx.rotate(Math.cos(a) * tilt);
+      ctx.translate(-x, -y);
+      paint();
+      ctx.restore();
+      moved = true;
+    };
 
     for (const region of this.regions) {
       const { px, py } = cellToPixel(region.x, region.y);
@@ -2394,15 +2428,19 @@ export class MapView {
       const apart = kind && shipShown ? SHARED_SLOT_PX / s : 0;
       if (kind) {
         const look = MONSTER_LOOK[kind];
-        drawFilledIcon(
-          ctx,
-          monsters[kind],
-          c.px - (apart || SLOT_BUILDING_X),
-          c.py + SLOT_SHIP_Y,
-          s,
-          MONSTER_ICON_PX,
-          inkSigns ? look.ink : look.color,
-          inkSigns ? '#f3e8cb' : undefined,
+        const x = c.px - (apart || SLOT_BUILDING_X);
+        const y = c.py + SLOT_SHIP_Y;
+        sway(kind === 'undead' ? null : kind, region, x, y, () =>
+          drawFilledIcon(
+            ctx,
+            monsters[kind],
+            x,
+            y,
+            s,
+            MONSTER_ICON_PX,
+            inkSigns ? look.ink : look.color,
+            inkSigns ? '#f3e8cb' : undefined,
+          ),
         );
       }
 
@@ -2418,9 +2456,21 @@ export class MapView {
           const y = c.py + SLOT_SHIP_Y;
           const x = c.px + apart;
           const hull = shipIcon(ship.typ);
-          if (inkSigns) drawSign(ctx, hull, x, y, s);
-          else
-            drawFilledIcon(ctx, icons[hull], x, y, s, SHIP_ICON_PX, '#eef4f8');
+          // on water, coastal or open; in a land region it lies still
+          const afloat = region.terrain === 'ocean';
+          sway(afloat ? 'ship' : null, region, x, y, () => {
+            if (inkSigns) drawSign(ctx, hull, x, y, s);
+            else
+              drawFilledIcon(
+                ctx,
+                icons[hull],
+                x,
+                y,
+                s,
+                SHIP_ICON_PX,
+                '#eef4f8',
+              );
+          });
           if (ship.anzahl > 1) {
             // badge right of the ship icon, in screen space at the icon's slot
             ctx.save();
@@ -2440,6 +2490,7 @@ export class MapView {
         }
       }
     }
+    if (moved) this.ensureOverlayAnim(true);
   }
 
   /**
