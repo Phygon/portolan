@@ -992,8 +992,58 @@ function grow(c: Off, g: Growth, places: readonly Place[], seed: number): void {
     });
 }
 
+function spiral(c: Ctx, turn: number): void {
+  c.lineWidth = 1.2;
+  c.beginPath();
+  for (let a = 0; a < 17; a += 0.25) {
+    const r = 2 + a * 1.1;
+    const at = a + turn * 2 * Math.PI;
+    c.lineTo(32 + Math.cos(at) * r, 32 + Math.sin(at) * r * 0.9);
+  }
+  c.stroke();
+}
+
+/**
+ * The moving ink of a hex in its 64 px box at `(x, y)`: the whirlpool turns,
+ * the volcano's smoke rises. `t` runs 0..1 through one loop.
+ */
+export function drawChartMotion(
+  ctx: Ctx,
+  terrain: 'mahlstrom' | 'volcanoActive',
+  x: number,
+  y: number,
+  size: number,
+  t: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / CELL_W, size / CELL_W);
+  ctx.strokeStyle = INK;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (terrain === 'mahlstrom') spiral(ctx, t);
+  else {
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 3; i++) {
+      // a curl grows as it rises from the crater and fades out
+      const p = (t + i / 3) % 1;
+      ctx.globalAlpha = Math.min(1, p * 5) * (1 - p);
+      ctx.beginPath();
+      ctx.arc(
+        32 + Math.sin(p * 5 + i * 2) * 4,
+        12 - p * 14,
+        2 + p * 4,
+        Math.PI * (0.8 + p),
+        Math.PI * (2.3 + p),
+      );
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /** Terrain that is drawn as one scene of its own. */
-function scene(c: Off, terrain: Terrain): void {
+function scene(c: Off, terrain: Terrain, animated = false): void {
   switch (terrain) {
     case 'packice':
     case 'icefloe':
@@ -1004,7 +1054,8 @@ function scene(c: Off, terrain: Terrain): void {
     case 'volcano':
     case 'volcanoActive':
       peak(c, 32, 27, 14, 15, terrain === 'volcano' ? '#d8c39e' : '#dd9c6c');
-      if (terrain === 'volcanoActive') {
+      // animated, the smoke is drawChartMotion's
+      if (terrain === 'volcanoActive' && !animated) {
         curve(c, 32, 11, 24, 8, 31, 4, 1.2);
         curve(c, 33, 11, 42, 8, 36, 3, 1.2);
       }
@@ -1013,16 +1064,9 @@ function scene(c: Off, terrain: Terrain): void {
     case 'fogDense':
       for (const y of [18, 23, 50]) curve(c, 18, y, 32, y - 5, 46, y, 0.8);
       break;
-    case 'mahlstrom': {
-      c.lineWidth = 1.2;
-      c.beginPath();
-      for (let a = 0; a < 17; a += 0.25) {
-        const r = 2 + a * 1.1;
-        c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r * 0.9);
-      }
-      c.stroke();
+    case 'mahlstrom':
+      spiral(c, 0);
       break;
-    }
   }
 }
 
@@ -1129,6 +1173,8 @@ export function drawChartCell(
   y: number,
   size: number,
   tilePx: number,
+  /** leave out what drawChartMotion draws every frame */
+  animated = false,
 ): void {
   const bucket = pickBucket(tilePx);
   const pad = (CHART_PAD * size) / CELL_W;
@@ -1148,7 +1194,8 @@ export function drawChartCell(
   if (SEA.has(terrain)) {
     const land = mask(isLand);
     put(`sea:${color}:${land}`, (c) => paintSea(c, color, land));
-    if (terrain === 'mahlstrom') put('whirl', (c) => scene(c, terrain));
+    if (terrain === 'mahlstrom' && !animated)
+      put('whirl', (c) => scene(c, terrain));
     return;
   }
 
@@ -1163,10 +1210,11 @@ export function drawChartCell(
     });
     return;
   }
-  put(`${terrain}:${same}`, (c) => {
+  const still = animated && terrain === 'volcanoActive';
+  put(`${terrain}:${same}${still ? ':still' : ''}`, (c) => {
     ground(c, color, 0.24, same);
     c.globalAlpha = SIGN_ALPHA;
-    if (!growth) scene(c, terrain);
+    if (!growth) scene(c, terrain, still);
   });
   if (growth) {
     NEIGHBOURS.forEach(([dx, dy], k) => {

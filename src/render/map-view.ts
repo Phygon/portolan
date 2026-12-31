@@ -6,6 +6,7 @@ import {
   CHART_PAD,
   drawBeach,
   drawChartCell,
+  drawChartMotion,
   drawChartPaper,
   drawFireWalls,
 } from './chart.ts';
@@ -401,8 +402,18 @@ export class MapView {
     this.base = null;
   }
 
-  /** Off shows the static tiles instead of the animated overlays. */
-  showWhirls = true;
+  private whirlsOn = true;
+
+  /** Off shows the static tiles instead of the animations; baked paint depends on it. */
+  get showWhirls(): boolean {
+    return this.whirlsOn;
+  }
+
+  set showWhirls(on: boolean) {
+    if (on === this.whirlsOn) return;
+    this.whirlsOn = on;
+    this.chunks.clear();
+  }
 
   /** the region name line of the on-screen label layer (above LABEL_SCALE) */
   showRegionNames = true;
@@ -713,6 +724,7 @@ export class MapView {
       y,
       size,
       tilePx,
+      this.showWhirls,
     );
   }
 
@@ -1310,7 +1322,10 @@ export class MapView {
       viewMaxX,
       viewMaxY,
     );
-    this.ensureOverlayAnim(drewWhirl || drewVolcano);
+    const drewInk =
+      detailed &&
+      this.drawInkMotion(dpr, tilePx, viewMinX, viewMinY, viewMaxX, viewMaxY);
+    this.ensureOverlayAnim(drewWhirl || drewVolcano || drewInk);
 
     ctx.setTransform(
       dpr * this.scale,
@@ -2699,6 +2714,47 @@ export class MapView {
       }
     }
     return drawn > 0;
+  }
+
+  /** The chart's animations, drawn as ink strokes; true while any is on screen. */
+  private drawInkMotion(
+    dpr: number,
+    tilePx: number,
+    viewMinX: number,
+    viewMinY: number,
+    viewMaxX: number,
+    viewMaxY: number,
+  ): boolean {
+    if (this.style !== 'chart' || !this.showWhirls) return false;
+    const { ctx } = this;
+    const now = performance.now();
+    let drawn = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const row of this.rows) {
+      if (row.py > viewMaxY) break; // rows come in screen order
+      if (row.py + CELL_W < viewMinY) continue;
+      for (const region of row.cells) {
+        const px = row.baseX + region.x * CELL_W;
+        if (px + CELL_W < viewMinX) continue;
+        if (px > viewMaxX) break;
+        const { terrain } = region;
+        if (terrain !== 'mahlstrom' && terrain !== 'volcanoActive') continue;
+        const loop = terrain === 'mahlstrom' ? WHIRL_LOOP_MS : VOLCANO_LOOP_MS;
+        // per-hex offset so a field does not move in lockstep
+        const offset =
+          (((region.x * 73856093) ^ (region.y * 19349663)) >>> 0) % 97;
+        drawChartMotion(
+          ctx,
+          terrain,
+          this.offsetX + px * this.scale,
+          this.offsetY + row.py * this.scale,
+          tilePx / dpr,
+          (now / (1.5 * loop) + offset / 97) % 1,
+        );
+        drawn = true;
+      }
+    }
+    return drawn;
   }
 
   private overlayFrame: number | null = null;

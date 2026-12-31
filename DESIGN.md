@@ -1272,8 +1272,11 @@ PNG-Export lesen dieselben Werte; es gibt keine Stil-Abfragen in den Overlays.
   gering, und die Felder ließen sich nicht mehr abzählen. Beide Felder malen dasselbe
   Zeichen, jedes nur bis zur Kante. So entstehen auch an den Rändern der
   vorgezeichneten Blöcke und der Export-Streifen keine Nähte.
-- Unter `DETAIL_MIN_PX` bleiben die Flächenfarben des Stils. Die Animationen
-  (Mahlstrom, Vulkan) gibt es nur in „Klassisch“.
+- Unter `DETAIL_MIN_PX` bleiben die Flächenfarben des Stils.
+- **Animationen** (decided 2026-12-31): in Tusche, ohne Bilddateien — die
+  Spirale des Mahlstroms dreht sich, über dem aktiven Vulkan steigen
+  Rauchkringel auf (`drawChartMotion`). _Animationen anzeigen_ gilt wie in
+  „Klassisch“; Export und Minimap zeigen das Standbild.
 - **Hafen, Leuchtturm und Schiffe** sind Tuschezeichen mit rotem Akzent
   (`src/render/chart-signs.ts`), in denselben drei Schiffsklassen und an denselben
   Plätzen wie die Icons der anderen Stile (§10). Ein Hafen im Bau bleibt blass.
