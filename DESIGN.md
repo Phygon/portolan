@@ -278,6 +278,7 @@ src/ui/react/TopBar.tsx  Datei-Menü, Werkzeuge, Sidebar-Schalter (Ansicht: View
 src/ui/react/useReports.ts
                          Parser-Worker, Laden, Wiederherstellen, Kartenbibliothek
 src/MapCanvas.tsx        Canvas-Ref, Renderer-Lebenszyklus und Drop-Zone
+                         (src/ui/react/: useFileDrop, ContextMenu, useOverlays)
 src/state.ts             Jotai-Atome für Bericht, Auswahl, Ebene, Viewport und Settings
 src/ui/react/            Base-UI-Primitive mit Tailwind-Klassen
 index.html, src/styles.css (Tailwind + Legacy-Styles)
