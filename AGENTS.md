@@ -40,11 +40,11 @@ Toolkit). Its `datafile.cpp` (`datakey::parse`, `datablock::parse`,
 
 `npm run dev` · `npm run test` · `npm run test:e2e` · `npm run typecheck` · `npm run check` (Biome) · `npm run build`
 
-Vor dem Abgeben von Code-Änderungen müssen `typecheck`, `check`, `test` und
-`test:e2e` grün sein (`build` zusätzlich bei App-Shell-/PWA-Änderungen).
-Beim Feilen an der Oberfläche reichen zwischendurch `typecheck`, `check` und die
-betroffene Spec (`npx playwright test <name>`); der volle Lauf kommt vor dem
-Commit (decided 2026-12-31).
+Vor dem Abgeben von Code-Änderungen müssen `typecheck`, `check` und `test` grün
+sein (`build` zusätzlich bei App-Shell-/PWA-Änderungen). E2E: nur die Specs, die
+die Änderung berührt (`npx playwright test <name>`), auch vor einem Commit. Den
+vollen Lauf nie von sich aus starten — nur auf Anfrage oder vor einem Deployment
+(Push auf `master`), dann im Hintergrund (decided 2026-12-31).
 
 `check` meldet nur, er repariert nicht — Format-Fixing:
 `npx biome check --write <Dateien>`.
