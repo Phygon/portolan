@@ -115,6 +115,26 @@ test('Routen-Werkzeug: beim Verlassen verschwindet die Vorschau', async ({
   await expect(page.locator('#status')).not.toContainText('Landweg');
 });
 
+test('Shift-Vorschau: nicht, solange ein anderes Werkzeug Shift braucht', async ({
+  page,
+}) => {
+  await openRow(page);
+  await clickHex(page, -2);
+  const box = await page.locator('#map').boundingBox();
+  if (!box) throw new Error('Karte hat keine Bounding Box');
+  const y = box.y + box.height / 2;
+  await page.keyboard.down('Shift');
+  await page.mouse.move(box.x + box.width / 2 + 64, y);
+  await expect(page.locator('#status')).toContainText('Landweg 3 Hex');
+  await page.keyboard.up('Shift');
+
+  await page.locator('#areatool').click();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(box.x + box.width / 2 + 128, y);
+  await expect(page.locator('#status')).not.toContainText('Landweg');
+  await page.keyboard.up('Shift');
+});
+
 test('Routen-Werkzeug: das Schiff legt nur von seiner Küste ab', async ({
   page,
 }) => {

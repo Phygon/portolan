@@ -296,7 +296,10 @@ export function setupCalculatorUI({
     // it would read as coordinates on *this* plane's grid
     if (
       !promptSearchWrap.hidden ||
-      !(shiftHeld || view.overlayTool === 'route') ||
+      !(
+        view.overlayTool === 'route' ||
+        (shiftHeld && view.overlayTool === 'none')
+      ) ||
       !startCell() ||
       !hover?.region
     ) {
