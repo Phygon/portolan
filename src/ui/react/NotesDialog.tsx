@@ -113,7 +113,7 @@ export function NotesDialog() {
             id="notesdlg"
             className="w-[min(380px,calc(100vw-24px))] rounded-md border border-line bg-panel text-text shadow-xl"
           >
-            <BaseDialog.Title className="border-b border-line px-4 py-2.5 text-sm font-semibold">
+            <BaseDialog.Title className="font-heading chart:text-base border-b border-line px-4 py-2.5 text-sm font-semibold">
               {importing ? 'Notizen importieren…' : 'Notizen exportieren…'}
             </BaseDialog.Title>
             <BaseDialog.Description className="sr-only">
@@ -151,7 +151,7 @@ export function NotesDialog() {
               <p
                 id="notesinfo"
                 aria-live="polite"
-                className={`min-h-[1.5em] text-xs ${error ? 'text-[#ff6257]' : 'text-muted'}`}
+                className={`min-h-[1.5em] text-xs ${error ? 'text-danger' : 'text-muted'}`}
               >
                 {error ||
                   [

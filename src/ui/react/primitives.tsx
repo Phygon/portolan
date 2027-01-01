@@ -272,7 +272,7 @@ export function Kbd({ className, ...props }: ComponentProps<'kbd'>) {
 }
 
 const PANEL_TITLE =
-  'text-[10px] font-semibold tracking-[0.08em] text-muted uppercase';
+  'font-heading text-[10px] font-semibold tracking-[0.08em] text-muted uppercase chart:text-xs';
 
 /** Überschrift in Werkzeug-Panels und Dialogen. */
 export function PanelTitle({ className, ...props }: ComponentProps<'span'>) {

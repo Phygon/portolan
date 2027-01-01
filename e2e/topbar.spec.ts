@@ -95,8 +95,8 @@ test('React-Menüleisten-Buttons nutzen einheitliche Tooltips', async ({
     const tooltip = page.getByRole('tooltip');
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toHaveText(label);
-    await expect(tooltip).toHaveCSS('background-color', 'rgb(223, 229, 236)');
-    await expect(tooltip).toHaveCSS('color', 'rgb(18, 22, 28)');
+    await expect(tooltip).toHaveCSS('background-color', 'rgb(236, 224, 196)');
+    await expect(tooltip).toHaveCSS('color', 'rgb(23, 18, 13)');
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden();
   }

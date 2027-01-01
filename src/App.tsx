@@ -1,5 +1,11 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { MapCanvas } from './MapCanvas.tsx';
 import { saveSessionSnapshot } from './persistence.ts';
@@ -46,6 +52,17 @@ export default function App() {
   const setPlane = useSetAtom(planeAtom);
   const settings = useAtomValue(viewSettingsAtom);
   const storageNote = useAtomValue(storageNoteAtom);
+  // vor dem Malen und vor den Effekten der Kinder (Minimap liest die Tokens)
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset['theme'] = settings.style === 'chart' ? 'chart' : 'slate';
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute(
+        'content',
+        getComputedStyle(root).getPropertyValue('--color-bg').trim(),
+      );
+  }, [settings.style]);
   const selected = useAtomValue(selectedRegionAtom);
   const viewport = useAtomValue(viewportAtom);
   const [status, setStatus] = useAtom(statusAtom);
@@ -185,7 +202,7 @@ export default function App() {
               className="min-w-0 flex-1 focus-visible:outline focus-visible:outline-accent md:truncate"
             />
           </Tooltip>
-          {storageNote && <p className="text-red-400">{storageNote}</p>}
+          {storageNote && <p className="text-danger">{storageNote}</p>}
         </footer>
         <PngExportDialog viewRef={mapViewRef} />
         <NotesDialog />

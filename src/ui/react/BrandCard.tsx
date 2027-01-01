@@ -10,7 +10,7 @@ export function BrandCard() {
         <Popover.Trigger
           openOnHover
           delay={100}
-          className="flex cursor-pointer items-center gap-1.5 font-bold text-accent focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-3"
+          className="flex cursor-pointer items-center gap-1.5 font-bold font-heading text-accent chart:text-lg focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-3"
         >
           <Compass
             className="logo flex-none text-accent"

@@ -18,6 +18,15 @@
   /* the route red — same value as ROUTE_ARROW in render/map-view.ts, so the
      warning pills and the drawn route never drift apart */
   --color-route-red: #ff6257;
+  --color-danger: #f87171;
+  --color-link: #84b0ff;
+  --color-link-hover: #b6cdff;
+  /* named islands in the search results */
+  --color-island: #9ccc65;
+  /* the veil over the map: drop zone and loading */
+  --color-scrim: #0b0e13;
+  --color-spinner: #f6e0a6;
+  --font-heading: var(--font-sans);
   /* loading ring */
   --animate-spinner: spinner 0.8s linear infinite;
   @keyframes spinner {
@@ -26,6 +35,27 @@
     }
   }
 }
+
+/* „Seekarte“: the shell turns into a warm chart table (DESIGN.md, React-Shell).
+   The other map styles keep the slate values from @theme. The route red stays:
+   it matches the route drawn on the canvas. */
+:root[data-theme='chart'] {
+  --color-bg: #17120d;
+  --color-panel: #211a13;
+  --color-control: #2c2319;
+  --color-line: #453725;
+  --color-text: #ece0c4;
+  --color-muted: #b3a384;
+  --color-accent: #d9ae5f;
+  --color-danger: #ff7a66;
+  --color-link: #9fc3bd;
+  --color-link-hover: #c5ded9;
+  --color-island: #a9c27a;
+  --color-scrim: #100c08;
+  --font-heading: 'Alegreya', serif;
+}
+
+@custom-variant chart (:root[data-theme='chart'] &);
 
 /* box-sizing, margin/padding resets, form-control font/color inheritance,
    [hidden]{display:none} etc. come from Tailwind's preflight — not repeated here. */
@@ -84,13 +114,13 @@ body {
    für das Aufklappen). Nur die Kartenlinks brauchen eine eigene Utility:
    elf Vorkommen, also ein @utility statt elfmal derselben Klasse. */
 @utility bluelink {
-  color: #84b0ff;
+  color: var(--color-link);
   text-decoration-line: underline;
-  text-decoration-color: rgb(132 176 255 / 0.45);
+  text-decoration-color: color-mix(in srgb, var(--color-link) 45%, transparent);
   text-underline-offset: 2px;
 
   &:hover {
-    color: #b6cdff;
+    color: var(--color-link-hover);
     text-decoration-color: currentColor;
   }
 }
@@ -129,7 +159,7 @@ body {
 #promptbox:focus-within {
   border-style: solid;
   border-color: var(--color-line);
-  background: rgba(18, 22, 28, 0.82);
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
@@ -373,7 +403,7 @@ body {
   padding: 4px;
   border: 1px solid var(--color-line);
   border-radius: 10px;
-  background: rgba(18, 22, 28, 0.92);
+  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
@@ -420,7 +450,7 @@ body {
 }
 
 .hits li.island .ic {
-  color: #9ccc65;
+  color: var(--color-island);
 }
 
 /* The hexagonal terrain swatch (search rows and terrain panel): a hexagon
@@ -464,20 +494,20 @@ body {
 }
 
 .hits li.island .kind {
-  color: #9ccc65;
+  color: var(--color-island);
 }
 
 /* the island's name carries the same land-green as its kind label, so a named
    island reads as one green unit */
 .hits li.island > .name {
-  color: #9ccc65;
+  color: var(--color-island);
 }
 
 /* the query highlight inside an island name stays land-green too, so a
    matched island does not flip to accent cyan (the .hl rule would
    otherwise override the island colour) */
 .hits li.island .name .hl {
-  color: #9ccc65;
+  color: var(--color-island);
 }
 
 .hits li.region .kind {

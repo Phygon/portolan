@@ -12,8 +12,12 @@ import type { MapView } from './map-view.ts';
 const MIN_H = 96; // px the canvas keeps even for a very wide map
 const MAX_H = 240; // px it keeps even for a very tall one — the sidebar stays readable
 
-const MUTED = '#93a1b0'; // --color-muted
-const ACCENT = '#22d3ee'; // --color-accent
+/** Die Shell-Farben folgen dem Theme; auch das Popout liest die der App. */
+function token(name: string): string {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(`--color-${name}`)
+    .trim();
+}
 
 export class Minimap {
   private readonly canvas: HTMLCanvasElement;
@@ -131,7 +135,7 @@ export class Minimap {
 
     const m = this.layout(cssW, cssH);
     if (!m) {
-      ctx.fillStyle = MUTED;
+      ctx.fillStyle = token('muted');
       ctx.font = `11px ${UI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -152,7 +156,7 @@ export class Minimap {
     const v = this.view.viewportWorld();
     const rx = m.ox + (v.x - m.minWx) * m.ms;
     const ry = m.oy + (v.y - m.minWy) * m.ms;
-    ctx.strokeStyle = ACCENT;
+    ctx.strokeStyle = token('accent');
     ctx.lineWidth = 1.5;
     ctx.strokeRect(rx, ry, v.w * m.ms, v.h * m.ms);
   }

@@ -223,7 +223,7 @@ export function PngExportDialog({ viewRef }: PngExportDialogProps) {
           >
             <BaseDialog.Title
               id="pngdlgtitle"
-              className="border-b border-line px-4 py-2.5 text-sm font-semibold"
+              className="font-heading chart:text-base border-b border-line px-4 py-2.5 text-sm font-semibold"
             >
               Karte exportieren…
             </BaseDialog.Title>

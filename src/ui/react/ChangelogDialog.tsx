@@ -91,7 +91,7 @@ export function ChangelogDialog() {
             >
               <BaseDialog.Title
                 id="changelogtitle"
-                className="border-b border-line px-4 py-2.5 text-sm font-semibold"
+                className="font-heading chart:text-base border-b border-line px-4 py-2.5 text-sm font-semibold"
               >
                 Versionshistorie
               </BaseDialog.Title>

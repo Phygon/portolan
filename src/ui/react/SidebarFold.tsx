@@ -21,7 +21,7 @@ interface SidebarFoldProps {
 /* Kleine Großbuchstaben-Label. Die Minimap steht ganz oben
    und braucht keinen Top-Margin. */
 const FOLD_TRIGGER =
-  'min-h-6 text-[12px] tracking-[0.08em] text-muted uppercase';
+  'min-h-6 text-[12px] tracking-[0.08em] text-muted uppercase font-heading chart:text-sm chart:font-bold';
 
 /** Die Abschnitte der Seitenleiste speichern ihren Zustand. */
 export function SidebarFold({

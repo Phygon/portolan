@@ -337,6 +337,13 @@ verwendet dieselben Namen (2026-12-31). Zonen, Pins und
 Gebiete schaltet man seit 2026-12-31 am Werkzeugknopf: Rechtsklick, langes
 Drücken oder Shift+Taste; ein durchgestrichenes Auge zeigt „aus“. Ein
 ausgeblendetes Werkzeug wird verlassen, ein gewähltes blendet ein.
+**Theme folgt dem Kartenstil (decided 2027-01-01):** „Seekarte“ setzt
+`data-theme="chart"` am Wurzelelement – warme Holz-/Messingtöne und Alegreya für
+Marke und Überschriften. „Schlicht“ und „Klassisch“ behalten das Schieferblau
+(`data-theme="slate"`). Shell-Farben stehen als Tokens in `src/styles.css`; die
+Farben der Karte selbst (inklusive Auswahl in Cyan und Routenrot) bleiben in
+beiden Themes gleich. Manifest und `theme-color` starten mit Seekarte, dem
+Standardstil.
 Beim Ausblenden der Sidebar entfällt auch die zweite Grid-Spalte; die Karte füllt
 das gesamte `main`. Unter 768 px liegt die Sidebar als Overlay rechts über der
 Karte und ist ohne gespeicherte Einstellung zu (decided 2027-01-01). Unter 640 px zeigen die

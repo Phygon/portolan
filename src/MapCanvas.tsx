@@ -272,7 +272,7 @@ export function MapCanvas({
           id="drop"
           className={`pointer-events-none absolute inset-4 grid place-items-center content-center gap-y-1.5 rounded-lg border-dashed border-muted text-center text-[20px] ${
             dragging ? '' : 'border-2'
-          } ${report ? 'on-map bg-[rgb(11_14_19/0.85)]' : 'bg-[rgb(11_14_19/0.42)]'}`}
+          } ${report ? 'on-map bg-scrim/85' : 'bg-scrim/42'}`}
         >
           {/* Die Ghost-Karte (scripts/build-ghost-map.ts) gehört zur leeren
               Ansicht und läuft zum Rand hin im Nebel aus. */}
@@ -304,10 +304,10 @@ export function MapCanvas({
         role="status"
         aria-live="polite"
         hidden={!loading && !exporting}
-        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[rgb(11_14_19/0.72)]"
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-scrim/72"
       >
         <div
-          className="size-8 animate-spinner rounded-full border-3 border-line border-t-[#f6e0a6] motion-reduce:animate-none"
+          className="size-8 animate-spinner rounded-full border-3 border-line border-t-spinner motion-reduce:animate-none"
           aria-hidden="true"
         />
         <span id="loadingtext" className="tabular-nums">
