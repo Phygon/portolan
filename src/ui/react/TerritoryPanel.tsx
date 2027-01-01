@@ -142,7 +142,7 @@ export function TerritoryPanel() {
       <RadioGroup
         id="arealist"
         aria-label="Gewähltes Gebiet"
-        className="-m-1 max-h-44 space-y-1 overflow-y-auto p-1"
+        className="-m-1 max-h-[max(11rem,calc(100dvh-30rem))] space-y-1 overflow-y-auto p-1"
         value={current?.id ?? ''}
         onValueChange={(id) => setPicked(id as string)}
         onKeyDown={(event) => {
