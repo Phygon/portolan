@@ -18,6 +18,7 @@ import {
   resolveIslands,
 } from '../render/islands.ts';
 import {
+  packTerritories,
   parseTerritories,
   type TerritoryMark,
   type TerritoryState,
@@ -37,7 +38,8 @@ export interface NotedName {
 
 export interface Notes {
   format: 'portolan-notizen';
-  version: 1;
+  /** 2: `territories.painted` and `anchors` are written as runs */
+  version: 1 | 2;
   game: string;
   /** `[region id, x, y, plane]` of the writer's report */
   anchors: [string, number, number, number][];
@@ -122,6 +124,66 @@ export function buildNotes(
   return notes;
 }
 
+/** Anchors as written: per row `[start x, id, id, …]` going east. */
+interface AnchorRows {
+  plane: number;
+  rows: Record<string, (number | string)[][]>;
+}
+
+function packAnchors(anchors: Notes['anchors']): AnchorRows[] {
+  const planes = new Map<number, AnchorRows>();
+  const sorted = [...anchors].sort(
+    (a, b) => a[3] - b[3] || a[2] - b[2] || a[1] - b[1],
+  );
+  for (const [id, x, y, plane] of sorted) {
+    let entry = planes.get(plane);
+    if (!entry) {
+      entry = { plane, rows: {} };
+      planes.set(plane, entry);
+    }
+    let runs = entry.rows[y];
+    if (!runs) entry.rows[y] = runs = [];
+    // bare numbers save the quotes
+    const value = String(Number(id)) === id ? Number(id) : id;
+    const run = runs.at(-1);
+    if (run && (run[0] as number) + run.length - 1 === x) run.push(value);
+    else runs.push([x, value]);
+  }
+  return [...planes.values()];
+}
+
+/** Runs back to one tuple per region; tuples (the old form) pass. */
+function unpackAnchors(entries: readonly unknown[]): unknown[] {
+  return entries.flatMap((entry) => {
+    const { plane, rows } = (entry ?? {}) as Partial<AnchorRows>;
+    if (!rows || typeof rows !== 'object') return [entry];
+    return Object.entries(rows).flatMap(([row, runs]) =>
+      (Array.isArray(runs) ? runs : []).flatMap((run) => {
+        if (!Array.isArray(run) || typeof run[0] !== 'number') return [];
+        const start = run[0];
+        return run
+          .slice(1)
+          .map((id, i) => [String(id), start + i, Number(row), plane]);
+      }),
+    );
+  });
+}
+
+/** The file's text. Only painted hexes need the newer version. */
+export function serializeNotes(notes: Notes): string {
+  const { territories } = notes;
+  return JSON.stringify(
+    territories?.painted.length
+      ? {
+          ...notes,
+          version: 2,
+          anchors: packAnchors(notes.anchors),
+          territories: packTerritories(territories),
+        }
+      : notes,
+  );
+}
+
 /** Read a file; `undefined` if it is not a notes file. */
 export function parseNotes(text: string): Notes | undefined {
   let raw: Record<string, unknown>;
@@ -130,14 +192,18 @@ export function parseNotes(text: string): Notes | undefined {
   } catch {
     return undefined;
   }
-  if (raw?.['format'] !== 'portolan-notizen' || raw['version'] !== 1)
+  const version = raw?.['version'];
+  if (
+    raw?.['format'] !== 'portolan-notizen' ||
+    (version !== 1 && version !== 2)
+  )
     return undefined;
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
   const notes: Notes = {
     format: 'portolan-notizen',
-    version: 1,
+    version,
     game: typeof raw['game'] === 'string' ? raw['game'] : '',
-    anchors: list(raw['anchors']).filter(
+    anchors: unpackAnchors(list(raw['anchors'])).filter(
       (a): a is Notes['anchors'][number] =>
         Array.isArray(a) &&
         typeof a[0] === 'string' &&

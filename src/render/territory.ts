@@ -398,6 +398,66 @@ export function territoryCells(
   return cells;
 }
 
+/** `painted` as stored: per plane and group, `[start, length, …]` per row. */
+export interface PaintedRows {
+  plane: number;
+  group: string;
+  rows: Record<string, number[]>;
+}
+
+export type PackedTerritories = Omit<TerritoryState, 'painted'> & {
+  painted: PaintedRows[];
+};
+
+/** Run-length encode `painted` for storage and the notes file. */
+export function packTerritories(state: TerritoryState): PackedTerritories {
+  const packed = new Map<string, PaintedRows>();
+  const sorted = [...state.painted].sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const { plane, x, y, group } of sorted) {
+    const key = JSON.stringify([plane, group]);
+    let entry = packed.get(key);
+    if (!entry) {
+      entry = { plane, group, rows: {} };
+      packed.set(key, entry);
+    }
+    let runs = entry.rows[y];
+    if (!runs) entry.rows[y] = runs = [];
+    const length = runs.at(-1);
+    if (length !== undefined && runs.at(-2)! + length === x)
+      runs[runs.length - 1] = length + 1;
+    else runs.push(x, 1);
+  }
+  return { ...state, painted: [...packed.values()] };
+}
+
+/** More than any map has; a broken file must not fill the memory. */
+const MAX_PAINTED = 500_000;
+
+/** Runs back to one mark per hex; single marks (the old form) pass. */
+function unpackPainted(
+  entries: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const entry of entries) {
+    const { plane, group, rows } = entry;
+    if (!rows || typeof rows !== 'object') {
+      out.push(entry);
+      continue;
+    }
+    for (const [row, runs] of Object.entries(rows)) {
+      if (!Array.isArray(runs)) continue;
+      for (let i = 0; i + 1 < runs.length; i += 2) {
+        const start: unknown = runs[i];
+        const length: unknown = runs[i + 1];
+        if (typeof start !== 'number' || typeof length !== 'number') continue;
+        for (let n = 0; n < length && out.length < MAX_PAINTED; n++)
+          out.push({ plane, x: start + n, y: Number(row), group });
+      }
+    }
+  }
+  return out;
+}
+
 /** Read a stored state, dropping whatever does not fit. */
 export function parseTerritories(value: unknown): TerritoryState {
   const state = emptyTerritories();
@@ -417,8 +477,11 @@ export function parseTerritories(value: unknown): TerritoryState {
     )
       state.groups.push({ id, name: name.slice(0, 60), color });
   const known = new Set(state.groups.map((g) => g.id));
-  const marks = (v: unknown, empty: boolean): TerritoryMark[] =>
-    list(v).flatMap(({ plane, x, y, group }) =>
+  const marks = (
+    v: Record<string, unknown>[],
+    empty: boolean,
+  ): TerritoryMark[] =>
+    v.flatMap(({ plane, x, y, group }) =>
       Number.isInteger(plane) &&
       Number.isInteger(x) &&
       Number.isInteger(y) &&
@@ -427,8 +490,8 @@ export function parseTerritories(value: unknown): TerritoryState {
         ? [{ plane, x, y, group } as TerritoryMark]
         : [],
     );
-  state.islands = marks(raw['islands'], false);
-  state.painted = marks(raw['painted'], true);
+  state.islands = marks(list(raw['islands']), false);
+  state.painted = marks(unpackPainted(list(raw['painted'])), true);
   const ring = raw['ring'];
   if (typeof ring === 'number' && Number.isInteger(ring))
     state.ring = Math.min(MAX_RING, Math.max(0, ring));

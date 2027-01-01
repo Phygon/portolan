@@ -2,6 +2,7 @@ import type { Rename } from './render/islands.ts';
 import { clampPinLabel, type UserPin } from './render/pins.ts';
 import {
   emptyTerritories,
+  packTerritories,
   parseTerritories,
   type TerritoryState,
 } from './render/territory.ts';
@@ -361,15 +362,23 @@ export function readTerritories(
   return page ? parseTerritories(page) : emptyTerritories();
 }
 
+export const TERRITORY_SAVE_FAILED =
+  'Gebiete nicht gespeichert: Browserspeicher voll oder gesperrt';
+
 export function saveTerritories(
   state: TerritoryState,
   game: string,
   store: LocalStore | undefined,
-): void {
-  const book = { ...readTerritoryBook(store), [game]: state };
+): boolean {
+  const book = {
+    ...readTerritoryBook(store),
+    [game]: packTerritories(state),
+  };
   try {
     store?.setItem(TERRITORY_KEY, JSON.stringify(book));
+    return true;
   } catch {
     // storage full or refused: the areas still hold for this session
+    return false;
   }
 }

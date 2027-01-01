@@ -1357,7 +1357,12 @@ man selbst **ganze Inseln** benannten Gebieten zu.
 - **Speicherung** in localStorage je Spiel (`Spiel`-Tag), nicht je Report, damit
   die Gebiete in die nächste Runde mitgehen. Inseln werden über ein Ankerfeld
   wiedergefunden. Koordinaten gelten je Partei: Der Report einer anderen Partei
-  desselben Spiels zeigt die Gebiete verschoben.
+  desselben Spiels zeigt die Gebiete verschoben. Schlägt das Speichern fehl,
+  meldet es die Statuszeile.
+- **`painted` lauflängenkodiert** (decided 2027-01-01), in localStorage und
+  Notizen-Datei: je Ebene und Gebiet `rows: { y: [Start, Länge, …] }`. Die alte
+  Form mit einem Eintrag je Hex wird weiter gelesen. In Dateien der Version 2
+  sind auch die Anker (§17) gepackt: je Ebene `rows: { y: [[Start, ID, …]] }`.
 
 **Kartenstil-Vorgabe** (decided 2026-12-30): „Seekarte“ (§15). Gespeicherte
 Einstellungen bleiben.
@@ -1365,7 +1370,9 @@ Einstellungen bleiben.
 ## 17. Notizen-Datei (decided 2026-12-30)
 
 „Datei“ → _Notizen exportieren/importieren_: eine JSON-Datei mit Inselnamen
-und/oder Gebieten (`src/export/notes.ts`, pure).
+und/oder Gebieten (`src/export/notes.ts`, pure). Mit gemalten Feldern trägt sie
+`version: 2` (§16), damit ältere Stände sie ablehnen statt die Felder zu
+verlieren; sonst bleibt es bei 1.
 
 - **Koordinaten** zählt jede Partei von ihrem eigenen Ursprung. Die Datei führt
   deshalb Region-IDs samt Koordinaten mit, aber **nur vom Land der exportierten

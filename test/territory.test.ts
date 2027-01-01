@@ -5,6 +5,7 @@ import {
   addGroup,
   emptyTerritories,
   lassoTerritory,
+  packTerritories,
   paintHex,
   parseTerritories,
   regionsInside,
@@ -138,5 +139,23 @@ describe('Feuerwand', () => {
     expect(xs(territoryCells(s, walled, map, 0).get('a'))).toEqual([2, 4]);
     s = paintHex(addGroup(emptyTerritories(), 'a'), 0, 3, 0, 'a');
     expect(territoryCells(s, walled, map, 0).has('a')).toBe(false);
+  });
+});
+
+describe('packed painted hexes', () => {
+  it('survive the round trip as runs', () => {
+    let s = addGroup(emptyTerritories(), 'a');
+    for (const x of [3, -1, 0, 7, 1]) s = paintHex(s, 0, x, -2, 'a');
+    s = paintHex(s, 1, 2, 4, '');
+    const packed = packTerritories(s);
+    expect(packed.painted.map((p) => p.rows)).toEqual([
+      { '-2': [-1, 3, 3, 1, 7, 1] },
+      { '4': [2, 1] },
+    ]);
+    const read = parseTerritories(JSON.parse(JSON.stringify(packed)));
+    expect(read.painted).toHaveLength(6);
+    expect(read.painted).toEqual(expect.arrayContaining(s.painted));
+    // the old form, one entry per hex, still reads
+    expect(parseTerritories(s).painted).toEqual(s.painted);
   });
 });

@@ -7,7 +7,7 @@ import {
   unpaint,
 } from '../../render/territory.ts';
 import { zoneColor } from '../../render/zones.ts';
-import { saveTerritories } from '../../settings.ts';
+import { saveTerritories, TERRITORY_SAVE_FAILED } from '../../settings.ts';
 import {
   markedRegionsAtom,
   planeAtom,
@@ -28,8 +28,8 @@ export function SelectionTerritory() {
 
   function store(next: TerritoryState, status: string): void {
     setState(next);
-    saveTerritories(next, game, browserStore());
-    setStatus(status);
+    const saved = saveTerritories(next, game, browserStore());
+    setStatus(saved ? status : TERRITORY_SAVE_FAILED);
   }
 
   return (

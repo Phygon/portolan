@@ -27,6 +27,7 @@ export {
   savePins,
   saveTerritories,
   saveUserZones,
+  TERRITORY_SAVE_FAILED,
 } from './settings-local.ts';
 
 export interface ViewSettings {

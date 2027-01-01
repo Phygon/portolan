@@ -10,9 +10,14 @@ import {
   mergeTerritories,
   type Notes,
   parseNotes,
+  serializeNotes,
 } from '../../export/notes.ts';
 import { browserStore } from '../../persistence.ts';
-import { saveIslandNames, saveTerritories } from '../../settings.ts';
+import {
+  saveIslandNames,
+  saveTerritories,
+  TERRITORY_SAVE_FAILED,
+} from '../../settings.ts';
 import {
   islandRenamesAtom,
   notesDialogAtom,
@@ -75,11 +80,12 @@ export function NotesDialog() {
       });
       const filename = `notizen-${game.replace(/[^\w-]+/g, '-') || 'karte'}.json`;
       saveBlob(
-        new Blob([JSON.stringify(out)], { type: 'application/json' }),
+        new Blob([serializeNotes(out)], { type: 'application/json' }),
         filename,
       );
       setStatus(`Notizen gespeichert: ${filename}`);
     } else {
+      let saved = true;
       if (merged) {
         setRenames(merged.names);
         saveIslandNames(game, merged.names, browserStore());
@@ -87,9 +93,9 @@ export function NotesDialog() {
       if (areas && notes?.territories) {
         const next = mergeTerritories(territories, notes.territories, regions);
         setTerritories(next);
-        saveTerritories(next, game, browserStore());
+        saved = saveTerritories(next, game, browserStore());
       }
-      setStatus('Notizen importiert');
+      setStatus(saved ? 'Notizen importiert' : TERRITORY_SAVE_FAILED);
     }
     setMode(null);
   }

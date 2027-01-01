@@ -10,6 +10,7 @@ import {
   savePins,
   saveTerritories,
   saveUserZones,
+  TERRITORY_SAVE_FAILED,
 } from '../../settings.ts';
 import {
   overlayToolAtom,
@@ -68,7 +69,8 @@ export function useOverlays(
     view.onTerritoriesChange = (state, group) => {
       setTerritories(state);
       setTerritoryGroup(group);
-      saveTerritories(state, gameRef.current, browserStore());
+      if (!saveTerritories(state, gameRef.current, browserStore()))
+        setStatus(TERRITORY_SAVE_FAILED);
     };
     view.onPinsChange = (pins) => {
       setUserPins(pins.map((pin) => ({ ...pin })));
@@ -110,6 +112,7 @@ export function useOverlays(
     setPinColor,
     setTerritories,
     setTerritoryGroup,
+    setStatus,
   ]);
 
   useEffect(() => {

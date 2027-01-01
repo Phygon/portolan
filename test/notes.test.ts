@@ -5,6 +5,7 @@ import {
   mergeNames,
   mergeTerritories,
   parseNotes,
+  serializeNotes,
 } from '../src/export/notes.ts';
 import type { Region, Terrain } from '../src/model.ts';
 import { renameName } from '../src/render/islands.ts';
@@ -26,6 +27,42 @@ const areas = (group: string, name: string, x: number): TerritoryState => ({
   islands: [{ plane: 0, x, y: 0, group }],
 });
 
+describe('version 2', () => {
+  it('writes the anchors as runs and reads them back', () => {
+    const notes = {
+      format: 'portolan-notizen' as const,
+      version: 1 as const,
+      game: 'Eressea',
+      anchors: [
+        ['12', 1, 5, 0],
+        ['11', 0, 5, 0],
+        ['x7', 3, 5, 0],
+        ['40', -2, -1, 1],
+      ] as [string, number, number, number][],
+      territories: {
+        ...emptyTerritories(),
+        painted: [{ plane: 0, x: 0, y: 5, group: '' }],
+      },
+    };
+    const text = serializeNotes(notes);
+    expect(JSON.parse(text).anchors).toEqual([
+      {
+        plane: 0,
+        rows: {
+          '5': [
+            [0, 11, 12],
+            [3, 'x7'],
+          ],
+        },
+      },
+      { plane: 1, rows: { '-1': [[-2, 40]] } },
+    ]);
+    const read = parseNotes(text)!;
+    expect(read.anchors).toHaveLength(4);
+    expect(read.anchors).toEqual(expect.arrayContaining(notes.anchors));
+  });
+});
+
 describe('notes file', () => {
   const notes = buildNotes(
     'Eressea',
@@ -36,7 +73,7 @@ describe('notes file', () => {
   );
 
   it('moves into another faction’s coordinates by region id', () => {
-    const read = parseNotes(JSON.stringify(notes))!;
+    const read = parseNotes(serializeNotes(notes))!;
     const there = alignNotes(read, report(10))!;
     expect(there.names).toEqual([{ plane: 0, x: 10, y: 0, name: 'Aldoran' }]);
     expect(there.territories!.islands[0]!.x).toBe(14);

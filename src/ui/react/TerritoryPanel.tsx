@@ -28,7 +28,7 @@ import {
   type TerritoryState,
 } from '../../render/territory.ts';
 import { zoneColor } from '../../render/zones.ts';
-import { saveTerritories } from '../../settings.ts';
+import { saveTerritories, TERRITORY_SAVE_FAILED } from '../../settings.ts';
 import {
   mapViewAtom,
   overlayToolAtom,
@@ -120,7 +120,9 @@ export function TerritoryPanel() {
   const current = state.groups.find((g) => g.id === picked) ?? state.groups[0];
   const change = (next: TerritoryState): void => {
     setState(next);
-    saveTerritories(next, report?.summary.game ?? '', window.localStorage);
+    const game = report?.summary.game ?? '';
+    if (!saveTerritories(next, game, window.localStorage))
+      setStatus(TERRITORY_SAVE_FAILED);
   };
   const sensors = useSensors(
     // a few pixels before it drags, so the double click gets through
