@@ -21,7 +21,7 @@ interface SidebarFoldProps {
 /* Kleine Großbuchstaben-Label. Die Minimap steht ganz oben
    und braucht keinen Top-Margin. */
 const FOLD_TRIGGER =
-  'mt-3 mb-1.5 text-[12px] tracking-[0.08em] text-muted uppercase';
+  'min-h-6 text-[12px] tracking-[0.08em] text-muted uppercase';
 
 /** Die Abschnitte der Seitenleiste speichern ihren Zustand. */
 export function SidebarFold({
@@ -43,15 +43,11 @@ export function SidebarFold({
         setSettings((current) => ({ ...current, [setting]: next }))
       }
     >
-      <CollapsibleTrigger
-        className={cn(
-          FOLD_TRIGGER,
-          id === 'minimapbox' && 'mt-0',
-          action && 'pr-8',
-        )}
-      >
-        {title}
-      </CollapsibleTrigger>
+      <h2 className={cn('mt-3 mb-1.5', id === 'minimapbox' && 'mt-0')}>
+        <CollapsibleTrigger className={cn(FOLD_TRIGGER, action && 'pr-8')}>
+          {title}
+        </CollapsibleTrigger>
+      </h2>
       <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>
   );
@@ -61,7 +57,7 @@ export function SidebarFold({
   return (
     <div className="relative">
       {fold}
-      <div className="absolute right-0 -top-1">{action}</div>
+      <div className="absolute right-0 top-0">{action}</div>
     </div>
   );
 }

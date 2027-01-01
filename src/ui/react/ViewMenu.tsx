@@ -32,7 +32,7 @@ export function ViewMenu() {
       trigger={
         <Button variant="outline">
           <SlidersHorizontal size={16} aria-hidden="true" />
-          Ansicht
+          <span className="max-sm:sr-only">Ansicht</span>
         </Button>
       }
     >

@@ -151,14 +151,19 @@ function bool(value: unknown, fallback: boolean): boolean {
 }
 
 /** Stored settings, falling back to the defaults for anything missing or unreadable. */
-export function readView(store: FlagStore | undefined): ViewSettings {
+export function readView(
+  store: FlagStore | undefined,
+  /** gilt nur, solange nichts gespeichert ist: auf schmalen Fenstern zu */
+  sidebarOpen = DEFAULT_VIEW.sidebarOpen,
+): ViewSettings {
+  const defaults = { ...DEFAULT_VIEW, sidebarOpen };
   let raw: string | null = null;
   try {
     raw = store ? store.getItem(KEY) : null;
   } catch {
-    return { ...DEFAULT_VIEW };
+    return defaults;
   }
-  if (!raw) return { ...DEFAULT_VIEW };
+  if (!raw) return defaults;
   try {
     const stored = JSON.parse(raw) as Partial<ViewSettings> & {
       /** until 2026-12-27 a checkbox: region graphics or flat colours */
@@ -179,7 +184,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       minimapOpen: bool(stored.minimapOpen, DEFAULT_VIEW.minimapOpen),
       exportOpen: bool(stored.exportOpen, DEFAULT_VIEW.exportOpen),
       regionOpen: bool(stored.regionOpen, DEFAULT_VIEW.regionOpen),
-      sidebarOpen: bool(stored.sidebarOpen, DEFAULT_VIEW.sidebarOpen),
+      sidebarOpen: bool(stored.sidebarOpen, sidebarOpen),
       deepOcean: bool(stored.deepOcean, DEFAULT_VIEW.deepOcean),
       regionNames: bool(stored.regionNames, DEFAULT_VIEW.regionNames),
       coords: bool(stored.coords, DEFAULT_VIEW.coords),
@@ -204,7 +209,7 @@ export function readView(store: FlagStore | undefined): ViewSettings {
       hexRose: bool(stored.hexRose, DEFAULT_VIEW.hexRose),
     };
   } catch {
-    return { ...DEFAULT_VIEW };
+    return defaults;
   }
 }
 

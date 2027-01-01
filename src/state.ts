@@ -68,7 +68,9 @@ export const statusAtom = atom(INITIAL_STATUS);
 function initialViewSettings(): ViewSettings {
   if (typeof window === 'undefined') return { ...DEFAULT_VIEW };
   try {
-    return readView(window.localStorage);
+    // unter Tailwinds `md` liegt die Sidebar als Overlay über der Karte
+    const wide = !window.matchMedia?.('(max-width: 767px)').matches;
+    return readView(window.localStorage, wide);
   } catch {
     return { ...DEFAULT_VIEW };
   }

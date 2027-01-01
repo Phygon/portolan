@@ -338,7 +338,9 @@ Gebiete schaltet man seit 2026-12-31 am Werkzeugknopf: Rechtsklick, langes
 Drücken oder Shift+Taste; ein durchgestrichenes Auge zeigt „aus“. Ein
 ausgeblendetes Werkzeug wird verlassen, ein gewähltes blendet ein.
 Beim Ausblenden der Sidebar entfällt auch die zweite Grid-Spalte; die Karte füllt
-das gesamte `main`. Der Portolan-Brand-Card bleibt per Hover und Tastaturfokus
+das gesamte `main`. Unter 768 px liegt die Sidebar als Overlay rechts über der
+Karte und ist ohne gespeicherte Einstellung zu (decided 2027-01-01). Unter 640 px zeigen die
+Menüknöpfe nur ihr Icon. Der Portolan-Brand-Card öffnet per Hover, Klick oder Enter (decided 2027-01-01)
 verfügbar; der zusätzliche Menüleisten-Text „Eressea-Kartenansicht“ entfällt,
 der Document Title ist „Portolan · Das ultimative Kartentool“,
 mit offener Karte „Portolan · <Dateiname ohne Endung>“ (decided 2026-12-30).
@@ -380,7 +382,7 @@ Kategorie-Label hat `pb-1` (4 px) zum ersten Item.
 
 Der React-Drop-Slice (2026-12-29) bringt die globale Datei-Drag-Behandlung in
 `MapCanvas.tsx`: `dragging` zeigt den Kartenrahmen, während eines Drags erscheint
-`#drop` auch über einer offenen Karte mit `on-map` und „Schliesst die aktuelle Karte“.
+`#drop` auch über einer offenen Karte mit `on-map` und „Schließt die aktuelle Karte“.
 `dragleave` und `drop` beenden den Zustand.
 
 Der erste Export-Slice (2026-12-29) legt CR- und PNG-Export in das Datei-Menü.

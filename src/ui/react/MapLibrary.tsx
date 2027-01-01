@@ -41,7 +41,7 @@ export function MapLibrary({
       trigger={
         <Button variant="outline" aria-label="Karten">
           <MapIcon size={16} aria-hidden="true" />
-          Karten
+          <span className="max-sm:sr-only">Karten</span>
         </Button>
       }
     >

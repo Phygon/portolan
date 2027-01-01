@@ -184,7 +184,7 @@ test('React-Drop-Zone reagiert auf Datei-Drag über leerer und offener Karte', a
   await expect(page.locator('#drop')).toHaveClass(/on-map/);
   await expect(page.locator('#drop .drop-note')).toBeVisible();
   await expect(page.locator('#drop .drop-note')).toHaveText(
-    'Schliesst die aktuelle Karte.',
+    'Schließt die aktuelle Karte.',
   );
   await expect(page.locator('#drop small:not(.drop-note)')).toBeHidden();
   await drag('dragleave');

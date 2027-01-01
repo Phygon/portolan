@@ -41,7 +41,7 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
   await expect(page.locator('#detail')).toContainText('(0, 0) · Ebene 0');
   await expect(page.locator('#detail')).toContainText('Insel Zwei');
   await expect(page.locator('#region-tags')).toHaveCount(0);
-  await expect(page.locator('#legendbox > button')).toHaveText(
+  await expect(page.locator('#legendbox > h2 > button')).toHaveText(
     'Terrain · Insel Zwei',
   );
   await expect(page.locator('#legend li')).toHaveCount(2);
@@ -52,13 +52,13 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
     '1',
   );
 
-  await page.locator('#regionbox > button').click();
-  await expect(page.locator('#regionbox > button')).toHaveAttribute(
+  await page.locator('#regionbox > h2 > button').click();
+  await expect(page.locator('#regionbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );
-  await page.locator('#legendbox > button').click();
-  await expect(page.locator('#legendbox > button')).toHaveAttribute(
+  await page.locator('#legendbox > h2 > button').click();
+  await expect(page.locator('#legendbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );
@@ -68,11 +68,11 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
   await expect(page.locator('#report-detail')).toContainText('tiny2.cr', {
     timeout: 15_000,
   });
-  await expect(page.locator('#regionbox > button')).toHaveAttribute(
+  await expect(page.locator('#regionbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );
-  await expect(page.locator('#legendbox > button')).toHaveAttribute(
+  await expect(page.locator('#legendbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );

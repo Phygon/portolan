@@ -115,7 +115,7 @@ export function TopBar({ reports }: TopBarProps) {
               trigger={
                 <Button variant="outline">
                   <FolderOpen size={16} aria-hidden="true" />
-                  Datei
+                  <span className="max-sm:sr-only">Datei</span>
                 </Button>
               }
             >

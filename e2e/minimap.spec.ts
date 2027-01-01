@@ -46,7 +46,7 @@ test('React-Minimap zentriert die Karte und speichert seinen Fold-Zustand', asyn
   if (!minimapBox || !reportBox)
     throw new Error('Minimap oder Bericht hat keine Bounding Box');
   expect(minimapBox.y).toBeLessThan(reportBox.y);
-  await expect(page.locator('#minimapbox > button button')).toHaveCount(0);
+  await expect(page.locator('#minimapbox > h2 > button button')).toHaveCount(0);
   await expect(minimap).toBeVisible();
   await expect
     .poll(() => minimap.evaluate((canvas) => canvas.width))
@@ -63,7 +63,9 @@ test('React-Minimap zentriert die Karte und speichert seinen Fold-Zustand', asyn
   const box = await minimap.boundingBox();
   if (!box || box.width < 20 || box.height < 20)
     throw new Error('Minimap hat keine brauchbare Größe');
-  const summaryBox = await page.locator('#minimapbox > button').boundingBox();
+  const summaryBox = await page
+    .locator('#minimapbox > h2 > button')
+    .boundingBox();
   const popoutBox = await page.locator('#minimappop').boundingBox();
   if (!summaryBox || !popoutBox)
     throw new Error('Minimap-Header oder Popout-Button fehlt');
@@ -84,13 +86,13 @@ test('React-Minimap zentriert die Karte und speichert seinen Fold-Zustand', asyn
     })
     .toBe(true);
 
-  await page.locator('#minimapbox > button').click();
-  await expect(page.locator('#minimapbox > button')).toHaveAttribute(
+  await page.locator('#minimapbox > h2 > button').click();
+  await expect(page.locator('#minimapbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );
   await page.reload();
-  await expect(page.locator('#minimapbox > button')).toHaveAttribute(
+  await expect(page.locator('#minimapbox > h2 > button')).toHaveAttribute(
     'aria-expanded',
     'false',
   );

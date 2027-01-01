@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('React-Brand-Card öffnet per Hover und Fokus', async ({ page }) => {
+test('React-Brand-Card öffnet per Hover und Enter', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Portolan · Das ultimative Kartentool');
   await expect(
@@ -24,5 +24,9 @@ test('React-Brand-Card öffnet per Hover und Fokus', async ({ page }) => {
   await page.mouse.move(0, 0);
   await expect(card).toBeHidden();
   await trigger.focus();
+  await expect(card).toBeHidden();
+  await page.keyboard.press('Enter');
   await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
 });

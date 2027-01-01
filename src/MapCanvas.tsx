@@ -253,7 +253,6 @@ export function MapCanvas({
     <section
       ref={wrapRef}
       id="canvaswrap"
-      role="application"
       aria-label="Karte und Drop-Zone"
       className={`relative min-h-0 min-w-0 ${
         dragging
@@ -291,7 +290,7 @@ export function MapCanvas({
               anpassen. */}
           {report ? (
             <small className="drop-note text-[13px] text-text">
-              Schliesst die aktuelle Karte.
+              Schließt die aktuelle Karte.
             </small>
           ) : (
             <small className="text-[13px] text-muted">
@@ -330,7 +329,7 @@ export function MapCanvas({
             <div
               id="progressfill"
               className="h-full bg-accent"
-              style={{ width: `${Math.round(exportProgress * 100)} %` }}
+              style={{ width: `${Math.round(exportProgress * 100)}%` }}
             />
           </div>
         )}

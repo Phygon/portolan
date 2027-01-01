@@ -374,7 +374,7 @@ export function Select<T extends string>({
         </BaseSelect.Label>
         <BaseSelect.Trigger
           id={id}
-          className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-line bg-control px-2 text-left text-text outline-none hover:bg-line focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45"
+          className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-line bg-control px-2 text-left text-text hover:bg-line focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-2 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45"
         >
           <BaseSelect.Value />
           <BaseSelect.Icon className="text-muted">

@@ -127,10 +127,10 @@ export default function App() {
         <TopBar reports={reports} />
 
         <main
-          className={`grid min-h-0 flex-1 ${
+          className={`relative grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] ${
             settings.sidebarOpen
-              ? 'grid-cols-[auto_minmax(0,1fr)_280px]'
-              : 'grid-cols-[auto_minmax(0,1fr)]'
+              ? 'md:grid-cols-[auto_minmax(0,1fr)_280px]'
+              : ''
           }`}
         >
           <ToolBar />
@@ -162,7 +162,7 @@ export default function App() {
             <aside
               id="side"
               aria-label="Karteninformationen"
-              className="min-h-0 overflow-y-auto border-l border-line bg-panel p-3"
+              className="min-h-0 overflow-y-auto border-l border-line bg-panel p-3 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:w-[280px] max-md:max-w-[calc(100%-45px)] max-md:shadow-xl"
             >
               <div className="space-y-4">
                 <MinimapPanel />
@@ -179,7 +179,10 @@ export default function App() {
               ref={statusRef}
               id="status"
               role="status"
-              className="min-w-0 flex-1 truncate"
+              // per Tab erreichbar: der Tooltip zeigt den abgeschnittenen Text
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: siehe oben
+              tabIndex={0}
+              className="min-w-0 flex-1 focus-visible:outline focus-visible:outline-accent md:truncate"
             />
           </Tooltip>
           {storageNote && <p className="text-red-400">{storageNote}</p>}

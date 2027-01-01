@@ -25,7 +25,7 @@ export function LoadedMap() {
         <button
           type="button"
           id="loadedmap"
-          className="max-w-64 cursor-default truncate text-sm focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-3"
+          className="max-w-64 max-sm:max-w-28 cursor-default truncate text-sm focus-visible:outline focus-visible:outline-accent focus-visible:outline-offset-3"
           aria-describedby="report-detail"
         >
           {report.name.replace(/\.cr$/i, '')}
