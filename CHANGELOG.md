@@ -11,6 +11,7 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 ## 2027-01-01
 
+- **Neues Theme:** In der Seekarte erscheint auch die Oberfläche in Holz- und Messingtönen mit Alegreya; die anderen Kartenstile behalten das Schieferblau
 - Inselnamen aus dem Bericht lassen sich entfernen: Namensfeld leeren und speichern, beim `.cr`-Export fehlen sie dann auch
 
 ## 2026-12-31
