@@ -96,7 +96,7 @@ describe('terrain sprites', () => {
         expect(tile.clarification).toBeUndefined();
       else {
         expect(tile.provenance).toBe('csmapfx-post-2018');
-        expect(tile.clarification).toBe('pending');
+        expect(tile.clarification).toBeUndefined();
       }
     }
     const own = manifest.tiles.filter(

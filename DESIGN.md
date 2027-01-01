@@ -801,7 +801,7 @@ Der Rechtsklick auf eine Region öffnet ein Kopiermenü — portolan's Version v
 Hafen, Leuchttürme, Schiffe und die Anlande-/Sturm-Regeln als Karten-Overlays.
 Regelquelle: wiki.eressea.de „Schiffsreise", „Schiff", „Andere Gebäude" (Hafen,
 Leuchtturm); Darstellungsvorbild csmapfx `map.cpp` (Region-Icons aus Flags) —
-dessen GIFs werden **nicht** kopiert (GPL), die Icons werden als Lucide-Pfade
+dessen GIFs werden nicht kopiert, die Icons werden als Lucide-Pfade
 selbst gezeichnet.
 
 **Entscheidungen:**
@@ -1401,7 +1401,7 @@ nach csmapfx (`datafile.cpp`, `map.cpp`).
 - Ein Zeichen pro Hex, Vorrang Drache > Seeschlange > Untote; unten links, neben
   einem Schiff rückt dieses nach rechts. Sichtbar ab derselben Zoomstufe wie die
   Schiffe; Schalter „Monster“. In der „Seekarte“ dieselbe Silhouette in Tinte.
-- Silhouetten von game-icons.net (CC BY 3.0); die GIFs aus csmapfx sind GPL.
+- Silhouetten von game-icons.net (CC BY 3.0).
 - Anders als csmapfx ohne Ents, Bauern, Hirntöter und ohne Sammelzeichen.
 - Wie die Schiffe nicht im PNG-Export.
 

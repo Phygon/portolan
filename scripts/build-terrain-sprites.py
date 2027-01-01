@@ -11,8 +11,7 @@ Provenance below was derived by comparing git blob hashes of every tile at csmap
 HEAD against the tiles in 931ed34 ("initial version from Phygon", 2018): a tile
 whose blob is unchanged there comes from the original CSMap; the rest were added
 later (csmapfx 2020/2026 commits, and 254b08d 2021 "thanks to xolgrim and perat
-for these new terrain images"). Post-2018 tiles are marked for license
-clarification.
+for these new terrain images").
 
 Usage: python3 scripts/build-terrain-sprites.py [--src assets-src/terrain] [--out public/terrain]
 """
@@ -88,8 +87,6 @@ def main() -> int:
             "provenance": provenance,
             "license": "ISC",
         }
-        if provenance != "phygon-2018":
-            entry["clarification"] = "pending"
         manifest["tiles"].append(entry)
 
     if missing:

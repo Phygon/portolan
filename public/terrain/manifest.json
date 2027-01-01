@@ -77,16 +77,14 @@
       "file": "volcanoActive.png",
       "source": "activevolcano.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "packice",
       "file": "packice.png",
       "source": "packice.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "iceberg",
@@ -100,48 +98,42 @@
       "file": "icefloe.png",
       "source": "eisscholle.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "floor",
       "file": "floor.png",
       "source": "corridor.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "wall",
       "file": "wall.png",
       "source": "wall.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "hall",
       "file": "hall.png",
       "source": "hall.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "fog",
       "file": "fog.png",
       "source": "fog.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "fogDense",
       "file": "fogDense.png",
       "source": "thickfog.gif",
       "provenance": "csmapfx-post-2018",
-      "license": "ISC",
-      "clarification": "pending"
+      "license": "ISC"
     },
     {
       "terrain": "firewall",
