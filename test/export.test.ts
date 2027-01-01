@@ -195,6 +195,20 @@ describe('patchesForRenames', () => {
     expect(patches[0]!.cells).toEqual(land.cells.filter((r) => r.island));
   });
 
+  it('takes the tags out for a removed name', () => {
+    const land = resolveIslands(summary.regions).landmasses[0]!;
+    const renames = new Map([
+      [islandKey(land.cells), { name: '', was: [land.reported!] }],
+    ]);
+
+    const out = patchInselNames(
+      tiny,
+      patchesForRenames(summary.regions, renames),
+    );
+    const back = resolveIslands(parseCr(out.text, 'utf-8').regions);
+    expect(back.landmasses[0]!.name).toBeUndefined();
+  });
+
   it('drops a rename whose anchor hex is not land in this report', () => {
     const patches = patchesForRenames(
       summary.regions,

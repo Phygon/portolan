@@ -62,6 +62,7 @@ export function IslandPanel() {
   const former = stored.find(
     ([, rename]) =>
       appliedName(rename, reported) === undefined &&
+      renameName(rename) !== '' &&
       renameName(rename) !== currentName,
   )?.[1];
   const selectionKey = selected
@@ -115,11 +116,14 @@ export function IslandPanel() {
       );
       return;
     }
+    // an empty field removes the name, the report's too
     store(
-      name ? { name, was: [reported ?? ''] } : undefined,
+      name || reported !== undefined
+        ? { name, was: [reported ?? ''] }
+        : undefined,
       name
         ? `Insel umbenannt: ${currentName || 'unbenannt'} → ${name}`
-        : `Umbenennung zurückgenommen: ${currentName || 'unbenannt'}`,
+        : `Inselname entfernt: ${currentName}`,
     );
   }
 
@@ -223,7 +227,26 @@ export function IslandPanel() {
         {landmass && (
           <p className="flex items-center gap-2 text-xs text-muted">
             {landmass.cells.length} Hex
-            {renamed ? ' · im Browser umbenannt' : ''}
+            {renamed
+              ? currentName
+                ? ' · im Browser umbenannt'
+                : ' · Name entfernt'
+              : ''}
+          </p>
+        )}
+        {renamed && reported !== undefined && reported !== currentName && (
+          <p className="flex items-center gap-2 text-xs text-muted">
+            im Bericht: {reported}
+            <Button
+              variant="link"
+              size="inline"
+              id="islandrestore"
+              onClick={() =>
+                store(undefined, `Name aus dem Bericht: ${reported}`)
+              }
+            >
+              wiederherstellen
+            </Button>
           </p>
         )}
         {parts.length > 1 && mergedName && (

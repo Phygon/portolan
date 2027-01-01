@@ -390,3 +390,16 @@ describe('a typed name and a newer report', () => {
     expect(nameAfter('Neu', 'Mein')).toBe('Mein');
   });
 });
+
+describe('a removed name', () => {
+  it('leaves the island unnamed until the report renames it', () => {
+    const map = (tag: string) =>
+      resolveIslands(
+        regions(cr([[0, 0, 'Ebene', tag]])),
+        new Map([['0,0,0', { name: '', was: ['Alt'] }]]),
+      );
+    expect(map('Alt').nameAt(0, 0)).toBeUndefined();
+    expect(map('Alt').labels).toEqual([]);
+    expect(map('Neu').nameAt(0, 0)).toBe('Neu');
+  });
+});

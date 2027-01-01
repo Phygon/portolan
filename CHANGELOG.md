@@ -9,6 +9,10 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2027-01-01
+
+- Inselnamen aus dem Bericht lassen sich entfernen: Namensfeld leeren und speichern, beim `.cr`-Export fehlen sie dann auch
+
 ## 2026-12-31
 
 - **Neue Oberfläche:**

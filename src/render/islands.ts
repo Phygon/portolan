@@ -157,7 +157,7 @@ export function islandLabels(regions: Region[]): IslandLabel[] {
  * A name typed in the viewer. `was` lists the names the report had for the
  * island when it was typed or taken over (`''` for none): a report that calls
  * the island something else has the newer name. A plain string is from before
- * that was recorded and always applies.
+ * that was recorded and always applies. An empty name removes the report's.
  */
 export type Rename =
   | string
@@ -348,7 +348,8 @@ export function resolveIslands(
   const merged: Landmass[] = [];
   for (const landmass of landmasses) {
     const name = landmass.name ?? landmass.reported;
-    const key = name === undefined ? undefined : `${landmass.land}|${name}`;
+    // '' = removed by hand: unnamed, and not one island with other such parts
+    const key = name ? `${landmass.land}|${name}` : undefined;
     const into = key === undefined ? undefined : byName.get(key);
     if (into) {
       for (const r of landmass.cells) into.cells.push(r);
@@ -369,7 +370,10 @@ export function resolveIslands(
   const labels: IslandLabel[] = [];
   for (const landmass of landmasses) {
     const name = landmass.name ?? landmass.reported;
-    if (name === undefined) continue;
+    if (!name) {
+      delete landmass.name;
+      continue;
+    }
     landmass.name = name;
 
     let minX = Infinity;

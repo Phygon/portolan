@@ -113,10 +113,31 @@ export function patchesForRenames(
       if (!touched.has(island.land)) continue;
       const newName = renamed.get(island);
       const name = newName ?? island.name;
-      if (!name) continue;
+      if (name === undefined) continue;
       const tagged = island.cells.filter(
         (r) => r.island && !/^\d+$/.test(r.island),
       );
+      if (!name) {
+        // removed: its tags go, also those on the sea next to it
+        const beside = new Set(
+          island.cells.flatMap((r) =>
+            NEIGHBOURS.map(([dx, dy]) => `${r.x + dx},${r.y + dy}`),
+          ),
+        );
+        const atSea = planeRegions.filter(
+          (r) =>
+            r.island === island.reported &&
+            beside.has(`${r.x},${r.y}`) &&
+            !islands.islandAt(r.x, r.y),
+        );
+        patches.push({
+          plane,
+          cells: [],
+          drop: [...tagged, ...atSea],
+          name: '',
+        });
+        continue;
+      }
       let cells: Region[];
       if (parts.get(island.land) === 1) cells = [tagged[0] ?? island.cells[0]!];
       else

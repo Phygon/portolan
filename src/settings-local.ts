@@ -81,7 +81,10 @@ function readNameBook(game: string, store: LocalStore | undefined): NameBook {
   return book;
 }
 
-/** Drops blank and unreadable entries, trims the names. */
+/**
+ * Drops blank and unreadable entries, trims the names. A blank name with `was`
+ * stays: it removes the report's name.
+ */
 function cleanRenames(
   entries: Iterable<[string, unknown]>,
 ): [string, Rename][] {
@@ -89,9 +92,10 @@ function cleanRenames(
   for (const [key, value] of entries) {
     const entry = value as { name?: unknown; was?: unknown } | null;
     const name = typeof value === 'string' ? value : entry?.name;
-    if (typeof name !== 'string' || name.trim() === '') continue;
-    if (typeof value === 'string') kept.push([key, name.trim()]);
-    else if (Array.isArray(entry?.was))
+    if (typeof name !== 'string') continue;
+    if (typeof value === 'string') {
+      if (name.trim()) kept.push([key, name.trim()]);
+    } else if (Array.isArray(entry?.was))
       kept.push([
         key,
         {

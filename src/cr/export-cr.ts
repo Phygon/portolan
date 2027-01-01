@@ -42,9 +42,12 @@ export function patchInselNames(
   const wanted = new Map<string, { name: string | null; patch: number }>();
   patches.forEach((patch, index) => {
     const name = sanitizeName(patch.name);
-    if (!name) return;
-    for (const cell of patch.cells)
-      wanted.set(`${cell.x},${cell.y},${patch.plane}`, { name, patch: index });
+    if (name)
+      for (const cell of patch.cells)
+        wanted.set(`${cell.x},${cell.y},${patch.plane}`, {
+          name,
+          patch: index,
+        });
     for (const cell of patch.drop ?? [])
       wanted.set(`${cell.x},${cell.y},${patch.plane}`, {
         name: null,

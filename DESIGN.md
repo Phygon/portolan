@@ -132,8 +132,11 @@ it. A typed-in name is keyed by `islandKey()` — the anchor hex of that landmas
 column, lowest row) plus its plane, as `<x>,<y>,<plane>` — so it survives a plane switch
 and finds the same landmass however the report orders its regions; `resolveIslands()` claims those names
 over the tags, so a rename outranks the report for that island and every hex of it
-reports the new name. Emptying the field drops the override and the report's own name
-comes back. Renames live in `localStorage` under `portolan.island-names.v4`, one page per
+reports the new name. Emptying the field removes the name, the report's too
+(decided 2027-01-01): the entry has an empty `name`, the island shows as unnamed, the
+`.cr` export drops its `Insel` tags, and „im Bericht: X · wiederherstellen“ brings
+the report's name back. On land that carries a second name the export cannot say
+„unnamed“, so a re-read of the file spreads that name over the part. Renames live in `localStorage` under `portolan.island-names.v4`, one page per
 game (§17).
 
 A rename holds only while the report names the island as it did when the name was
@@ -406,7 +409,7 @@ wieder her. Der Inselname wird im Insel-Werkzeug bearbeitet
 ausgewählten Hexes über dessen `islandKey`.
 Speichern schreibt den Namen pro Bericht mit `saveIslandName` in den Browser-Speicher;
 das MapView und die CR-/PNG-Exporte verwenden dieselben Umbenennungen. Ein leerer Name
-entfernt nur die Browser-Umbenennung, der eigene `Insel`-Tag des Berichts bleibt Fallback.
+entfernt den Inselnamen, auch den des Berichts (2027-01-01, §10).
 Namensfeld und Speichern-Button bilden eine Button-Gruppe (decided 2026-12-31).
 Die Kartenbibliothek ist umgesetzt. Der Ansicht-Menü-Slice (2026-12-29)
 ergänzt die sechs fehlenden Referenz-Schalter für Animationen, Koordinatenrand,
