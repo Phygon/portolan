@@ -3,7 +3,8 @@
 ## What this project is
 
 Browser-only Eressea map viewer. Stack (decided 2026-12-03): **Vite +
-TypeScript + Canvas 2D, no UI framework**, Vitest for tests, Tailwind v4 for
+TypeScript + Canvas 2D**, UI-Shell in React 19 mit Base UI und Jotai
+(decided 2026-12-29, `DESIGN.md`), Vitest for tests, Tailwind v4 for
 styles (new styles go into Tailwind utilities), Biome for lint/format,
 Playwright for e2e tests, Lucide for UI icons, PWA (vite-plugin-pwa:
 the build precaches the whole app shell, so it runs offline). No backend — the
@@ -20,8 +21,8 @@ Deutsch; Code und Kommentare dürfen gemischt sein.
   against the original C++ and against real report data.
 - Do not commit someone else's report data. Real CR fixtures go in
   `test/fixtures/real/` (gitignored).
-- Rendering is imperative canvas code on purpose; do not add React/Vue/Svelte for
-  sidebar work without asking.
+- Map rendering is imperative canvas code on purpose; React owns the shell and
+  sidebar, not the canvas paint loop.
 
 ## Read first
 
