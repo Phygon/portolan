@@ -383,7 +383,8 @@ export function territoryCells(
   for (const mark of state.painted) {
     const id = cellId(mark.x, mark.y);
     if (mark.plane !== plane || islands.landmassOf.has(id)) continue;
-    if (byCell.has(id)) owner.set(id, mark.group);
+    const r = byCell.get(id);
+    if (r && r.terrain !== 'firewall') owner.set(id, mark.group);
   }
 
   const cells = new Map<string, [number, number][]>(

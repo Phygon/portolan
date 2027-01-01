@@ -1347,7 +1347,8 @@ man selbst **ganze Inseln** benannten Gebieten zu.
 - **Hinspringen** (decided 2026-12-31): Doppelklick auf das Farbfeld passt das
   Gebiet der aktuellen Ebene ins Fenster ein.
 - **Fläche** (`src/render/territory.ts`, pure): die Inseln plus 0–5 Felder Meer
-  (Vorgabe 2). Jedes Meerfeld gehört der nächsten Insel, auch einer nicht
+  (Vorgabe 2). Feuerwände gehören nie zu einem Gebiet, auch nicht per Lasso
+  oder von Hand (decided 2027-01-01). Jedes Meerfeld gehört der nächsten Insel, auch einer nicht
   zugeordneten (dann bleibt es frei). Gleiche Gebiete verschmelzen.
 - **Darstellung** (umschaltbar): „Saum“ (Grenzkolorit, Vorgabe) oder „Fläche“,
   mit Legende auf der Karte und im PNG (`territory-draw.ts`). Ansicht →

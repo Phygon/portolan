@@ -125,3 +125,18 @@ describe('lasso', () => {
     expect(territoryCells(s, regions, islands, 0).get('a')).toBeUndefined();
   });
 });
+
+describe('Feuerwand', () => {
+  const walled = regions.map((r) =>
+    r.x === 3 ? ({ ...r, terrain: 'firewall' } as Region) : r,
+  );
+
+  it('stays out of every territory, painted or not', () => {
+    const map = resolveIslands(walled);
+    let s = addGroup(emptyTerritories(), 'a');
+    s = lassoTerritory(s, walled, map, 0, walled.slice(2, 5), 'a', false);
+    expect(xs(territoryCells(s, walled, map, 0).get('a'))).toEqual([2, 4]);
+    s = paintHex(addGroup(emptyTerritories(), 'a'), 0, 3, 0, 'a');
+    expect(territoryCells(s, walled, map, 0).has('a')).toBe(false);
+  });
+});
