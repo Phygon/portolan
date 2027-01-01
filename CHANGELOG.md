@@ -13,6 +13,10 @@ wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 
 - **Neues Theme:** In der Seekarte erscheint auch die Oberfläche in Holz- und Messingtönen mit Alegreya; die anderen Kartenstile behalten das Schieferblau
 - Inselnamen aus dem Bericht lassen sich entfernen: Namensfeld leeren und speichern, beim `.cr`-Export fehlen sie dann auch
+- **Gebiete:**
+  - Feuerwände gehören nie zu einem Gebiet
+  - Bei vielen Gebieten wird die Liste höher, wenn das Fenster Platz hat
+- Die Wegvorschau mit Shift stört nicht mehr, während ein anderes Werkzeug aktiv ist
 
 ## 2026-12-31
 
