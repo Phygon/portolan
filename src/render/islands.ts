@@ -8,9 +8,8 @@ import {
 
 /**
  * csmapfx (`datafile.cpp`, `floodIslandNames`) treats a text `Insel` tag as the
- * name of the whole landmass: the name floods over neighbouring regions, and
- * only `Ozean`, `Mahlstrom` and `Feuerwand` stop it. Everything else — including
- * `Wand`, `Gang`, `Eisberg` and `Packeis` — counts as land for that flood.
+ * name of the whole landmass: the name floods over neighbouring regions and
+ * stops at `NOT_LAND` (wider than csmapfx, decided 2027-01-02).
  * A landmass with tags of several names is split the way that flood splits it:
  * every hex takes the name it reaches first over land, and each name is an
  * island of its own. So a highlighted island and a labelled one are always the
@@ -20,7 +19,19 @@ import {
  * blocks for their names. Those blocks are not read yet, so such tags are
  * ignored.
  */
-const FLOOD_STOP: ReadonlySet<Terrain> = new Set<Terrain>([
+export const NOT_LAND: ReadonlySet<Terrain> = new Set<Terrain>([
+  'ocean',
+  'mahlstrom',
+  'iceberg',
+  'packice',
+  'unknown',
+  'fogDense',
+  'firewall',
+  'wall',
+]);
+
+/** Was ein Ozean-Hex nicht zum Küstengewässer macht. */
+const OPEN_SEA: ReadonlySet<Terrain> = new Set<Terrain>([
   'ocean',
   'mahlstrom',
   'firewall',
@@ -251,7 +262,7 @@ export function resolveIslands(
 
   for (const start of regions) {
     const startId = cellId(start.x, start.y);
-    if (FLOOD_STOP.has(start.terrain) || landmassOf.has(startId)) continue;
+    if (NOT_LAND.has(start.terrain) || landmassOf.has(startId)) continue;
 
     const land = lands++;
     const cells: Region[] = [];
@@ -264,7 +275,7 @@ export function resolveIslands(
       for (const [dx, dy] of NEIGHBOURS) {
         const key = cellId(r.x + dx, r.y + dy);
         const next = byCell.get(key);
-        if (!next || FLOOD_STOP.has(next.terrain) || landmassOf.has(key))
+        if (!next || NOT_LAND.has(next.terrain) || landmassOf.has(key))
           continue;
         landmassOf.set(key, land);
         queue.push(next);
@@ -296,15 +307,18 @@ export function resolveIslands(
 
   // Küstengewässer: ein Ozean-Hex mit mindestens einem Land-Nachbarn — oder
   // einer Feuerwand (Eressea-Regel: Ozeanfelder neben Feuerwänden gelten als
-  // Küste). Der Nachbar gilt als Land, wenn er nicht selbst FLOOD_STOP ist —
-  // dieselbe Definition, die auch die Landmassen trägt.
+  // Küste). Für die Küste zählt auch Eis oder Wand als Land, anders als
+  // bei den Inseln.
   const coastal = new Set<number>();
   for (const r of regions) {
     if (r.terrain !== 'ocean') continue;
     for (const [dx, dy] of NEIGHBOURS) {
       const key = cellId(r.x + dx, r.y + dy);
       const next = byCell.get(key);
-      if (landmassOf.has(key) || next?.terrain === 'firewall') {
+      if (
+        next &&
+        (!OPEN_SEA.has(next.terrain) || next.terrain === 'firewall')
+      ) {
         coastal.add(cellId(r.x, r.y));
         break;
       }

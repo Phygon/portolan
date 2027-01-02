@@ -31,6 +31,12 @@ test('React-Sidebar zeigt Regionsdetails, Insel-Kontext und persistente Folds', 
   await expect(page.locator('#legend li[data-terrain="desert"]')).toContainText(
     '1',
   );
+  await expect(page.locator('#legend [data-group="land"] h3')).toHaveText(
+    /^Land\d+$/,
+  );
+  await expect(page.locator('#legend [data-group="other"] h3')).toHaveText(
+    /^Kein Land\d+$/,
+  );
 
   const canvas = page.locator('#map');
   const box = await canvas.boundingBox();

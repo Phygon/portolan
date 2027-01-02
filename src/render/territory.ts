@@ -2,10 +2,17 @@
  * Territories (DESIGN.md §16): the user assigns whole islands to named groups,
  * and each group colours its islands and the sea around them. Pure.
  */
-import type { Region } from '../model.ts';
+import type { Region, Terrain } from '../model.ts';
 import { cellCenter, NEIGHBOURS, type Point } from './hex.ts';
 import { cellId, type IslandMap } from './islands.ts';
 import { isZoneColorId, ZONE_COLORS, type ZoneColorId } from './zones.ts';
+
+/** Dahinein reicht kein Gebiet. */
+export const IMPASSABLE: ReadonlySet<Terrain> = new Set<Terrain>([
+  'firewall',
+  'fogDense',
+  'wall',
+]);
 
 export const MAX_RING = 5;
 export const DEFAULT_RING = 2;
@@ -374,7 +381,7 @@ export function territoryCells(
       for (const [dx, dy] of NEIGHBOURS) {
         const id = cellId(r.x + dx, r.y + dy);
         const to = byCell.get(id);
-        if (!to || to.terrain === 'firewall' || owner.has(id)) continue;
+        if (!to || IMPASSABLE.has(to.terrain) || owner.has(id)) continue;
         owner.set(id, group);
         next.push([to, group]);
       }
@@ -384,7 +391,7 @@ export function territoryCells(
     const id = cellId(mark.x, mark.y);
     if (mark.plane !== plane || islands.landmassOf.has(id)) continue;
     const r = byCell.get(id);
-    if (r && r.terrain !== 'firewall') owner.set(id, mark.group);
+    if (r && !IMPASSABLE.has(r.terrain)) owner.set(id, mark.group);
   }
 
   const cells = new Map<string, [number, number][]>(

@@ -80,6 +80,7 @@ import {
 import {
   addGroup,
   emptyTerritories,
+  IMPASSABLE,
   lassoTerritory,
   paintHex,
   regionsInside,
@@ -585,7 +586,7 @@ export class MapView {
    * a brush that adds or, on a hex the group already has, takes away.
    */
   private pressTerritory(x: number, y: number): void {
-    if (!this.byCell.has(this.keyOf(x, y))) return;
+    if (!this.isMarkable(x, y)) return;
     const { state, group } = this.territoryTarget();
     if (this.islands.landmassOf.has(cellId(x, y))) {
       this.changeTerritories(
@@ -598,6 +599,11 @@ export class MapView {
     this.changeTerritories(
       paintHex(state, this.plane, x, y, this.territoryDrag.group),
     );
+  }
+
+  private isMarkable(x: number, y: number): boolean {
+    const region = this.byCell.get(this.keyOf(x, y));
+    return region !== undefined && !IMPASSABLE.has(region.terrain);
   }
 
   /** The chosen group, a new one if there is none yet. */
@@ -681,10 +687,7 @@ export class MapView {
     const drag = this.territoryDrag;
     if (!drag || drag.last === `${x},${y}`) return;
     drag.last = `${x},${y}`;
-    if (
-      !this.byCell.has(this.keyOf(x, y)) ||
-      this.islands.landmassOf.has(cellId(x, y))
-    )
+    if (!this.isMarkable(x, y) || this.islands.landmassOf.has(cellId(x, y)))
       return;
     this.changeTerritories(
       paintHex(this.territories, this.plane, x, y, drag.group),

@@ -118,6 +118,7 @@ export function computeRouteCore(
       const neighbour = terrainAt(x + dx, y + dy);
       return (
         neighbour === 'firewall' ||
+        neighbour === 'fogDense' ||
         (neighbour !== undefined && routeCost('land', neighbour) === 1)
       );
     });

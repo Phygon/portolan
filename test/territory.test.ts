@@ -127,9 +127,9 @@ describe('lasso', () => {
   });
 });
 
-describe('Feuerwand', () => {
+describe.each(['firewall', 'fogDense', 'wall'] as const)('%s', (terrain) => {
   const walled = regions.map((r) =>
-    r.x === 3 ? ({ ...r, terrain: 'firewall' } as Region) : r,
+    r.x === 3 ? ({ ...r, terrain } as Region) : r,
   );
 
   it('stays out of every territory, painted or not', () => {

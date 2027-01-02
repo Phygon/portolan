@@ -65,12 +65,12 @@ describe('island labels', () => {
     expect(islands.nameAt(1, 1)).toBeUndefined();
   });
 
-  it('stops at ocean, mahlstrom and firewall, but not at wall or ice', () => {
+  it('stops at sea, ice and firewall, but not at Gang', () => {
     const labels = islandLabels(
       regions(
         cr([
           [0, 0, 'Berge', 'Insel X'],
-          [1, 0, 'Wand'], // csmapfx floods through Wand and Gang
+          [1, 0, 'Gang'],
           [2, 0, 'Gang'],
           [2, 1, 'Eisberg'],
           [-1, 0, 'Ozean'],
@@ -81,7 +81,7 @@ describe('island labels', () => {
       ),
     );
 
-    expect(labels[0]!.cells).toBe(4);
+    expect(labels[0]!.cells).toBe(3);
   });
 
   it('names every landmass, even when one name is used twice', () => {
@@ -283,7 +283,7 @@ describe('Küstengewässer', () => {
     expect(coastal.size).toBe(2);
   });
 
-  it('counts Eisberg and Gang as land, a Feuerwand as coast-adjacent, Mahlstrom not', () => {
+  it('counts Eisberg and Gang as coast, a Feuerwand as coast-adjacent, Mahlstrom not', () => {
     const coastal = coastalOf([
       [0, 0, 'Eisberg'],
       [1, 0, 'Ozean'], // Eisberg berührt -> Küste

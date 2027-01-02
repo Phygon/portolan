@@ -35,6 +35,9 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await page.locator('#map').click();
   await expect(page.getByLabel('Gebietsname')).toHaveValue('Gebiet 1');
   await expect.poll(book).toEqual([1, 'rim']);
+  await expect(page.locator('#legendbox > h2 > button')).toHaveText(
+    /Terrain · Gebiet 1/,
+  );
   await page.getByRole('button', { name: 'Fläche' }).click();
   await expect.poll(book).toEqual([1, 'fill']);
 
@@ -54,6 +57,9 @@ test('Gebiete: Insel zuordnen, Rechtsklick beendet, bleibt in der nächsten Rund
   await page.locator('#map').click({ button: 'right' });
   await expect(page.locator('#areapanel')).toBeHidden();
   await expect(page.locator('#ctxmenu')).toBeHidden();
+  await expect(page.locator('#legendbox > h2 > button')).not.toHaveText(
+    /Gebiet 1/,
+  );
 
   // the PNG has its own choice, and says in its metadata what it holds
   const exported = async (toggle = false): Promise<boolean> => {

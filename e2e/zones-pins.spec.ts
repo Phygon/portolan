@@ -65,6 +65,9 @@ test('React-Zonen und Pins: zeichnen, beschriften und nach Reload behalten', asy
   await expect(page.locator('#zonelabel')).toBeFocused();
   await page.locator('#zonelabel').fill('Leuchtfeuer');
   await expect(page.locator('#zonelist')).toContainText('Leuchtfeuer');
+  await expect(page.locator('#legendbox > h2 > button')).toHaveText(
+    /Terrain · Leuchtfeuer/,
+  );
 
   const cursorOf = () =>
     page.locator('#map').evaluate((element) => element.style.cursor);
@@ -82,6 +85,9 @@ test('React-Zonen und Pins: zeichnen, beschriften und nach Reload behalten', asy
   );
   await expect(page.locator('#zonepanel')).toBeHidden();
   await expect(page.locator('#pinpanel')).toBeVisible();
+  await expect(page.locator('#legendbox > h2 > button')).not.toHaveText(
+    /Leuchtfeuer/,
+  );
   await page.mouse.click(x + 120, y + 60);
   await expect(page.locator('#pincount')).toHaveText('1 Pin');
   await expect(page.locator('#pinlabel')).toBeFocused();

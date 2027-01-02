@@ -179,7 +179,7 @@ export function IslandPanel() {
 
   const disabled = !report || !landmass;
   const placeholder = selected
-    ? 'keine Insel: hier ist Meer oder Feuerwand'
+    ? 'keine Insel: hier ist kein Land'
     : 'keine Region gewählt';
 
   return (

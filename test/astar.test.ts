@@ -31,7 +31,6 @@ describe('routeCost', () => {
     'hall',
     'floor',
     'fog',
-    'fogDense',
     'iceberg',
     'packice',
     'icefloe',
@@ -39,7 +38,13 @@ describe('routeCost', () => {
   ] as const;
   it('land crosses everything but water and unbreakable walls', () => {
     for (const t of land) expect(routeCost('land', t)).toBe(1);
-    for (const t of ['ocean', 'mahlstrom', 'firewall', 'wall'] as const)
+    for (const t of [
+      'ocean',
+      'mahlstrom',
+      'firewall',
+      'fogDense',
+      'wall',
+    ] as const)
       expect(routeCost('land', t)).toBe(Infinity);
     expect(routeCost('land', undefined)).toBe(Infinity);
   });
@@ -47,7 +52,7 @@ describe('routeCost', () => {
     expect(routeCost('sea', 'ocean')).toBe(1);
     expect(routeCost('sea', undefined)).toBe(1); // empty paints as ocean
     for (const t of land) expect(routeCost('sea', t)).toBe(Infinity);
-    for (const t of ['mahlstrom', 'firewall', 'wall'] as const)
+    for (const t of ['mahlstrom', 'firewall', 'fogDense', 'wall'] as const)
       expect(routeCost('sea', t)).toBe(Infinity);
   });
 });

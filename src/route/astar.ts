@@ -26,7 +26,7 @@ export type RouteMode = 'land' | 'sea' | 'coast' | 'mixed';
  * `Infinity` when it blocks; weighted coast/mixed water costs 5. The land definition matches the island flood (everything
  * that is not open water or an unbreakable wall — ice, passages, halls and
  * fog count as land, the viewer does not know better), plus `wall`: a wall
- * is a wall. A sea route crosses open water only — `ocean` and the empty
+ * is a wall. Dense fog (`fogDense`) blocks like a firewall. A sea route crosses open water only — `ocean` and the empty
  * cells the viewer paints as ocean; land, ice, mahlstrom, firewalls and
  * walls block ships (pack ice stops ships in Eressea too).
  */
@@ -48,6 +48,7 @@ export function routeCost(
     terrain === 'ocean' ||
     terrain === 'mahlstrom' ||
     terrain === 'firewall' ||
+    terrain === 'fogDense' ||
     terrain === 'wall'
   )
     return Infinity;
