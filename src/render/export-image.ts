@@ -253,7 +253,7 @@ export function renderSlice(
       place.y < box.height / 2;
     drawLegend(
       ctx,
-      groups,
+      request.territories.areas,
       inset,
       taken ? margin + box.height - (plate.height + 12) * size : inset,
       size,

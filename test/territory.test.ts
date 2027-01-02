@@ -3,7 +3,9 @@ import type { Region, Terrain } from '../src/model.ts';
 import { resolveIslands } from '../src/render/islands.ts';
 import {
   addGroup,
+  addJointGroup,
   emptyTerritories,
+  groupColors,
   lassoTerritory,
   packTerritories,
   paintHex,
@@ -139,6 +141,30 @@ describe.each(['firewall', 'fogDense', 'wall'] as const)('%s', (terrain) => {
     expect(xs(territoryCells(s, walled, map, 0).get('a'))).toEqual([2, 4]);
     s = paintHex(addGroup(emptyTerritories(), 'a'), 0, 3, 0, 'a');
     expect(territoryCells(s, walled, map, 0).has('a')).toBe(false);
+  });
+});
+
+describe('joint territories', () => {
+  const two = addGroup(addGroup(emptyTerritories(), 'a'), 'b');
+  const joint = addJointGroup(two, 'j', ['a', 'b']);
+  const group = joint.groups.at(-1)!;
+
+  it('shows the colours of its partners and survives a reload', () => {
+    expect(group.name).toBe('Gebiet 1 + Gebiet 2');
+    expect(groupColors(group, joint.groups)).toEqual(['navy', 'red']);
+    expect(parseTerritories(joint).groups).toEqual(joint.groups);
+  });
+
+  it('turns plain when a partner goes', () => {
+    const left = removeGroup(joint, 'b').groups.at(-1)!;
+    expect(left.partners).toBeUndefined();
+    expect(groupColors(left, joint.groups)).toEqual([left.color]);
+  });
+
+  it('keeps at most three plain partners', () => {
+    const four = ['c', 'd'].reduce(addGroup, joint);
+    const next = addJointGroup(four, 'k', ['j', 'a', 'b', 'c', 'd']);
+    expect(next.groups.at(-1)!.partners).toEqual(['a', 'b', 'c']);
   });
 });
 

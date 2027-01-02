@@ -1342,8 +1342,13 @@ man selbst **ganze Inseln** benannten Gebieten zu.
   (`painted`) gelten für Land und Meer und gehen der Insel-Zuordnung vor; das
   Meer ringsum folgt ihnen. Ein Klick mit dem Gebiete-Werkzeug auf die Insel
   setzt sie wieder als Ganzes. Beim Zuordnen verschwinden auch die
-  Aussparungen auf See innerhalb ihres Meeresrings. Gemeinsame Verwaltung mehrerer Parteien ist ein
-  Gebiet mit entsprechendem Namen.
+  Aussparungen auf See innerhalb ihres Meeresrings.
+- **Gemeinsames Gebiet** (decided 2027-01-02): ein Gebiet mit 2–3 `partners`
+  (einfache Gebiete). Zugeordnet wird wie bei jedem anderen, jedes Feld hat
+  also weiter genau ein Gebiet; gezeigt werden die Partnerfarben als
+  Schrägstreifen. Die Felder zählen nur beim gemeinsamen Gebiet, nicht bei den
+  Partnern. Bleiben weniger als zwei Partner, wird es ein einfaches Gebiet mit
+  eigener Farbe.
 
 - **Werkzeug** (Fahne): Klick auf Land ordnet die Insel dem gewählten Gebiet zu,
   ein zweiter Klick nimmt sie heraus. Klick oder Drag auf bekanntem Meer malt

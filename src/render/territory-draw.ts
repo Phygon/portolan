@@ -6,12 +6,16 @@
 import { cellToPixel, HEX_VERTICES, NEIGHBOUR_EDGES } from './hex.ts';
 import { CHART_FONT } from './map-style.ts';
 import type { TerritoryGroup, TerritoryMode } from './territory.ts';
-import { zoneColor, zoneOutline, zoneRgba } from './zones.ts';
+import { type ZoneColorId, zoneColor, zoneOutline, zoneRgba } from './zones.ts';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export interface TerritoryArea {
   group: TerritoryGroup;
+  /** one colour, or the partners' for stripes */
+  colors: ZoneColorId[];
+  /** world box around the cells: minX, minY, maxX, maxY */
+  box: [number, number, number, number];
   fill: Path2D;
   edge: Path2D;
 }
@@ -24,11 +28,17 @@ export interface TerritoryLayer {
 export function territoryArea(
   group: TerritoryGroup,
   cells: readonly [number, number][],
+  colors: ZoneColorId[],
 ): TerritoryArea {
   const fill = new Path2D();
+  const box: TerritoryArea['box'] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of cells) {
     const { px, py } = cellToPixel(x, y);
     HEX_VERTICES.forEach(([vx, vy], i) => {
+      box[0] = Math.min(box[0], px + vx);
+      box[1] = Math.min(box[1], py + vy);
+      box[2] = Math.max(box[2], px + vx);
+      box[3] = Math.max(box[3], py + vy);
       if (i) fill.lineTo(px + vx, py + vy);
       else fill.moveTo(px + vx, py + vy);
     });
@@ -41,7 +51,33 @@ export function territoryArea(
     edge.moveTo(px + HEX_VERTICES[a]![0], py + HEX_VERTICES[a]![1]);
     edge.lineTo(px + HEX_VERTICES[b]![0], py + HEX_VERTICES[b]![1]);
   }
-  return { group, fill, edge };
+  return { group, colors, box, fill, edge };
+}
+
+/** Width of a stripe along x + y, in world px. */
+const STRIPE = 32;
+
+/**
+ * Diagonal bands over a box: every `count`th one, from `index` on. They are
+ * anchored at the origin, so neighbouring areas continue each other.
+ */
+function stripes(
+  [minX, minY, maxX, maxY]: TerritoryArea['box'],
+  index: number,
+  count: number,
+  width: number,
+): Path2D {
+  const path = new Path2D();
+  const period = width * count;
+  const first = Math.floor((minX + minY) / period) * period + index * width;
+  for (let s = first; s < maxX + maxY; s += period) {
+    path.moveTo(s - minY, minY);
+    path.lineTo(s + width - minY, minY);
+    path.lineTo(s + width - maxY, maxY);
+    path.lineTo(s - maxY, maxY);
+    path.closePath();
+  }
+  return path;
 }
 
 /** Widths (world px, half of it inside) and strength of the hand-washed rim. */
@@ -60,24 +96,41 @@ export function drawTerritories(
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (const { group, fill, edge } of layer.areas) {
-    const { hex } = zoneColor(group.color);
-    ctx.save();
-    if (layer.mode === 'fill') {
-      ctx.fillStyle = zoneRgba(hex, 0.36);
-      ctx.fill(fill);
-    } else {
-      ctx.clip(fill);
-      for (const [width, alpha] of RIM) {
-        ctx.strokeStyle = zoneRgba(hex, alpha);
-        ctx.lineWidth = width;
-        ctx.stroke(edge);
+  // the rim reaches beyond the cells
+  const pad = RIM[0][0];
+  for (const { colors, box, fill, edge } of layer.areas) {
+    const width = Math.max(STRIPE, 8 / scale);
+    colors.forEach((color, i) => {
+      const { hex } = zoneColor(color);
+      ctx.save();
+      if (colors.length > 1) {
+        const [minX, minY, maxX, maxY] = box;
+        const wide: TerritoryArea['box'] = [
+          minX - pad,
+          minY - pad,
+          maxX + pad,
+          maxY + pad,
+        ];
+        ctx.clip(stripes(wide, i, colors.length, width));
       }
-    }
-    ctx.restore();
-    ctx.strokeStyle = zoneRgba(hex, 0.95);
-    ctx.lineWidth = Math.max(3, 1.5 / scale);
-    ctx.stroke(edge);
+      ctx.save();
+      if (layer.mode === 'fill') {
+        ctx.fillStyle = zoneRgba(hex, 0.36);
+        ctx.fill(fill);
+      } else {
+        ctx.clip(fill);
+        for (const [rim, alpha] of RIM) {
+          ctx.strokeStyle = zoneRgba(hex, alpha);
+          ctx.lineWidth = rim;
+          ctx.stroke(edge);
+        }
+      }
+      ctx.restore();
+      ctx.strokeStyle = zoneRgba(hex, 0.95);
+      ctx.lineWidth = Math.max(3, 1.5 / scale);
+      ctx.stroke(edge);
+      ctx.restore();
+    });
   }
   ctx.restore();
 }
@@ -104,12 +157,15 @@ export function legendSize(
 /** A parchment plate naming the colours, at (x, y) in the current transform. */
 export function drawLegend(
   ctx: Ctx,
-  groups: readonly TerritoryGroup[],
+  areas: readonly Pick<TerritoryArea, 'group' | 'colors'>[],
   x: number,
   y: number,
   size = 1,
 ): void {
-  const { width, height } = legendSize(ctx, groups);
+  const { width, height } = legendSize(
+    ctx,
+    areas.map((a) => a.group),
+  );
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size, size);
@@ -122,10 +178,13 @@ export function drawLegend(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 1;
-  groups.forEach((group, i) => {
+  areas.forEach(({ group, colors }, i) => {
     const mid = PAD / 2 + i * ROW + ROW / 2;
-    ctx.fillStyle = zoneColor(group.color).hex;
-    ctx.fillRect(PAD, mid - 6, SWATCH, 12);
+    const part = SWATCH / colors.length;
+    colors.forEach((color, n) => {
+      ctx.fillStyle = zoneColor(color).hex;
+      ctx.fillRect(PAD + n * part, mid - 6, part, 12);
+    });
     ctx.strokeRect(PAD, mid - 6, SWATCH, 12);
     ctx.fillStyle = '#3a2410';
     ctx.fillText(group.name, SWATCH + 2 * PAD, mid);

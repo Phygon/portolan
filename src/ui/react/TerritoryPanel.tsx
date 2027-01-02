@@ -20,6 +20,9 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   addGroup,
+  addJointGroup,
+  groupColors,
+  MAX_PARTNERS,
   MAX_RING,
   moveGroup,
   removeGroup,
@@ -27,7 +30,7 @@ import {
   type TerritoryMode,
   type TerritoryState,
 } from '../../render/territory.ts';
-import { zoneColor } from '../../render/zones.ts';
+import type { ZoneColorId } from '../../render/zones.ts';
 import { saveTerritories, TERRITORY_SAVE_FAILED } from '../../settings.ts';
 import {
   mapViewAtom,
@@ -47,6 +50,7 @@ import {
   ToggleGroup,
   Tooltip,
 } from './primitives.tsx';
+import { swatchBackground } from './swatch.ts';
 import { ToolPanel } from './ToolPanel.tsx';
 
 const MODES: readonly { value: TerritoryMode; label: string }[] = [
@@ -65,10 +69,12 @@ const restrictToList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 /** One row of the list; its colour swatch is the drag handle. */
 function GroupRow({
   group,
+  colors,
   onShow,
   children,
 }: {
   group: TerritoryGroup;
+  colors: ZoneColorId[];
   onShow: () => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
@@ -100,7 +106,7 @@ function GroupRow({
             aria-label={`${group.name} verschieben`}
             onDoubleClick={onShow}
             className="size-3.5 flex-none cursor-grab touch-none rounded-sm border border-line active:cursor-grabbing"
-            style={{ backgroundColor: zoneColor(group.color).hex }}
+            style={{ background: swatchBackground(colors) }}
           />
         </Tooltip>,
       )}
@@ -118,6 +124,9 @@ export function TerritoryPanel() {
   const setStatus = useSetAtom(statusAtom);
   const active = overlayTool === 'area';
   const current = state.groups.find((g) => g.id === picked) ?? state.groups[0];
+  // nur einfache Gebiete können Partner sein
+  const plain = state.groups.filter((g) => !g.partners);
+  const newId = (): string => `g${Date.now().toString(36)}`;
   const change = (next: TerritoryState): void => {
     setState(next);
     const game = report?.summary.game ?? '';
@@ -185,6 +194,7 @@ export function TerritoryPanel() {
               <GroupRow
                 key={group.id}
                 group={group}
+                colors={groupColors(group, state.groups)}
                 onShow={() => {
                   setPicked(group.id);
                   if (view && !view.flyToTerritory(group.id))
@@ -232,7 +242,50 @@ export function TerritoryPanel() {
           </SortableContext>
         </DndContext>
       </RadioGroup>
-      {current && (
+      {current?.partners && (
+        <fieldset id="areapartners" className="flex flex-wrap gap-1">
+          <legend className="mb-1 text-xs text-muted">
+            Gemeinsam verwaltet von (2–{MAX_PARTNERS})
+          </legend>
+          {plain.map((group) => {
+            const partners = current.partners ?? [];
+            const on = partners.includes(group.id);
+            return (
+              <Button
+                key={group.id}
+                variant="outline"
+                size="sm"
+                aria-pressed={on}
+                className="aria-pressed:disabled:opacity-100"
+                disabled={partners.length === (on ? 2 : MAX_PARTNERS)}
+                onClick={() =>
+                  change({
+                    ...state,
+                    groups: state.groups.map((g) =>
+                      g.id === current.id
+                        ? {
+                            ...g,
+                            partners: on
+                              ? partners.filter((p) => p !== group.id)
+                              : [...partners, group.id],
+                          }
+                        : g,
+                    ),
+                  })
+                }
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-3 flex-none rounded-sm"
+                  style={{ background: swatchBackground([group.color]) }}
+                />
+                {group.name}
+              </Button>
+            );
+          })}
+        </fieldset>
+      )}
+      {current && !current.partners && (
         <ColorStrip
           id="areacolors"
           value={current.color}
@@ -252,12 +305,35 @@ export function TerritoryPanel() {
         id="area-add"
         size="sm"
         onClick={() => {
-          const id = `g${Date.now().toString(36)}`;
+          const id = newId();
           change(addGroup(state, id));
           setPicked(id);
         }}
       >
         Neues Gebiet
+      </Button>
+      <Button
+        variant="outline"
+        id="area-add-joint"
+        size="sm"
+        disabled={plain.length < 2}
+        onClick={() => {
+          const id = newId();
+          // das gewählte Gebiet und das nächste; ändern lässt es sich darunter
+          const first = plain.find((g) => g.id === current?.id) ?? plain[0]!;
+          const second = plain.find((g) => g !== first)!;
+          const pair = plain.filter((g) => g === first || g === second);
+          change(
+            addJointGroup(
+              state,
+              id,
+              pair.map((g) => g.id),
+            ),
+          );
+          setPicked(id);
+        }}
+      >
+        Gemeinsames Gebiet
       </Button>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <span className="w-10">Meer</span>

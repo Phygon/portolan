@@ -80,6 +80,7 @@ import {
 import {
   addGroup,
   emptyTerritories,
+  groupColors,
   IMPASSABLE,
   lassoTerritory,
   paintHex,
@@ -550,7 +551,8 @@ export class MapView {
         mode: this.territories.mode,
         areas: this.territories.groups.flatMap((group) => {
           const own = cells.get(group.id);
-          return own ? [territoryArea(group, own)] : [];
+          const colors = groupColors(group, this.territories.groups);
+          return own ? [territoryArea(group, own, colors)] : [];
         }),
       };
     }
@@ -564,12 +566,7 @@ export class MapView {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // below the coordinate ruler, if there is one
     const inset = this.showRuler ? 34 : 12;
-    drawLegend(
-      this.ctx,
-      layer.areas.map((a) => a.group),
-      inset,
-      inset,
-    );
+    drawLegend(this.ctx, layer.areas, inset, inset);
     this.ctx.restore();
   }
 

@@ -22,6 +22,56 @@ export interface TerritoryGroup {
   id: string;
   name: string;
   color: ZoneColorId;
+  /**
+   * Gemeinsam verwaltet: die 2–3 beteiligten Gebiete. Gezeigt werden ihre
+   * Farben gestreift; `color` gilt erst wieder, wenn weniger als zwei bleiben.
+   */
+  partners?: string[];
+}
+
+export const MAX_PARTNERS = 3;
+
+/** Partners must be other, plain groups; fewer than two make a plain group. */
+export function cleanPartners(
+  groups: readonly TerritoryGroup[],
+): TerritoryGroup[] {
+  const plain = new Set(groups.filter((g) => !g.partners).map((g) => g.id));
+  return groups.map(({ partners, ...group }) => {
+    const valid = [...new Set(partners)]
+      .filter((id) => plain.has(id))
+      .slice(0, MAX_PARTNERS);
+    return valid.length < 2 ? group : { ...group, partners: valid };
+  });
+}
+
+/** The colours a group shows: its own, or its partners'. */
+export function groupColors(
+  group: TerritoryGroup,
+  groups: readonly TerritoryGroup[],
+): ZoneColorId[] {
+  const colors = (group.partners ?? []).flatMap(
+    (id) => groups.find((g) => g.id === id)?.color ?? [],
+  );
+  return colors.length ? colors : [group.color];
+}
+
+/** A group held by several others, named after them. */
+export function addJointGroup(
+  state: TerritoryState,
+  id: string,
+  partners: string[],
+): TerritoryState {
+  const next = addGroup(state, id);
+  const name = partners
+    .map((p) => state.groups.find((g) => g.id === p)?.name ?? '')
+    .join(' + ')
+    .slice(0, 60);
+  return {
+    ...next,
+    groups: cleanPartners(
+      next.groups.map((g) => (g.id === id ? { ...g, name, partners } : g)),
+    ),
+  };
 }
 
 /** A hex of one plane and the group it belongs to. */
@@ -93,7 +143,7 @@ export function moveGroup(
 export function removeGroup(state: TerritoryState, id: string): TerritoryState {
   return {
     ...state,
-    groups: state.groups.filter((g) => g.id !== id),
+    groups: cleanPartners(state.groups.filter((g) => g.id !== id)),
     islands: state.islands.filter((m) => m.group !== id),
     painted: state.painted.filter((m) => m.group !== id),
   };
@@ -476,13 +526,21 @@ export function parseTerritories(value: unknown): TerritoryState {
           (e): e is Record<string, unknown> => !!e && typeof e === 'object',
         )
       : [];
-  for (const { id, name, color } of list(raw['groups']))
+  for (const { id, name, color, partners } of list(raw['groups']))
     if (
       typeof id === 'string' &&
       typeof name === 'string' &&
       isZoneColorId(color)
     )
-      state.groups.push({ id, name: name.slice(0, 60), color });
+      state.groups.push({
+        id,
+        name: name.slice(0, 60),
+        color,
+        ...(Array.isArray(partners)
+          ? { partners: partners.filter((p) => typeof p === 'string') }
+          : {}),
+      });
+  state.groups = cleanPartners(state.groups);
   const known = new Set(state.groups.map((g) => g.id));
   const marks = (
     v: Record<string, unknown>[],

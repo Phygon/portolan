@@ -2,11 +2,11 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 
 import { browserStore } from '../../persistence.ts';
 import {
+  groupColors,
   paintHex,
   type TerritoryState,
   unpaint,
 } from '../../render/territory.ts';
-import { zoneColor } from '../../render/zones.ts';
 import { saveTerritories, TERRITORY_SAVE_FAILED } from '../../settings.ts';
 import {
   markedRegionsAtom,
@@ -16,6 +16,7 @@ import {
   territoriesAtom,
 } from '../../state.ts';
 import { Button } from './primitives.tsx';
+import { swatchBackground } from './swatch.ts';
 
 /** Markierte Hexe einem Gebiet geben, auch Teile einer Insel (§16). */
 export function SelectionTerritory() {
@@ -53,7 +54,9 @@ export function SelectionTerritory() {
           <span
             aria-hidden="true"
             className="size-3 flex-none rounded-sm"
-            style={{ backgroundColor: zoneColor(group.color).hex }}
+            style={{
+              background: swatchBackground(groupColors(group, state.groups)),
+            }}
           />
           {group.name}
         </Button>

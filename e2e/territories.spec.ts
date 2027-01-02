@@ -113,6 +113,30 @@ test('Gebiete: markierte Hexe einem zweiten Gebiet geben', async ({ page }) => {
   await expect.poll(painted).toBe(0);
 });
 
+test('Gebiete: gemeinsames Gebiet aus zwei Partnern', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'karte.cr',
+    mimeType: 'text/plain',
+    buffer: report(),
+  });
+  await expect(page.locator('#report-detail')).toContainText('karte.cr');
+  await page.locator('#areatool').click();
+  for (let i = 0; i < 2; i++) await page.locator('#area-add').click();
+  await page.locator('#area-add-joint').click();
+  await page.locator('#map').click();
+  await expect(page.locator('#legendbox > h2 > button')).toHaveText(
+    /Gebiet \d \+ Gebiet \d/,
+  );
+  await expect(page.locator('#areapartners [aria-pressed="true"]')).toHaveCount(
+    2,
+  );
+  await page.screenshot({ path: 'test-results/joint.png' });
+  await page.reload();
+  await page.locator('#areatool').click();
+  await expect(page.getByLabel('Gebietsname')).toHaveCount(3);
+});
+
 test('Gebiete: Reihenfolge per Farbfeld ziehen', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type="file"]').setInputFiles({

@@ -18,6 +18,7 @@ import {
   resolveIslands,
 } from '../render/islands.ts';
 import {
+  cleanPartners,
   packTerritories,
   parseTerritories,
   type TerritoryMark,
@@ -369,6 +370,13 @@ export function mergeTerritories(
     }
     ids.set(group.id, own.id);
   }
+  // the partners of the groups taken over still carry the file's ids
+  for (const [i, group] of groups.entries())
+    if (i >= mine.groups.length && group.partners)
+      groups[i] = {
+        ...group,
+        partners: group.partners.map((p) => ids.get(p) ?? ''),
+      };
   const islandsOf = planes(regions, new Map());
   const place = (m: TerritoryMark): string => {
     const id = islandsOf(m.plane).landmassOf.get(cellId(m.x, m.y));
@@ -386,7 +394,7 @@ export function mergeTerritories(
     ];
   };
   return {
-    groups,
+    groups: cleanPartners(groups),
     islands: merge(mine.islands, theirs.islands, place),
     painted: merge(
       mine.painted,
