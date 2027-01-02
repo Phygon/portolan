@@ -9,6 +9,20 @@ Punkt, eingerücktes `- ` einen Unterpunkt des vorangehenden Punkts (der
 wird dann die Gruppen-Beschriftung). Innerhalb eines Punkts sind **fett**,
 `Code` und [Text](Link) möglich — mehr nicht (siehe `src/changelog.ts`).
 
+## 2027-01-02
+
+- **Gemeinsame Gebiete:** Inseln lassen sich zwei oder drei Allianzen zusammen zuordnen
+  - Anlegen im Gebiete-Werkzeug über „Gemeinsames Gebiet“
+  - Karte, Legende und PNG zeigen die Farben der Partner als Schrägstreifen
+- **Terrain-Legende:**
+  - Gruppiert nach **Land** und **Kein Land**, je mit der Summe der Regionen
+  - Zählt, woran du arbeitest: das gewählte Gebiet oder die gewählte Zone im offenen Werkzeug, die angeklickte Insel oder die Auswahl
+  - Sonst zählt sie nur noch die aktive Ebene statt des ganzen Berichts
+- **Gelände:**
+  - Eisberg, Packeis, Wand, Dichter Nebel und Unbekannt gehören zu keiner Insel mehr
+  - Durch Dichten Nebel führt keine Route mehr
+  - Wand und Dichter Nebel gehören wie Feuerwände zu keinem Gebiet
+
 ## 2027-01-01
 
 - **Neues Theme:** In der Seekarte erscheint auch die Oberfläche in Holz- und Messingtönen mit Alegreya; die anderen Kartenstile behalten das Schieferblau
